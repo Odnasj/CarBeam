@@ -37,6 +37,10 @@ object AppSettings {
     fun setTutorialCompleted(context: Context, value: Boolean) = prefs(context).edit().putBoolean("tutorial_completed", value).apply()
     fun activeCarProfile(context: Context): String = prefs(context).getString("active_car_profile", "") ?: ""
     fun setActiveCarProfile(context: Context, name: String) = prefs(context).edit().putString("active_car_profile", name).apply()
+    fun defaultCarImageMode(context: Context): String = prefs(context).getString("default_car_image_mode", "auto") ?: "auto"
+    fun setDefaultCarImageMode(context: Context, mode: String) = prefs(context).edit().putString("default_car_image_mode", mode).apply()
+    fun defaultCarImagePath(context: Context): String = prefs(context).getString("default_car_image_path", "") ?: ""
+    fun setDefaultCarImagePath(context: Context, path: String) = prefs(context).edit().putString("default_car_image_path", path).apply()
     fun dashboardConfigJson(context: Context): String = prefs(context).getString("dashboard_config_json", "") ?: ""
     fun setDashboardConfigJson(context: Context, json: String) = prefs(context).edit().putString("dashboard_config_json", json).apply()
 
@@ -193,11 +197,32 @@ object AppSettings {
         }
 
     fun aaAudioRoute(context: Context): AaAudioRoute =
-        when (prefs(context).getString("aa_audio_route", "phone_direct")) {
+        when (prefs(context).getString("aa_audio_route", "bt_preferred")) {
             "device_only" -> AaAudioRoute.DEVICE_ONLY
-            "bt_preferred" -> AaAudioRoute.BT_PREFERRED
-            else -> AaAudioRoute.PHONE_DIRECT
+            "phone_direct" -> AaAudioRoute.PHONE_DIRECT
+            else -> AaAudioRoute.BT_PREFERRED
         }
+
+    fun setAaAudioRoute(context: Context, route: AaAudioRoute) {
+        val raw = when (route) {
+            AaAudioRoute.BT_PREFERRED -> "bt_preferred"
+            AaAudioRoute.DEVICE_ONLY -> "device_only"
+            AaAudioRoute.PHONE_DIRECT -> "phone_direct"
+        }
+        prefs(context).edit().putString("aa_audio_route", raw).apply()
+    }
+
+    /** Moves installs onto Bluetooth-preferred routing once so car Bluetooth receives AA/media audio automatically. */
+    fun applyAudioRoutingDefaults(context: Context) {
+        val p = prefs(context)
+        if (p.getBoolean("bt_audio_default_v2", false)) return
+        val existing = p.getString("aa_audio_route", null)
+        val editor = p.edit().putBoolean("bt_audio_default_v2", true)
+        if (existing == null || existing == "phone_direct") {
+            editor.putString("aa_audio_route", "bt_preferred")
+        }
+        editor.apply()
+    }
 
     fun updateAutoCheck(context: Context): Boolean =
         prefs(context).getBoolean("update_auto_check", true)
@@ -207,4 +232,145 @@ object AppSettings {
 
     fun setDrivingDimAuto(context: Context, value: Boolean) =
         prefs(context).edit().putBoolean("driving_dim_auto", value).apply()
+
+    enum class AutoLaunchTarget { ANDROID_AUTO, COCKPIT, PHONE_STAY }
+    enum class SpeedUnit { KMH, MPH }
+    enum class DayNightMode { AUTO, DAY, NIGHT }
+    enum class PreferredNavApp { SYSTEM, MAPS, WAZE }
+
+    data class OverscanInsets(
+        val top: Int = 0,
+        val bottom: Int = 0,
+        val left: Int = 0,
+        val right: Int = 0,
+    ) {
+        val hasAny: Boolean get() = top > 0 || bottom > 0 || left > 0 || right > 0
+    }
+
+    fun autoConnectBtAddress(context: Context): String? =
+        prefs(context).getString("auto_connect_bt_address", null)?.takeIf { it.isNotBlank() }
+
+    fun autoConnectBtName(context: Context): String? =
+        prefs(context).getString("auto_connect_bt_name", null)?.takeIf { it.isNotBlank() }
+
+    fun setAutoConnectBt(context: Context, address: String?, name: String?) {
+        prefs(context).edit()
+            .putString("auto_connect_bt_address", address?.trim()?.takeIf { it.isNotEmpty() })
+            .putString("auto_connect_bt_name", name?.trim()?.takeIf { it.isNotEmpty() })
+            .apply()
+    }
+
+    fun autoLaunchTarget(context: Context): AutoLaunchTarget =
+        when (prefs(context).getString("auto_launch_target", "android_auto")) {
+            "cockpit" -> AutoLaunchTarget.COCKPIT
+            "phone_stay" -> AutoLaunchTarget.PHONE_STAY
+            else -> AutoLaunchTarget.ANDROID_AUTO
+        }
+
+    fun setAutoLaunchTarget(context: Context, target: AutoLaunchTarget) {
+        val raw = when (target) {
+            AutoLaunchTarget.ANDROID_AUTO -> "android_auto"
+            AutoLaunchTarget.COCKPIT -> "cockpit"
+            AutoLaunchTarget.PHONE_STAY -> "phone_stay"
+        }
+        prefs(context).edit().putString("auto_launch_target", raw).apply()
+    }
+
+    fun useCarBluetoothMic(context: Context): Boolean =
+        prefs(context).getBoolean("use_car_bluetooth_mic", true)
+
+    fun setUseCarBluetoothMic(context: Context, enabled: Boolean) =
+        prefs(context).edit().putBoolean("use_car_bluetooth_mic", enabled).apply()
+
+    fun voiceFeedbackTts(context: Context): Boolean =
+        prefs(context).getBoolean("voice_feedback_tts", true)
+
+    fun setVoiceFeedbackTts(context: Context, enabled: Boolean) =
+        prefs(context).edit().putBoolean("voice_feedback_tts", enabled).apply()
+
+    fun customVoiceCommandsJson(context: Context): String =
+        prefs(context).getString("custom_voice_commands_json", "") ?: ""
+
+    fun setCustomVoiceCommandsJson(context: Context, json: String) =
+        prefs(context).edit().putString("custom_voice_commands_json", json).apply()
+
+    fun speedUnit(context: Context): SpeedUnit =
+        when (prefs(context).getString("speed_unit", "kmh")) {
+            "mph" -> SpeedUnit.MPH
+            else -> SpeedUnit.KMH
+        }
+
+    fun setSpeedUnit(context: Context, unit: SpeedUnit) {
+        prefs(context).edit().putString("speed_unit", if (unit == SpeedUnit.MPH) "mph" else "kmh").apply()
+    }
+
+    /** Alert limit in the currently selected [speedUnit] (`0` disables speed alert). */
+    fun speedAlertLimit(context: Context): Int =
+        prefs(context).getInt("speed_alert_limit", 0).coerceIn(0, 260)
+
+    fun setSpeedAlertLimit(context: Context, limit: Int) =
+        prefs(context).edit().putInt("speed_alert_limit", limit.coerceIn(0, 260)).apply()
+
+    fun dayNightMode(context: Context): DayNightMode =
+        when (prefs(context).getString("day_night_mode", "auto")) {
+            "day" -> DayNightMode.DAY
+            "night" -> DayNightMode.NIGHT
+            else -> DayNightMode.AUTO
+        }
+
+    fun setDayNightMode(context: Context, mode: DayNightMode) {
+        val raw = when (mode) {
+            DayNightMode.AUTO -> "auto"
+            DayNightMode.DAY -> "day"
+            DayNightMode.NIGHT -> "night"
+        }
+        prefs(context).edit().putString("day_night_mode", raw).apply()
+    }
+
+    fun homeDestination(context: Context): String =
+        prefs(context).getString("nav_home_destination", "") ?: ""
+
+    fun setHomeDestination(context: Context, query: String) =
+        prefs(context).edit().putString("nav_home_destination", query.trim()).apply()
+
+    fun workDestination(context: Context): String =
+        prefs(context).getString("nav_work_destination", "") ?: ""
+
+    fun setWorkDestination(context: Context, query: String) =
+        prefs(context).edit().putString("nav_work_destination", query.trim()).apply()
+
+    fun preferredNavApp(context: Context): PreferredNavApp =
+        when (prefs(context).getString("nav_preferred_app", "system")) {
+            "maps" -> PreferredNavApp.MAPS
+            "waze" -> PreferredNavApp.WAZE
+            else -> PreferredNavApp.SYSTEM
+        }
+
+    fun setPreferredNavApp(context: Context, app: PreferredNavApp) {
+        val raw = when (app) {
+            PreferredNavApp.SYSTEM -> "system"
+            PreferredNavApp.MAPS -> "maps"
+            PreferredNavApp.WAZE -> "waze"
+        }
+        prefs(context).edit().putString("nav_preferred_app", raw).apply()
+    }
+
+    fun carOverscan(context: Context): OverscanInsets {
+        val p = prefs(context)
+        return OverscanInsets(
+            top = p.getInt("car_overscan_top", 0).coerceIn(0, 120),
+            bottom = p.getInt("car_overscan_bottom", 0).coerceIn(0, 120),
+            left = p.getInt("car_overscan_left", 0).coerceIn(0, 120),
+            right = p.getInt("car_overscan_right", 0).coerceIn(0, 120),
+        )
+    }
+
+    fun setCarOverscan(context: Context, insets: OverscanInsets) {
+        prefs(context).edit()
+            .putInt("car_overscan_top", insets.top.coerceIn(0, 120))
+            .putInt("car_overscan_bottom", insets.bottom.coerceIn(0, 120))
+            .putInt("car_overscan_left", insets.left.coerceIn(0, 120))
+            .putInt("car_overscan_right", insets.right.coerceIn(0, 120))
+            .apply()
+    }
 }

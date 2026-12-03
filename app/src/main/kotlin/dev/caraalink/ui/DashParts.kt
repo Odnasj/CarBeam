@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Settings
@@ -85,7 +86,14 @@ fun Modifier.dashGlow(glow: Color): Modifier = composed {
 
 /** Automotive instrument cluster gauge ring: spins while searching, breathes when connected, warns in amber. */
 @Composable
-fun StatusRing(mode: RingMode, icon: Painter, label: String, modifier: Modifier = Modifier) {
+fun StatusRing(
+    mode: RingMode,
+    icon: Painter,
+    label: String,
+    modifier: Modifier = Modifier,
+    heroVisual: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
     val motion = rememberInfiniteTransition(label = "ring")
     val angle by motion.animateFloat(0f, 360f, infiniteRepeatable(tween(1350, easing = LinearEasing)), label = "spin")
     val breath by motion.animateFloat(0.55f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "breath")
@@ -104,7 +112,11 @@ fun StatusRing(mode: RingMode, icon: Painter, label: String, modifier: Modifier 
         RingMode.ALERT -> Dash.Amber.copy(alpha = 0.16f * breath)
         else -> Dash.Teal.copy(alpha = 0.16f * breath)
     }
-    Box(modifier.size(192.dp), contentAlignment = Alignment.Center) {
+    val ringModifier = modifier
+        .size(192.dp)
+        .clip(CircleShape)
+        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+    Box(ringModifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val strokeWidth = 10.dp.toPx()
             val inset = 18.dp.toPx()
@@ -162,24 +174,57 @@ fun StatusRing(mode: RingMode, icon: Painter, label: String, modifier: Modifier 
                 drawArc(brush, 0f, sweep, false, topLeft, arcSize, style = Stroke(strokeWidth, cap = StrokeCap.Round))
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 24.dp)) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = if (mode == RingMode.IDLE) Dash.Muted else Dash.Text,
-                modifier = Modifier.size(44.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                label.uppercase(),
-                color = labelColor,
-                fontFamily = DisplayFontFamily,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.8.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (heroVisual != null) {
+            Box(
+                Modifier
+                    .size(134.dp)
+                    .clip(CircleShape),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                heroVisual()
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Dash.Background.copy(alpha = 0.88f)),
+                            ),
+                        )
+                        .padding(top = 12.dp, bottom = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label.uppercase(),
+                        color = labelColor,
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.6.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 24.dp)) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (mode == RingMode.IDLE) Dash.Muted else Dash.Text,
+                    modifier = Modifier.size(44.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    label.uppercase(),
+                    color = labelColor,
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.8.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

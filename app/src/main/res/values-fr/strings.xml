@@ -143,7 +143,7 @@
     <string name="tutorial_step3_title">3. Personnalisez l\'écran et le streaming</string>
     <string name="tutorial_step3_body">Changez de profil auto depuis l\'accueil, organisez vos modules et lancez vos apps de streaming ou lecteurs web.</string>
     <string name="tutorial_step4_title">4. Diagnostic et signalement</string>
-    <string name="tutorial_step4_body">Contrôlez permissions, USB/Wi-Fi et serveur Android Auto en un geste, ou envoyez vos journaux vers Firebase.</string>
+    <string name="tutorial_step4_body">Contrôlez permissions, USB/Wi-Fi et serveur Android Auto en un geste, ou enregistrez un rapport local avec vos journaux.</string>
     <string name="tutorial_skip">Ignorer</string>
     <string name="tutorial_prev">Précédent</string>
     <string name="tutorial_next">Suivant</string>
@@ -159,7 +159,7 @@
     <string name="setup_step3_tip">Dans Android Auto, touchez ⋮ en haut à droite puis Start head unit server. CarBeam le détecte automatiquement.</string>
     <string name="setup_step4_tip">Branchez le câble USB et choisissez CarBeam → Toujours, ou connectez-vous sans fil via Voitures à proximité.</string>
     <string name="setup_step5_title">Personnaliser, streamer &amp; diagnostiquer</string>
-    <string name="setup_step5_body">Organisez les modules, changez de profil auto, projetez des lecteurs web ou lancez le diagnostic rapide vers Firebase.</string>
+    <string name="setup_step5_body">Organisez les modules, changez de profil auto, projetez des lecteurs web ou lancez le diagnostic rapide et vos rapports locaux.</string>
     <string name="setup_finish_home">Terminer et ouvrir l\'accueil</string>
 
     <string name="streaming_title">Streaming &amp; Médias</string>
@@ -229,12 +229,12 @@
     <string name="diagnostics_fix_server">Ouvrir Android Auto</string>
     <string name="diagnostics_fix_wifi">Ouvrir Wi-Fi</string>
     <string name="diagnostics_open_raw">Écran technique</string>
-    <string name="diagnostics_report_bug">Signaler sur Firebase</string>
+    <string name="diagnostics_report_bug">Enregistrer un rapport de bug</string>
 
     <string name="bug_report_title">Signalement de bugs</string>
-    <string name="bug_report_subtitle">Envoyez un rapport structuré avec extrait des journaux vers Firebase Firestore.</string>
+    <string name="bug_report_subtitle">Enregistrez un rapport structuré avec extrait des journaux localement ou partagez le .zip.</string>
     <string name="bug_report_signin_title">Connectez-vous avec Google</string>
-    <string name="bug_report_signin_body">Votre compte Google garde vos signalements privés et affiche votre historique.</string>
+    <string name="bug_report_signin_body">Votre compte Google reste facultatif pour les rapports locaux.</string>
     <string name="bug_report_signin_btn">Continuer avec Google</string>
     <string name="bug_report_signout">Déconnexion</string>
     <string name="bug_report_signed_in_as">Connecté en tant que %1$s</string>
@@ -248,9 +248,9 @@
     <string name="bug_report_title_label">Titre court</string>
     <string name="bug_report_desc_label">Que s\'est-il passé ?</string>
     <string name="bug_report_log_preview">Aperçu du journal joint</string>
-    <string name="bug_report_submit">Envoyer vers Firebase</string>
-    <string name="bug_report_submitting">Envoi en cours…</string>
-    <string name="bug_report_submitted">Rapport envoyé vers Firebase</string>
+    <string name="bug_report_submit">Enregistrer le rapport</string>
+    <string name="bug_report_submitting">Enregistrement…</string>
+    <string name="bug_report_submitted">Rapport enregistré localement</string>
     <string name="bug_report_history">Vos rapports envoyés</string>
     <string name="bug_report_empty_history">Aucun rapport envoyé depuis ce compte.</string>
     <string name="bug_report_delete">Supprimer</string>
@@ -279,7 +279,7 @@
     <string name="streaming_web_error">Échec de chargement. Touchez pour réessayer.</string>
 
     <string name="bug_report_delete_confirm_title">Supprimer le rapport ?</string>
-    <string name="bug_report_delete_confirm_body">Retirer « %1$s » de votre historique Firebase ?</string>
+    <string name="bug_report_delete_confirm_body">Retirer « %1$s » de votre historique local ?</string>
 
     <string name="diagnostics_nearby_ok">Permission appareils proches accordée</string>
     <string name="diagnostics_nearby_missing">Permission appareils proches manquante</string>

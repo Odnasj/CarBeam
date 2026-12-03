@@ -1,12 +1,12 @@
 package dev.caraalink.support
 
 import android.content.Context
-import dev.caraalink.settings.AppSettings
 import java.net.URI
 import java.util.Locale
 
 /** PayPal donation configuration and reminder cadence. */
 object SupportAsk {
+    const val DEFAULT_PAYPAL_URL = "https://paypal.me/odnasj"
     const val INTERVAL_MS = 30L * 24 * 60 * 60 * 1000
     // Weekly on the car: drivers who never open the app only get asked there.
     const val CAR_PAGE_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000
@@ -51,8 +51,7 @@ object SupportAsk {
         return "https://$host$path"
     }
 
-    fun effectivePaypalUrl(context: Context): String? =
-        normalizePaypalUrl(AppSettings.supportPaypalUrl(context))
+    fun effectivePaypalUrl(@Suppress("UNUSED_PARAMETER") context: Context): String = DEFAULT_PAYPAL_URL
 
     fun paypalDisplayLabel(url: String): String {
         val uri = runCatching { URI(url) }.getOrNull() ?: return url

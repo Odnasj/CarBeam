@@ -384,6 +384,12 @@ class QdTransport(
                     carW = even(maxOf(w, h))
                     carH = even(minOf(w, h))
                 }
+                val brand = para.optString("CarBrand").ifBlank { para.optString("carBrand") }.ifBlank { null }
+                val model = para.optString("CarModel").ifBlank { para.optString("carModel") }.ifBlank { null }
+                val carName = para.optString("CarName").ifBlank { para.optString("HUName") }.ifBlank { null }
+                if (brand != null || model != null || carName != null) {
+                    host.onCarInfo(brand = brand, model = model, headUnitName = carName)
+                }
                 whitelistWanted = para.optJSONObject("CarFeature")?.optInt("legal_app_watch") == 1
                 sendCmd("PHONE_INFO", phoneInfo(w, h, para.optInt("MirrorTypeReq")))
                 sendCmd("UPDATE_NOTIFY", JSONObject().put("UpdateStatus", 5))

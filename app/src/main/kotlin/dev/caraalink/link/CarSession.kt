@@ -37,7 +37,11 @@ class CarSession(
     private var encoder: CarVideoEncoder? = null
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
-    private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() })
+    private val display = CarDisplay(
+        context,
+        onOpenAa = { openAndroidAuto() },
+        onOpenCockpit = { openCockpit() },
+    )
 
     /** The driver left Android Auto on purpose; stay on Closed until they tap to reopen. */
     private fun closeAa() {
@@ -130,11 +134,35 @@ class CarSession(
     }
 
     private fun onClientInfo(info: JSONObject) {
-        logger.log("Head unit: ${info.optString("HUName")} screenType=${info.optInt("screenType")} " +
+        val huName = info.optString("HUName").trim().ifBlank { null }
+        val brand = info.optString("carBrand").trim().ifBlank { null }
+        val model = info.optString("carModel").trim().ifBlank { null }
+        val btName = info.optString("btName").trim().ifBlank { null }
+        logger.log("Head unit: $huName brand=$brand model=$model screenType=${info.optInt("screenType")} " +
             "mirror=${info.optBoolean("supportScreenMirroring")} touch=${info.optBoolean("supportScreenTouch")}")
-        ConnectionStateHolder.update {
-            val attached = if (it.phase == ConnectionPhase.DISCONNECTED || it.phase == ConnectionPhase.ERROR) ConnectionPhase.ATTACHED else it.phase
-            it.copy(carName = info.optString("carBrand").ifBlank { null }, phase = attached, lastError = null)
+        onCarInfo(brand, model, huName, btName)
+    }
+
+    override fun onCarInfo(brand: String?, model: String?, headUnitName: String?, btName: String?) {
+        ConnectionStateHolder.update { current ->
+            val attached = if (current.phase == ConnectionPhase.DISCONNECTED || current.phase == ConnectionPhase.ERROR) ConnectionPhase.ATTACHED else current.phase
+            val detected = dev.caraalink.car.CarDetector.detect(
+                carBrand = brand ?: current.carName,
+                carModel = model ?: current.carModel,
+                headUnitName = headUnitName ?: current.headUnitName,
+                btName = btName ?: current.btName,
+                wirelessName = current.target?.name,
+                accessoryManufacturer = current.accessoryManufacturer,
+                accessoryModel = current.accessoryModel,
+            )
+            current.copy(
+                carName = detected.displayName ?: brand ?: current.carName,
+                carModel = model ?: current.carModel,
+                headUnitName = headUnitName ?: current.headUnitName,
+                btName = btName ?: current.btName,
+                phase = attached,
+                lastError = null,
+            )
         }
     }
 
@@ -162,7 +190,24 @@ class CarSession(
         aaWatchdog.removeCallbacks(aaWatchdogTick)
         pollThread?.interrupt()
         pollThread = null
-        display.showWebMedia(url) { returnFromWebMedia() }
+        display.showWebMedia(
+            url = url,
+            onReturnAa = { returnFromWebMedia() },
+            onOpenCockpit = { openCockpit() },
+        )
+    }
+
+    private fun openCockpit() {
+        if (released) return
+        logger.log("openCockpit: showing car cockpit presentation")
+        aaWatchdog.removeCallbacks(aaWatchdogTick)
+        pollThread?.interrupt()
+        pollThread = null
+        dev.caraalink.aa.AaSessionProbe.active?.stop()
+        display.showCockpit(
+            onOpenAa = { openAndroidAuto() },
+            onOpenWeb = { url -> openWebMedia(url) },
+        )
     }
 
     private fun returnFromWebMedia() {
@@ -361,8 +406,8 @@ class CarSession(
         // see roadmap.md) -- the only way to apply a changed video setting is
         // a full reconnect, so arm the bus SettingsActivity signals through.
         dev.caraalink.aa.AaReconnectBus.onVideoSettingsChanged = {
-            if (display.mode == CarDisplay.Mode.MEDIA_WEB) {
-                logger.log("AA video settings changed while MEDIA_WEB active -- keeping web projection")
+            if (display.mode == CarDisplay.Mode.MEDIA_WEB || display.mode == CarDisplay.Mode.COCKPIT) {
+                logger.log("AA video settings changed while ${display.mode} active -- keeping current display")
             } else {
                 logger.log("AA video settings changed -- reconnecting session")
                 // A tick before the reopen would take the stopped session for an exit and stay on Closed.
@@ -370,7 +415,10 @@ class CarSession(
                 dev.caraalink.aa.AaSessionProbe.active?.stop()
                 // A warm restart needs a moment for gearhead to tear down the old session.
                 aaWatchdog.postDelayed({
-                    if (mayAutoOpenAa(released, display.screen) && display.mode != CarDisplay.Mode.MEDIA_WEB) {
+                    if (mayAutoOpenAa(released, display.screen) &&
+                        display.mode != CarDisplay.Mode.MEDIA_WEB &&
+                        display.mode != CarDisplay.Mode.COCKPIT
+                    ) {
                         openAndroidAuto()
                     }
                 }, 1500)
@@ -458,6 +506,7 @@ class CarSession(
         dev.caraalink.video.CarMediaBridge.bind(
             onOpenWeb = { url -> openWebMedia(url) },
             onReturnAa = { returnFromWebMedia() },
+            onOpenCockpit = { openCockpit() },
             mode = display.mode,
             webUrl = null,
         )
@@ -636,8 +685,18 @@ class CarSession(
             !connectionActive && inactiveForMs >= LOST_SERVER_MS
 
         // AA's head unit server never answers again after a connection we close, so probe by bind, not connect.
-        internal fun isListening(port: Int): Boolean = runCatching {
-            java.net.ServerSocket(port, 1, java.net.InetAddress.getByName("127.0.0.1")).close()
+        internal fun isListening(port: Int): Boolean =
+            isAddressBound(port, "127.0.0.1") ||
+                isAddressBound(port, "::1") ||
+                isAddressBound(port, null)
+
+        private fun isAddressBound(port: Int, host: String?): Boolean = runCatching {
+            val socket = if (host == null) {
+                java.net.ServerSocket(port)
+            } else {
+                java.net.ServerSocket(port, 1, java.net.InetAddress.getByName(host))
+            }
+            socket.close()
             false
         }.getOrElse { it is java.net.BindException }
     }

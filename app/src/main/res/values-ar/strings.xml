@@ -143,7 +143,7 @@
     <string name="tutorial_step3_title">3. تخصيص الشاشة والبث</string>
     <string name="tutorial_step3_body">بدّل ملفات تعريف السيارة من الرئيسية، ورتب الوحدات المرئية، وشغّل تطبيقات البث أو مشغلات الويب.</string>
     <string name="tutorial_step4_title">4. التشخيص وإبلاغ الأعطال</string>
-    <string name="tutorial_step4_body">افحص الأذونات وUSB/Wi-Fi وخادم Android Auto بضغطة واحدة، أو أرسل السجلات إلى Firebase عند حدوث مشكلة.</string>
+    <string name="tutorial_step4_body">افحص الأذونات وUSB/Wi-Fi وخادم Android Auto بضغطة واحدة، أو احفظ تقرير عطل محليًا مع السجلات.</string>
     <string name="tutorial_skip">تخطي</string>
     <string name="tutorial_prev">السابق</string>
     <string name="tutorial_next">التالي</string>
@@ -159,7 +159,7 @@
     <string name="setup_step3_tip">في إعدادات Android Auto، اضغط ⋮ بالأعلى واختر Start head unit server وسيتحقق CarBeam تلقائيًا.</string>
     <string name="setup_step4_tip">وصّل كابل USB واختر CarBeam دائمًا، أو اتصل لاسلكيًا عبر السيارات القريبة. يمكنك حفظ ملفات تعريف لكل سيارة من الرئيسية.</string>
     <string name="setup_step5_title">التخصيص والبث والتشخيص</string>
-    <string name="setup_step5_body">رتّب وحدات الشاشة وبدّل ملفات السيارة واعرض البث عبر الويب أو شغّل التشخيص السريع وأرسل تقارير الأعطال إلى Firebase.</string>
+    <string name="setup_step5_body">رتّب وحدات الشاشة وبدّل ملفات السيارة واعرض البث عبر الويب أو شغّل التشخيص السريع واحفظ تقارير الأعطال محليًا.</string>
     <string name="setup_finish_home">إنهاء والانتقال للرئيسية</string>
 
     <string name="streaming_title">البث والوسائط</string>
@@ -229,12 +229,12 @@
     <string name="diagnostics_fix_server">فتح Android Auto</string>
     <string name="diagnostics_fix_wifi">فتح الواي فاي</string>
     <string name="diagnostics_open_raw">شاشة التشخيص الخام</string>
-    <string name="diagnostics_report_bug">إرسال تقرير إلى Firebase</string>
+    <string name="diagnostics_report_bug">حفظ تقرير عطل</string>
 
     <string name="bug_report_title">مركز تقارير الأعطال</string>
-    <string name="bug_report_subtitle">أرسل تقرير عطل مع مقتطف من سجلات التشخيص إلى Firebase Firestore.</string>
+    <string name="bug_report_subtitle">احفظ تقرير عطل مع مقتطف من سجلات التشخيص محليًا أو شارك ملف .zip.</string>
     <string name="bug_report_signin_title">سجّل الدخول بحساب Google لإرسال التقارير</string>
-    <string name="bug_report_signin_body">يحافظ حساب Google على خصوصية تقاريرك ويتيح لك متابعة سجلك المرسل.</string>
+    <string name="bug_report_signin_body">يبقى حفظ التقارير محليًا متاحًا بدون اتصال.</string>
     <string name="bug_report_signin_btn">تسجيل الدخول عبر Google</string>
     <string name="bug_report_signout">تسجيل الخروج</string>
     <string name="bug_report_signed_in_as">مسجل باسم %1$s</string>
@@ -248,9 +248,9 @@
     <string name="bug_report_title_label">عنوان قصير</string>
     <string name="bug_report_desc_label">ماذا حدث؟</string>
     <string name="bug_report_log_preview">معاينة السجل المرفق</string>
-    <string name="bug_report_submit">إرسال التقرير إلى Firebase</string>
-    <string name="bug_report_submitting">جارٍ الإرسال…</string>
-    <string name="bug_report_submitted">تم إرسال التقرير إلى Firebase</string>
+    <string name="bug_report_submit">حفظ التقرير</string>
+    <string name="bug_report_submitting">جارٍ الحفظ…</string>
+    <string name="bug_report_submitted">تم حفظ التقرير محليًا</string>
     <string name="bug_report_history">تقاريرك المرسلة</string>
     <string name="bug_report_empty_history">لم ترسل أي تقارير من هذا الحساب بعد.</string>
     <string name="bug_report_delete">حذف</string>
@@ -279,7 +279,7 @@
     <string name="streaming_web_error">تعذر تحميل الصفحة. اضغط هنا لإعادة المحاولة.</string>
 
     <string name="bug_report_delete_confirm_title">حذف التقرير؟</string>
-    <string name="bug_report_delete_confirm_body">هل تريد إزالة «%1$s» من سجل تقارير Firebase؟</string>
+    <string name="bug_report_delete_confirm_body">هل تريد إزالة «%1$s» من سجلك المحلي؟</string>
 
     <string name="diagnostics_nearby_ok">إذن الأجهزة القريبة ممنوح</string>
     <string name="diagnostics_nearby_missing">إذن الأجهزة القريبة مفقود</string>

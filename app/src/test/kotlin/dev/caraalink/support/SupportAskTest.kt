@@ -53,4 +53,10 @@ class SupportAskTest {
         assertFalse(SupportAsk.isDue(helped = true, supported = false, lastShownAt = now - 7 * day + 1, now = now, interval = week))
         assertTrue(SupportAsk.isDue(helped = true, supported = false, lastShownAt = now - 7 * day, now = now, interval = week))
     }
+
+    @Test
+    fun defaultPaypalUrlIsStaticOdnasj() {
+        assertEquals("https://paypal.me/odnasj", SupportAsk.DEFAULT_PAYPAL_URL)
+        assertEquals("paypal.me/odnasj", SupportAsk.paypalDisplayLabel(SupportAsk.DEFAULT_PAYPAL_URL))
+    }
 }

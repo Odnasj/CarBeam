@@ -1,58 +1,31 @@
 package dev.caraalink.diagnostics
 
 import android.content.Context
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.firestore
-import com.google.firebase.firestore.snapshots
-import dev.caraalink.R
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
-object CarBeamFirestore {
-    fun instance(context: Context): FirebaseFirestore =
-        Firebase.firestore(database = context.getString(R.string.firestore_database_id))
-}
-
+/**
+ * Local disk-backed bug report store (persists to app filesDir when cloud reporting is unused).
+ */
 class BugReportRepository(
-    private val firestore: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth,
+    context: Context? = null,
     private val logger: DiagnosticLogger? = null,
 ) {
-    private fun reportsCollection(userId: String) =
-        firestore.collection("users").document(userId).collection("bugReports")
+    private val storeFile: File? = context?.applicationContext?.filesDir?.let { File(it, STORE_FILE_NAME) }
 
-    fun observeReports(userId: String): Flow<List<BugReport>> {
-        val path = "users/$userId/bugReports"
-        return reportsCollection(userId)
-            .orderBy("createdAt", Query.Direction.DESCENDING)
-            .limit(30)
-            .snapshots()
-            .map { snapshot ->
-                snapshot.documents.mapNotNull { doc ->
-                    runCatching {
-                        doc.toObject(
-                            BugReport::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
-                        )
-                    }.getOrNull()
-                }
-            }
-            .catch { error ->
-                if (error is CancellationException) throw error
-                handleFirestoreError(error, OperationType.LIST, path, auth, logger)
-                throw error
-            }
+    init {
+        loadFromDiskIfNeeded()
     }
+
+    fun observeReports(): Flow<List<BugReport>> = reportsFlow.asStateFlow()
 
     suspend fun submitReport(
         category: BugReportCategory,
@@ -64,49 +37,112 @@ class BugReportRepository(
         connectionSummary: String,
         logExcerpt: String,
     ): Result<Unit> {
-        val userId = auth.currentUser?.uid
-            ?: return Result.failure(IllegalStateException("Not signed in"))
-        val reportId = UUID.randomUUID().toString()
-        val path = "users/$userId/bugReports/$reportId"
-        val payload = hashMapOf(
-            "userId" to userId,
-            "category" to category.name,
-            "title" to title.trim().take(120),
-            "description" to description.trim().take(1500),
-            "deviceModel" to deviceModel.take(120),
-            "androidVersion" to androidVersion.take(40),
-            "appVersion" to appVersion.take(60),
-            "connectionSummary" to connectionSummary.take(400),
-            "logExcerpt" to logExcerpt.take(64_000),
-            "status" to "submitted",
-            "createdAt" to FieldValue.serverTimestamp(),
+        val report = BugReport(
+            id = UUID.randomUUID().toString(),
+            userId = "local",
+            category = category.name,
+            title = title.trim().take(120),
+            description = description.trim().take(1500),
+            deviceModel = deviceModel.take(120),
+            androidVersion = androidVersion.take(40),
+            appVersion = appVersion.take(60),
+            connectionSummary = connectionSummary.take(400),
+            logExcerpt = logExcerpt.take(64_000),
+            status = "saved_locally",
+            createdAtMillis = System.currentTimeMillis(),
         )
-        return try {
-            reportsCollection(userId).document(reportId).set(payload).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = handleFirestoreError(e, OperationType.CREATE, path, auth, logger)
-            Result.failure(IllegalStateException(msg, e))
-        }
+        val updated = listOf(report) + reportsFlow.value
+        reportsFlow.value = updated
+        persistToDisk(updated)
+        logger?.log("Saved local bug report id=${report.id} category=${report.category}")
+        return Result.success(Unit)
     }
 
     suspend fun deleteReport(reportId: String): Result<Unit> {
-        val userId = auth.currentUser?.uid
-            ?: return Result.failure(IllegalStateException("Not signed in"))
         if (reportId.isBlank()) {
             return Result.failure(IllegalArgumentException("Blank report id"))
         }
-        val path = "users/$userId/bugReports/$reportId"
-        return try {
-            reportsCollection(userId).document(reportId).delete().await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = handleFirestoreError(e, OperationType.DELETE, path, auth, logger)
-            Result.failure(IllegalStateException(msg, e))
+        var updatedList: List<BugReport> = emptyList()
+        reportsFlow.update { current ->
+            updatedList = current.filterNot { it.id == reportId }
+            updatedList
         }
+        persistToDisk(updatedList)
+        return Result.success(Unit)
+    }
+
+    private fun loadFromDiskIfNeeded() {
+        val file = storeFile ?: return
+        synchronized(fileLock) {
+            if (loadedFromDisk) return
+            loadedFromDisk = true
+            if (!file.exists()) return
+            val parsed = runCatching {
+                val arr = JSONArray(file.readText())
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        add(
+                            BugReport(
+                                id = obj.optString("id"),
+                                userId = obj.optString("userId", "local"),
+                                category = obj.optString("category", BugReportCategory.OTHER.name),
+                                title = obj.optString("title"),
+                                description = obj.optString("description"),
+                                deviceModel = obj.optString("deviceModel"),
+                                androidVersion = obj.optString("androidVersion"),
+                                appVersion = obj.optString("appVersion"),
+                                connectionSummary = obj.optString("connectionSummary"),
+                                logExcerpt = obj.optString("logExcerpt"),
+                                status = obj.optString("status", "saved_locally"),
+                                createdAtMillis = obj.optLong("createdAtMillis", 0L),
+                            ),
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+            if (parsed.isNotEmpty()) {
+                reportsFlow.value = parsed
+            }
+        }
+    }
+
+    private suspend fun persistToDisk(reports: List<BugReport>) {
+        val file = storeFile ?: return
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val arr = JSONArray()
+                for (r in reports.take(MAX_STORED_REPORTS)) {
+                    arr.put(
+                        JSONObject().apply {
+                            put("id", r.id)
+                            put("userId", r.userId)
+                            put("category", r.category)
+                            put("title", r.title)
+                            put("description", r.description)
+                            put("deviceModel", r.deviceModel)
+                            put("androidVersion", r.androidVersion)
+                            put("appVersion", r.appVersion)
+                            put("connectionSummary", r.connectionSummary)
+                            put("logExcerpt", r.logExcerpt)
+                            put("status", r.status)
+                            put("createdAtMillis", r.createdAtMillis)
+                        },
+                    )
+                }
+                synchronized(fileLock) {
+                    file.writeText(arr.toString())
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val STORE_FILE_NAME = "bug_reports.json"
+        private const val MAX_STORED_REPORTS = 40
+        private val fileLock = Any()
+        @Volatile
+        private var loadedFromDisk = false
+        private val reportsFlow = MutableStateFlow<List<BugReport>>(emptyList())
     }
 }

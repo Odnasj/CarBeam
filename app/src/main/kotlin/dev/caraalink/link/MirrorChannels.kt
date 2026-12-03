@@ -77,6 +77,7 @@ interface MirrorHost {
     fun onDataStreamOpen(stream: MirrorStream)
     fun onDataStreamClosed(stream: MirrorStream)
     fun onFrameRequested(stream: MirrorStream)
+    fun onCarInfo(brand: String?, model: String?, headUnitName: String?, btName: String? = null) {}
 }
 
 private fun req(type: Int, body: ByteArray?): ByteArray {

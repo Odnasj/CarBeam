@@ -8,6 +8,8 @@ data class CarProfileMeta(
     val summary: String,
     val linkedCarAddress: String? = null,
     val linkedCarName: String? = null,
+    val imageMode: String = "auto",
+    val imagePath: String? = null,
 )
 
 /**
@@ -19,6 +21,8 @@ object CarProfiles {
     private const val PREFS_FILE = "car_profiles"
     private const val KEY_LINKED_ADDRESS = "_linked_car_address"
     private const val KEY_LINKED_NAME = "_linked_car_name"
+    private const val KEY_IMAGE_MODE = "_car_image_mode"
+    private const val KEY_IMAGE_PATH = "_car_image_path"
 
     private val PROFILE_KEYS = listOf(
         "car_orientation",
@@ -33,6 +37,10 @@ object CarProfiles {
         "aa_audio_route",
         "video_downscale_720p",
         "aa_auto_crop",
+        "car_overscan_top",
+        "car_overscan_bottom",
+        "car_overscan_left",
+        "car_overscan_right",
     )
 
     private fun store(context: Context) = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
@@ -68,11 +76,15 @@ object CarProfiles {
         val summary = listOfNotNull(resLabel, "${fps}fps", fill, orientLabel).joinToString(" · ")
         val linkedAddr = json.optString(KEY_LINKED_ADDRESS).takeIf { it.isNotBlank() }
         val linkedName = json.optString(KEY_LINKED_NAME).takeIf { it.isNotBlank() }
+        val imageMode = json.optString(KEY_IMAGE_MODE).takeIf { it.isNotBlank() } ?: "auto"
+        val imagePath = json.optString(KEY_IMAGE_PATH).takeIf { it.isNotBlank() }
         return CarProfileMeta(
             name = name,
             summary = summary,
             linkedCarAddress = linkedAddr,
             linkedCarName = linkedName,
+            imageMode = imageMode,
+            imagePath = imagePath,
         )
     }
 
@@ -103,6 +115,7 @@ object CarProfiles {
         for (key in PROFILE_KEYS) {
             when (val value = defaults.all[key]) {
                 is Boolean -> snapshot.put(key, value)
+                is Int -> snapshot.put(key, value)
                 is String -> snapshot.put(key, value)
                 null -> {}
                 else -> snapshot.put(key, value.toString())
@@ -114,9 +127,29 @@ object CarProfiles {
         existingJson?.optString(KEY_LINKED_NAME)?.takeIf { it.isNotBlank() }?.let {
             snapshot.put(KEY_LINKED_NAME, it)
         }
+        existingJson?.optString(KEY_IMAGE_MODE)?.takeIf { it.isNotBlank() }?.let {
+            snapshot.put(KEY_IMAGE_MODE, it)
+        }
+        existingJson?.optString(KEY_IMAGE_PATH)?.takeIf { it.isNotBlank() }?.let {
+            snapshot.put(KEY_IMAGE_PATH, it)
+        }
         store(context).edit().putString(clean, snapshot.toString()).apply()
         AppSettings.setActiveCarProfile(context, clean)
         logger(context).log("saved profile '$clean': $snapshot")
+    }
+
+    fun setProfileImage(context: Context, profileName: String, imageMode: String, imagePath: String?) {
+        val prefs = store(context)
+        val raw = prefs.getString(profileName, null) ?: return
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        json.put(KEY_IMAGE_MODE, imageMode)
+        if (imagePath.isNullOrBlank()) {
+            json.remove(KEY_IMAGE_PATH)
+        } else {
+            json.put(KEY_IMAGE_PATH, imagePath)
+        }
+        prefs.edit().putString(profileName, json.toString()).apply()
+        logger(context).log("updated image for profile '$profileName': mode=$imageMode")
     }
 
     fun renameProfile(context: Context, oldName: String, newName: String): Boolean {
@@ -185,6 +218,7 @@ object CarProfiles {
             if (!snapshot.has(key)) continue
             when (val value = snapshot.get(key)) {
                 is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
                 else -> editor.putString(key, value.toString())
             }
         }

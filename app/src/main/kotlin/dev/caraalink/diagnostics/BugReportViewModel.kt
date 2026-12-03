@@ -27,11 +27,10 @@ sealed interface SubmitReportState {
 
 class BugReportViewModel(
     private val repository: BugReportRepository,
-    userId: String,
 ) : ViewModel() {
 
     val listState: StateFlow<BugReportListUiState> = repository
-        .observeReports(userId)
+        .observeReports()
         .map<List<BugReport>, BugReportListUiState> { reports ->
             BugReportListUiState.Success(reports)
         }
@@ -76,7 +75,7 @@ class BugReportViewModel(
             )
             _submitState.value = result.fold(
                 onSuccess = { SubmitReportState.Success },
-                onFailure = { SubmitReportState.Error(it.message ?: "Failed to send report") },
+                onFailure = { SubmitReportState.Error(it.message ?: "Failed to save report") },
             )
         }
     }
@@ -89,11 +88,10 @@ class BugReportViewModel(
 
     class Factory(
         private val repository: BugReportRepository,
-        private val userId: String,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return BugReportViewModel(repository, userId) as T
+            return BugReportViewModel(repository) as T
         }
     }
 }

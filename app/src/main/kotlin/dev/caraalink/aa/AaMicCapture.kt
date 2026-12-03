@@ -41,10 +41,11 @@ class AaMicCapture(private val context: Context, private val onChunk: (ByteArray
     @SuppressLint("MissingPermission") // caller is responsible for RECORD_AUDIO having been granted
     fun start() {
         if (!running.compareAndSet(false, true)) return
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        if (AppSettings.aaAudioRoute(context) == AppSettings.AaAudioRoute.DEVICE_ONLY) {
-            runCatching { audioManager?.stopBluetoothSco() }
-            runCatching { audioManager?.isBluetoothScoOn = false }
+        val btInput = if (AppSettings.aaAudioRoute(context) == AppSettings.AaAudioRoute.DEVICE_ONLY) {
+            dev.caraalink.audio.CarAudioRouter.ensureMediaRoutingReady(context)
+            null
+        } else {
+            dev.caraalink.audio.CarAudioRouter.activateCarBluetoothMic(context)
         }
         val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minBuf <= 0) {
@@ -64,6 +65,12 @@ class AaMicCapture(private val context: Context, private val onChunk: (ByteArray
             rec.release()
             running.set(false)
             return
+        }
+        if (btInput != null) {
+            val preferredOk = rec.setPreferredDevice(btInput)
+            logger.log("car BT mic=${btInput.productName} preferredOk=$preferredOk")
+        } else {
+            logger.log("using phone mic (carMic=${AppSettings.useCarBluetoothMic(context)})")
         }
         record = rec
         rec.startRecording()
@@ -97,5 +104,6 @@ class AaMicCapture(private val context: Context, private val onChunk: (ByteArray
         runCatching { record?.stop() }
         runCatching { record?.release() }
         record = null
+        dev.caraalink.audio.CarAudioRouter.resetAfterMicCapture(context)
     }
 }

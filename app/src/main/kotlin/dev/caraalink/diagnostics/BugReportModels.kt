@@ -2,10 +2,6 @@ package dev.caraalink.diagnostics
 
 import android.content.Context
 import android.os.Build
-import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.IgnoreExtraProperties
 import dev.caraalink.BuildConfig
 import dev.caraalink.connection.ConnectionStateHolder
 import kotlinx.coroutines.Dispatchers
@@ -20,10 +16,8 @@ enum class BugReportCategory {
     OTHER,
 }
 
-@Keep
-@IgnoreExtraProperties
 data class BugReport(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val userId: String = "",
     val category: String = BugReportCategory.CONNECTION.name,
     val title: String = "",
@@ -33,8 +27,8 @@ data class BugReport(
     val appVersion: String = "",
     val connectionSummary: String = "",
     val logExcerpt: String = "",
-    val status: String = "submitted",
-    val createdAt: Timestamp? = null,
+    val status: String = "saved_locally",
+    val createdAtMillis: Long = System.currentTimeMillis(),
 )
 
 object BugReportDiagnosticsCollector {

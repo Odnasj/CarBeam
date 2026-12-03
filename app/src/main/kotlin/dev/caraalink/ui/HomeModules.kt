@@ -140,6 +140,7 @@ fun CarProfileModuleCard(
     savedCount: Int,
     onOpenProfiles: () -> Unit,
     modifier: Modifier = Modifier,
+    carVisual: dev.caraalink.car.ResolvedCarVisual? = null,
 ) {
     val shape = RoundedCornerShape(18.dp)
     Row(
@@ -155,12 +156,21 @@ fun CarProfileModuleCard(
     ) {
         Box(
             Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(Dash.GlowTeal),
+                .size(46.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Dash.GlowTeal)
+                .border(1.dp, Dash.Teal.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = Dash.Teal, modifier = Modifier.size(21.dp))
+            if (carVisual != null) {
+                CarAvatarImage(
+                    visual = carVisual,
+                    contentDescription = carVisual.detected.displayName ?: stringResource(carVisual.style.labelRes),
+                    modifier = Modifier.size(46.dp),
+                )
+            } else {
+                Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = Dash.Teal, modifier = Modifier.size(21.dp))
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

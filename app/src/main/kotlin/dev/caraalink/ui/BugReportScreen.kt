@@ -36,7 +36,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,20 +51,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.credentials.ClearCredentialStateRequest
-import androidx.credentials.CredentialManager
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.GetCredentialException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.auth
 import dev.caraalink.R
 import dev.caraalink.diagnostics.BugReport
 import dev.caraalink.diagnostics.BugReportCategory
@@ -73,36 +60,18 @@ import dev.caraalink.diagnostics.BugReportDiagnosticsCollector
 import dev.caraalink.diagnostics.BugReportListUiState
 import dev.caraalink.diagnostics.BugReportRepository
 import dev.caraalink.diagnostics.BugReportViewModel
-import dev.caraalink.diagnostics.CarBeamFirestore
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.diagnostics.SubmitReportState
 import dev.caraalink.ui.theme.Dash
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
-
-private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
-    val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-        trySend(firebaseAuth.currentUser)
-    }
-    addAuthStateListener(listener)
-    awaitClose { removeAuthStateListener(listener) }
-}
 
 @Composable
 fun BugReportScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val auth = remember { Firebase.auth }
-    val user by remember(auth) { auth.authStateFlow() }
-        .collectAsStateWithLifecycle(initialValue = auth.currentUser)
-
     SubScreen(stringResource(R.string.bug_report_title), onBack) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text(
@@ -112,14 +81,7 @@ fun BugReportScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.height(14.dp))
 
-            val currentUser = user
-            if (currentUser == null) {
-                SignedOutBugReportCard()
-            } else {
-                key(currentUser.uid) {
-                    SignedInBugReportContent(user = currentUser)
-                }
-            }
+            LocalBugReportContent()
 
             Spacer(Modifier.height(12.dp))
             ShareLogsZipButton()
@@ -128,85 +90,18 @@ fun BugReportScreen(onBack: () -> Unit) {
     }
 }
 
-@Composable
-private fun SignedOutBugReportCard() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var signingIn by rememberSaveable { mutableStateOf(false) }
-    var authError by rememberSaveable { mutableStateOf<String?>(null) }
-
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Dash.Tile)
-            .border(1.dp, Dash.TileBorder, shape)
-            .padding(20.dp),
-    ) {
-        Text(stringResource(R.string.bug_report_signin_title), style = MaterialTheme.typography.titleMedium, color = Dash.Text)
-        Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.bug_report_signin_body), style = MaterialTheme.typography.bodyMedium, color = Dash.Muted)
-        authError?.let { msg ->
-            Spacer(Modifier.height(10.dp))
-            Text(msg, style = MaterialTheme.typography.bodySmall, color = Dash.Amber)
-        }
-        Spacer(Modifier.height(16.dp))
-        if (signingIn) {
-            Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Dash.Teal, modifier = Modifier.size(28.dp))
-            }
-        } else {
-            GlowButton(
-                text = stringResource(R.string.bug_report_signin_btn),
-                onClick = {
-                    signingIn = true
-                    authError = null
-                    scope.launch {
-                        try {
-                            val credentialManager = CredentialManager.create(context)
-                            val option = GetSignInWithGoogleOption.Builder(
-                                context.getString(R.string.default_web_client_id),
-                            ).build()
-                            val request = GetCredentialRequest.Builder()
-                                .addCredentialOption(option)
-                                .build()
-                            val result = credentialManager.getCredential(context, request)
-                            val idToken = GoogleIdTokenCredential.createFrom(result.credential.data).idToken
-                            val firebaseCred = GoogleAuthProvider.getCredential(idToken, null)
-                            Firebase.auth.signInWithCredential(firebaseCred).await()
-                        } catch (_: GetCredentialCancellationException) {
-                            // User cancelled credential prompt.
-                        } catch (e: GetCredentialException) {
-                            authError = e.message ?: "Google Sign-In failed"
-                        } catch (e: Exception) {
-                            authError = e.message ?: "Sign-in failed"
-                        } finally {
-                            signingIn = false
-                        }
-                    }
-                },
-                modifier = Modifier.testTag("bug_report_google_signin_btn"),
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SignedInBugReportContent(user: FirebaseUser) {
+private fun LocalBugReportContent() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val repository = remember(context, user.uid) {
+    val repository = remember(context) {
         BugReportRepository(
-            firestore = CarBeamFirestore.instance(context),
-            auth = Firebase.auth,
+            context = context,
             logger = DiagnosticLogger(context, "bug-report"),
         )
     }
     val vm: BugReportViewModel = viewModel(
-        key = user.uid,
-        factory = BugReportViewModel.Factory(repository, user.uid),
+        factory = BugReportViewModel.Factory(repository),
     )
 
     val listState by vm.listState.collectAsStateWithLifecycle()
@@ -219,7 +114,7 @@ private fun SignedInBugReportContent(user: FirebaseUser) {
     var logExcerpt by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<BugReport?>(null) }
 
-    LaunchedEffect(user.uid) {
+    LaunchedEffect(Unit) {
         logExcerpt = BugReportDiagnosticsCollector.readLogExcerpt(context)
     }
 
@@ -233,44 +128,6 @@ private fun SignedInBugReportContent(user: FirebaseUser) {
     }
 
     val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Dash.Tile)
-            .border(1.dp, Dash.TileBorder, shape)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        val accountLabel = user.email?.takeIf { it.isNotBlank() } ?: user.displayName ?: user.uid
-        Text(
-            stringResource(R.string.bug_report_signed_in_as, accountLabel),
-            color = Dash.Teal,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(
-            onClick = {
-                scope.launch {
-                    withContext(NonCancellable) {
-                        runCatching { Firebase.auth.signOut() }
-                        runCatching {
-                            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
-                        }
-                    }
-                }
-            },
-            modifier = Modifier.testTag("bug_report_signout_btn"),
-        ) {
-            Text(stringResource(R.string.bug_report_signout), color = Dash.Amber, fontWeight = FontWeight.Bold)
-        }
-    }
-
-    Spacer(Modifier.height(12.dp))
-
     Column(
         Modifier
             .fillMaxWidth()
@@ -279,6 +136,12 @@ private fun SignedInBugReportContent(user: FirebaseUser) {
             .border(1.dp, Dash.TileBorder, shape)
             .padding(16.dp),
     ) {
+        Text(
+            stringResource(R.string.bug_report_local_notice),
+            style = MaterialTheme.typography.bodySmall,
+            color = Dash.Cyan,
+        )
+        Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.bug_report_category), style = MaterialTheme.typography.labelLarge, color = Dash.Cyan)
         Spacer(Modifier.height(8.dp))
         FlowRow(
@@ -435,7 +298,7 @@ private fun SignedInBugReportContent(user: FirebaseUser) {
 @Composable
 private fun BugReportHistoryCard(report: BugReport, onDelete: () -> Unit) {
     val formatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
-    val dateLabel = report.createdAt?.toDate()?.let { formatter.format(it) } ?: "..."
+    val dateLabel = formatter.format(Date(report.createdAtMillis))
     val shape = RoundedCornerShape(14.dp)
     Column(
         Modifier

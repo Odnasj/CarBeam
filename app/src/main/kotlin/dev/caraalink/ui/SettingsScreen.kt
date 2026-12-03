@@ -113,7 +113,6 @@ fun SettingsScreen(
     onHelp: () -> Unit,
     onAbout: () -> Unit,
     onSupport: () -> Unit,
-    onConfigurePaypal: () -> Unit = onSupport,
     onOpenTutorial: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenBugReport: () -> Unit = {},
@@ -121,7 +120,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val currentLanguage = remember { AppLanguage.activeLanguage(context) }
-    val configuredPaypal = dev.caraalink.support.SupportAsk.effectivePaypalUrl(context)
+    val configuredPaypal = dev.caraalink.support.SupportAsk.DEFAULT_PAYPAL_URL
     SubScreen(stringResource(R.string.settings), onBack) {
         WirelessCarRow()
         DashGroup {
@@ -179,10 +178,9 @@ fun SettingsScreen(
             SettingsRow(
                 icon = painterResource(R.drawable.ic_coffee),
                 label = stringResource(R.string.settings_paypal),
-                supporting = configuredPaypal?.let { dev.caraalink.support.SupportAsk.paypalDisplayLabel(it) }
-                    ?: stringResource(R.string.paypal_not_configured),
+                supporting = dev.caraalink.support.SupportAsk.paypalDisplayLabel(configuredPaypal),
                 modifier = Modifier.testTag("settings_paypal_row"),
-                onClick = onConfigurePaypal,
+                onClick = onSupport,
             )
             DashDivider()
             SettingsRow(rememberVectorPainter(Icons.Rounded.Info), stringResource(R.string.settings_about), onClick = onAbout)

@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -65,6 +64,7 @@ import dev.caraalink.ui.theme.Dash
 fun CarProfilesSheet(
     onDismiss: () -> Unit,
     onProfileChanged: (String) -> Unit,
+    connectionSnapshot: dev.caraalink.connection.ConnectionSnapshot = dev.caraalink.connection.ConnectionStateHolder.snapshot,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -72,11 +72,16 @@ fun CarProfilesSheet(
     var activeName by remember { mutableStateOf(AppSettings.activeCarProfile(context)) }
     var newName by rememberSaveable { mutableStateOf("") }
     var renameTarget by remember { mutableStateOf<String?>(null) }
+    var imageVersion by remember { mutableStateOf(0) }
     val rememberedCar = remember { AppSettings.wirelessCar(context) }
+    val activeVisual = remember(activeName, connectionSnapshot, imageVersion, profiles) {
+        dev.caraalink.car.CarImageStore.resolve(context, activeName, connectionSnapshot, rememberedCar)
+    }
 
     fun refresh() {
         profiles = CarProfiles.listProfileMetas(context)
         activeName = AppSettings.activeCarProfile(context)
+        imageVersion++
         onProfileChanged(activeName)
     }
 
@@ -100,6 +105,13 @@ fun CarProfilesSheet(
             }
             Spacer(Modifier.height(14.dp))
 
+            CarImagePickerCard(
+                visual = activeVisual,
+                activeProfileName = activeName,
+                onImageUpdated = { refresh() },
+            )
+            Spacer(Modifier.height(14.dp))
+
             if (profiles.isEmpty()) {
                 Text(
                     stringResource(R.string.profiles_empty),
@@ -109,8 +121,12 @@ fun CarProfilesSheet(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (meta in profiles) {
+                        val rowVisual = remember(meta, connectionSnapshot, imageVersion) {
+                            dev.caraalink.car.CarImageStore.resolve(context, meta.name, connectionSnapshot, rememberedCar)
+                        }
                         ProfileMetaRow(
                             meta = meta,
+                            visual = rowVisual,
                             selected = meta.name == activeName,
                             rememberedCarName = rememberedCar?.name,
                             rememberedCarAddress = rememberedCar?.address,
@@ -213,6 +229,7 @@ fun CarProfilesSheet(
 @Composable
 private fun ProfileMetaRow(
     meta: CarProfileMeta,
+    visual: dev.caraalink.car.ResolvedCarVisual,
     selected: Boolean,
     rememberedCarName: String?,
     rememberedCarAddress: String?,
@@ -231,16 +248,25 @@ private fun ProfileMetaRow(
             .background(if (selected) Dash.GlowTeal else Dash.Track)
             .border(1.dp, if (selected) Dash.Teal else Dash.TileBorder, shape)
             .clickable(onClick = onApply)
-            .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)
+            .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)
             .testTag("profile_item_${meta.name}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            if (selected) {
-                Icon(Icons.Rounded.Check, contentDescription = null, tint = Dash.Teal, modifier = Modifier.size(20.dp))
-            }
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Dash.Background)
+                .border(1.dp, if (selected) Dash.Teal else Dash.TileBorder, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            CarAvatarImage(
+                visual = visual,
+                contentDescription = meta.name,
+                modifier = Modifier.size(40.dp),
+            )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 meta.name,

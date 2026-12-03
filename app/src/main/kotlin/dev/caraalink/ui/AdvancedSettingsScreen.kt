@@ -97,6 +97,10 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
 
     fun putString(key: String, value: String, triggersReconnect: Boolean) {
         prefs.edit().putString(key, value).apply()
+        if (key == "aa_audio_route") {
+            dev.caraalink.audio.CarAudioRouter.ensureMediaRoutingReady(context)
+            dev.caraalink.audio.CarAudioRouter.refresh(context)
+        }
         version++
         if (triggersReconnect) notifyVideoChanged()
     }
@@ -123,7 +127,7 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
 
     val downscale720 = remember(version) { prefs.getBoolean("video_downscale_720p", true) }
     val fillMode = remember(version) { prefs.getString("aa_fill_mode", "fit") ?: "fit" }
-    val audioRoute = remember(version) { prefs.getString("aa_audio_route", "phone_direct") ?: "phone_direct" }
+    val audioRoute = remember(version) { prefs.getString("aa_audio_route", "bt_preferred") ?: "bt_preferred" }
     val autoCrop = remember(version) { prefs.getBoolean("aa_auto_crop", true) }
 
     val autoReconnect = remember(version) { prefs.getBoolean("auto_reconnect_usb", true) }

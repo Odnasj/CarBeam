@@ -97,6 +97,8 @@ fun QuickDiagnosticsScreen(
     val btState = remember(checkNonce) { readBluetoothStatus(context) }
     val batteryOk = remember(checkNonce) { isBatteryUnrestricted(context) }
     val aaInstalled = remember(checkNonce) { isAndroidAutoInstalled(context) }
+    val usbPort = remember(checkNonce) { dev.caraalink.usb.UsbAccessoryHelper.inspectPort(context) }
+    var showUsbSheet by remember { mutableStateOf(false) }
     val linkActive = snapshot.phase == ConnectionPhase.STREAMING || snapshot.phase == ConnectionPhase.ATTACHED
 
     SubScreen(stringResource(R.string.diagnostics_title), onBack) {
@@ -225,6 +227,12 @@ fun QuickDiagnosticsScreen(
                 append(snapshot.phase.name)
                 snapshot.carName?.let { append(" · $it") }
                 snapshot.accessoryModel?.let { append(" ($it)") }
+                if (!linkActive && usbPort.hasAccessory) {
+                    val acc = usbPort.firstAccessory
+                    append(" · USB: ${acc?.manufacturer}/${acc?.model}")
+                } else if (!linkActive && usbPort.usbDevicesCount > 0) {
+                    append(" · USB host: ${usbPort.usbDevicesCount}")
+                }
             }
             val linkTypeLabel = when (snapshot.link) {
                 CarLink.CABLE -> stringResource(R.string.link_cable_short)
@@ -232,15 +240,23 @@ fun QuickDiagnosticsScreen(
                 CarLink.NONE -> snapshot.phase.name
             }
             DiagnosticCheckCard(
-                ok = linkActive,
+                ok = linkActive || usbPort.hasAccessory,
                 title = if (linkActive) {
                     stringResource(R.string.diagnostics_usb_ok, linkTypeLabel)
+                } else if (usbPort.hasAccessory) {
+                    stringResource(R.string.usb_sheet_detected, listOfNotNull(usbPort.firstAccessory?.manufacturer, usbPort.firstAccessory?.model).joinToString(" / "))
                 } else {
                     stringResource(R.string.diagnostics_usb_idle)
                 },
                 detail = linkDetail,
-                actionLabel = null,
-                onAction = {},
+                actionLabel = if (!linkActive) stringResource(R.string.diagnostics_check_usb) else null,
+                onAction = {
+                    when (dev.caraalink.usb.UsbAccessoryHelper.connectOrRequestPermission(context)) {
+                        is dev.caraalink.usb.UsbConnectResult.Started -> checkNonce++
+                        is dev.caraalink.usb.UsbConnectResult.PermissionRequested -> checkNonce++
+                        is dev.caraalink.usb.UsbConnectResult.NoAccessory -> showUsbSheet = true
+                    }
+                },
             )
 
             val lastError = snapshot.lastError
@@ -275,6 +291,13 @@ fun QuickDiagnosticsScreen(
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (showUsbSheet) {
+        UsbConnectSheet(onDismiss = {
+            showUsbSheet = false
+            checkNonce++
+        })
     }
 }
 

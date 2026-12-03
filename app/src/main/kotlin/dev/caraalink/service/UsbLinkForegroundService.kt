@@ -540,6 +540,11 @@ class UsbLinkForegroundService : Service() {
             reason.startsWith("watchdog")
 
     private fun scheduleTransportReconnect() {
+        if (!AppSettings.autoReconnectUsb(this)) {
+            Log.i(TAG, "scheduleTransportReconnect: disabled in settings, stopping")
+            stopSelfCleanly()
+            return
+        }
         val accessory = pendingAccessory ?: return
         val qd = accessory.manufacturer == QdTransport.MANUFACTURER
         // QDLink keeps trying while plugged in; an unplug still stops the service through detachReceiver.

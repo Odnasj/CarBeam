@@ -9,6 +9,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
@@ -25,30 +27,45 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import dev.caraalink.R
+import dev.caraalink.audio.AudioOutputTarget
+import dev.caraalink.audio.CarAudioRouter
 
 /**
- * Car-screen Presentation showing an HTTPS-only WebView with:
+ * Car-screen Presentation showing an HTTPS-only WebView with an automotive control bar:
+ * - Cockpit Home launcher button + Return-to-Android-Auto button
  * - Touch-friendly playback controls (Back, Play/Pause, Reload, Mute)
+ * - Live Bluetooth audio output indicator & 1-tap toggle
  * - Quick web-player switcher pills (YouTube, YT Music, Twitch, Plex)
- * - Slim top loading progress bar + error recovery banner
- * - Parked/passenger safety notice + Return-to-Android-Auto action
+ * - Slim top loading progress bar + error recovery banner + phone Now Playing sync
  */
 class CarWebPresentation(
     context: Context,
     display: Display,
     private val initialUrl: String,
     private val onReturnAa: () -> Unit,
+    private val onOpenCockpit: () -> Unit = {},
 ) : Presentation(context, display) {
 
+    private val main = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
     private var muted = false
     private lateinit var muteButton: TextView
+    private lateinit var audioBtn: TextView
     private lateinit var progressBar: ProgressBar
     private lateinit var errorBanner: TextView
+
+    private val statusSyncTick = object : Runnable {
+        override fun run() {
+            syncWebMediaStatus()
+            updateAudioPill()
+            main.postDelayed(this, 2_000L)
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CarAudioRouter.startMonitoring(context)
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -70,9 +87,11 @@ class CarWebPresentation(
             gravity = Gravity.CENTER_VERTICAL
         }
 
+        val cockpitBtn = pillButton(context.getString(R.string.cockpit_car_short), PRESET_BG, CYAN, bold = true) {
+            onOpenCockpit()
+        }
         val backBtn = pillButton(context.getString(R.string.action_back), TRACK, TEXT) {
-            val wv = webView ?: return@pillButton
-            if (wv.canGoBack()) wv.goBack() else onReturnAa()
+            goBackOrCockpit()
         }
         val playPauseBtn = pillButton("⏯", TRACK, TEXT, bold = true) {
             togglePlayPause()
@@ -82,18 +101,22 @@ class CarWebPresentation(
             webView?.reload()
         }
         muteButton = pillButton(context.getString(R.string.action_mute), TRACK, TEXT) {
-            muted = !muted
-            applyMuteState()
-            muteButton.text = context.getString(if (muted) R.string.action_unmute else R.string.action_mute)
+            toggleMute()
+        }
+        audioBtn = pillButton("BT", TRACK, EMERALD, bold = true) {
+            CarAudioRouter.toggleQuickBluetoothRoute(context)
+            updateAudioPill()
         }
 
+        controlsRow.addView(cockpitBtn, spacedMargin(right = dp(6)))
         controlsRow.addView(backBtn, spacedMargin(right = dp(6)))
         controlsRow.addView(playPauseBtn, spacedMargin(right = dp(6)))
         controlsRow.addView(reloadBtn, spacedMargin(right = dp(6)))
-        controlsRow.addView(muteButton, spacedMargin(right = dp(10)))
+        controlsRow.addView(muteButton, spacedMargin(right = dp(6)))
+        controlsRow.addView(audioBtn, spacedMargin(right = dp(10)))
 
         for ((label, url) in QUICK_WEB_PRESETS) {
-            val presetBtn = pillButton(label, PRESET_BG, CYAN) {
+            val presetBtn = pillButton(label, PRESET_BG, TEXT) {
                 loadSafeUrl(url)
             }
             controlsRow.addView(presetBtn, spacedMargin(right = dp(6)))
@@ -113,8 +136,8 @@ class CarWebPresentation(
             onReturnAa()
         }
 
-        bar.addView(controlsScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f))
-        bar.addView(noticeView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.7f))
+        bar.addView(controlsScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f))
+        bar.addView(noticeView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.55f))
         bar.addView(returnAaBtn)
 
         progressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -165,6 +188,7 @@ class CarWebPresentation(
                     super.onPageFinished(view, url)
                     progressBar.visibility = View.GONE
                     if (muted) applyMuteState()
+                    syncWebMediaStatus()
                 }
 
                 override fun onReceivedError(
@@ -186,20 +210,52 @@ class CarWebPresentation(
         root.addView(wv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
 
+        CarMediaBridge.bindWebController { cmd ->
+            main.post {
+                when (cmd) {
+                    WebMediaCommand.PLAY_PAUSE -> togglePlayPause()
+                    WebMediaCommand.TOGGLE_MUTE -> toggleMute()
+                    WebMediaCommand.RELOAD -> {
+                        errorBanner.visibility = View.GONE
+                        webView?.reload()
+                    }
+                    WebMediaCommand.BACK -> goBackOrCockpit()
+                }
+            }
+        }
+
+        updateAudioPill()
         loadSafeUrl(initialUrl)
+        main.postDelayed(statusSyncTick, 1_500L)
+    }
+
+    private fun goBackOrCockpit() {
+        val wv = webView ?: return
+        if (wv.canGoBack()) wv.goBack() else onOpenCockpit()
     }
 
     private fun loadSafeUrl(raw: String) {
         val safeUri = runCatching { Uri.parse(raw) }.getOrNull()
         if (safeUri?.scheme?.equals("https", ignoreCase = true) == true) {
             errorBanner.visibility = View.GONE
+            CarMediaBridge.updateMode(CarDisplay.Mode.MEDIA_WEB, safeUri.toString())
             webView?.loadUrl(safeUri.toString())
         }
     }
 
     private fun togglePlayPause() {
-        val js = "(function(){var m=document.querySelector('video,audio');if(m){if(m.paused){m.play();}else{m.pause();}}})();"
-        webView?.evaluateJavascript(js, null)
+        val js = "(function(){var m=document.querySelector('video,audio');if(m){if(m.paused){m.play();}else{m.pause();}return !m.paused;}return false;})();"
+        webView?.evaluateJavascript(js) { res ->
+            val playing = res == "true"
+            CarMediaBridge.updateWebStatus(webView?.title, playing, muted)
+        }
+    }
+
+    private fun toggleMute() {
+        muted = !muted
+        applyMuteState()
+        muteButton.text = context.getString(if (muted) R.string.action_unmute else R.string.action_mute)
+        CarMediaBridge.updateWebStatus(webView?.title, playing = true, muted = muted)
     }
 
     private fun applyMuteState() {
@@ -207,7 +263,30 @@ class CarWebPresentation(
         webView?.evaluateJavascript(js, null)
     }
 
+    private fun syncWebMediaStatus() {
+        val wv = webView ?: return
+        val title = wv.title
+        wv.evaluateJavascript("(function(){var m=document.querySelector('video,audio');return m?!m.paused:false;})();") { res ->
+            val playing = res == "true"
+            CarMediaBridge.updateWebStatus(title, playing, muted)
+        }
+    }
+
+    private fun updateAudioPill() {
+        val audio = CarAudioRouter.state.value
+        val btActive = audio.activeTarget == AudioOutputTarget.BLUETOOTH_A2DP ||
+            audio.activeTarget == AudioOutputTarget.BLUETOOTH_BLE
+        audioBtn.text = if (btActive) {
+            "BT · ${(audio.bluetoothDeviceName ?: "Auto").take(12)}"
+        } else {
+            context.getString(R.string.cockpit_audio_speaker_short)
+        }
+        audioBtn.setTextColor(if (btActive) EMERALD else AMBER)
+    }
+
     override fun dismiss() {
+        main.removeCallbacks(statusSyncTick)
+        CarMediaBridge.unbindWebController()
         webView?.let { wv ->
             wv.stopLoading()
             wv.loadUrl("about:blank")
@@ -263,6 +342,7 @@ class CarWebPresentation(
         val TEAL = Color.parseColor("#5EA8FF")
         val ON_TEAL = Color.parseColor("#07132B")
         val CYAN = Color.parseColor("#A78BFA")
+        val EMERALD = Color.parseColor("#38E8A2")
         val TEXT = Color.parseColor("#F4F6FC")
         val AMBER = Color.parseColor("#FF8A4C")
         val ERROR_BG = Color.parseColor("#2B1A12")

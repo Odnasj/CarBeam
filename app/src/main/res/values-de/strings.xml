@@ -143,7 +143,7 @@
     <string name="tutorial_step3_title">3. Ansicht &amp; Streaming anpassen</string>
     <string name="tutorial_step3_body">Autoprofile auf der Startseite wechseln, Dashboard-Module anordnen und Streaming-Apps oder Web-Player starten.</string>
     <string name="tutorial_step4_title">4. Diagnose &amp; Fehlerberichte</string>
-    <string name="tutorial_step4_body">Prüfe Berechtigungen, USB/WLAN und Server mit einem Tipp oder sende Protokolle an Firebase.</string>
+    <string name="tutorial_step4_body">Prüfe Berechtigungen, USB/WLAN und Server mit einem Tipp oder speichere einen Fehlerbericht mit Diagnoseprotokollen.</string>
     <string name="tutorial_skip">Überspringen</string>
     <string name="tutorial_prev">Zurück</string>
     <string name="tutorial_next">Weiter</string>
@@ -159,7 +159,7 @@
     <string name="setup_step3_tip">Tippe in den Android Auto-Einstellungen oben rechts auf ⋮ und wähle Start head unit server. CarBeam erkennt das automatisch.</string>
     <string name="setup_step4_tip">Per USB-Kabel verbinden und CarBeam → Immer wählen, oder kabellos über Autos in der Nähe verbinden.</string>
     <string name="setup_step5_title">Anpassen, Streaming &amp; Diagnose</string>
-    <string name="setup_step5_body">Ordne Dashboard-Module, wechsle Autoprofile, projiziere Web-Streams oder nutze die Schnelldiagnose samt Firebase-Bericht.</string>
+    <string name="setup_step5_body">Ordne Dashboard-Module, wechsle Autoprofile, projiziere Web-Streams oder nutze die Schnelldiagnose samt Fehlerbericht.</string>
     <string name="setup_finish_home">Fertig &amp; zum Start</string>
 
     <string name="streaming_title">Streaming &amp; Medien</string>
@@ -229,12 +229,12 @@
     <string name="diagnostics_fix_server">Android Auto öffnen</string>
     <string name="diagnostics_fix_wifi">WLAN öffnen</string>
     <string name="diagnostics_open_raw">Rohdiagnose</string>
-    <string name="diagnostics_report_bug">Fehler an Firebase melden</string>
+    <string name="diagnostics_report_bug">Fehlerbericht speichern</string>
 
     <string name="bug_report_title">Fehlerberichte</string>
-    <string name="bug_report_subtitle">Strukturierten Bericht samt Diagnoseauszug an Firebase Firestore senden.</string>
+    <string name="bug_report_subtitle">Strukturierten Fehlerbericht mit Diagnoseauszug lokal speichern oder als .zip teilen.</string>
     <string name="bug_report_signin_title">Mit Google anmelden</string>
-    <string name="bug_report_signin_body">Dein Google-Konto schützt deine Berichte und zeigt deinen Verlauf an.</string>
+    <string name="bug_report_signin_body">Dein Google-Konto bleibt optional für lokale Berichte.</string>
     <string name="bug_report_signin_btn">Mit Google anmelden</string>
     <string name="bug_report_signout">Abmelden</string>
     <string name="bug_report_signed_in_as">Angemeldet als %1$s</string>
@@ -248,9 +248,9 @@
     <string name="bug_report_title_label">Kurzer Titel</string>
     <string name="bug_report_desc_label">Was ist passiert?</string>
     <string name="bug_report_log_preview">Vorschau des Diagnoseprotokolls</string>
-    <string name="bug_report_submit">An Firebase senden</string>
-    <string name="bug_report_submitting">Wird gesendet…</string>
-    <string name="bug_report_submitted">Bericht an Firebase gesendet</string>
+    <string name="bug_report_submit">Bericht lokal speichern</string>
+    <string name="bug_report_submitting">Wird gespeichert…</string>
+    <string name="bug_report_submitted">Bericht lokal gespeichert</string>
     <string name="bug_report_history">Deine gesendeten Berichte</string>
     <string name="bug_report_empty_history">Noch keine Berichte von diesem Konto gesendet.</string>
     <string name="bug_report_delete">Löschen</string>
@@ -279,7 +279,7 @@
     <string name="streaming_web_error">Seite nicht geladen. Zum Wiederholen tippen.</string>
 
     <string name="bug_report_delete_confirm_title">Bericht löschen?</string>
-    <string name="bug_report_delete_confirm_body">\"%1$s\" aus deinem Firebase-Verlauf entfernen?</string>
+    <string name="bug_report_delete_confirm_body">\"%1$s\" aus deinem Verlauf entfernen?</string>
 
     <string name="diagnostics_nearby_ok">Geräte-in-der-Nähe-Berechtigung aktiv</string>
     <string name="diagnostics_nearby_missing">Geräte-in-der-Nähe-Berechtigung fehlt</string>

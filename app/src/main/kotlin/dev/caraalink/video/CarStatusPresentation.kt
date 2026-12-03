@@ -28,6 +28,7 @@ class CarStatusPresentation(
     display: Display,
     private val screen: CarScreen,
     private val onOpenAa: () -> Unit,
+    private val onOpenCockpit: () -> Unit = {},
 ) : Presentation(context, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,7 +64,20 @@ class CarStatusPresentation(
                 ProgressBar(context).apply { indeterminateTintList = ColorStateList.valueOf(ACCENT) },
                 spaced(dp(48), dp(48)),
             )
-            CarScreen.CLOSED -> column.addView(openButton(), spaced())
+            CarScreen.CLOSED -> {
+                val actions = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                }
+                actions.addView(openButton())
+                actions.addView(
+                    cockpitButton(),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        leftMargin = dp(14)
+                    },
+                )
+                column.addView(actions, spaced())
+            }
             CarScreen.SUPPORT -> Unit
         }
         setContentView(FrameLayout(context).apply {
@@ -180,6 +194,21 @@ class CarStatusPresentation(
         background = GradientDrawable().apply { setColor(ACCENT); cornerRadius = dp(40).toFloat() }
         isClickable = true
         setOnClickListener { onOpenAa() }
+    }
+
+    private fun cockpitButton() = TextView(context).apply {
+        setText(R.string.cockpit_open_on_car)
+        textSize = 22f
+        setTextColor(TEXT)
+        typeface = Typeface.DEFAULT_BOLD
+        setPadding(dp(36), dp(18), dp(36), dp(18))
+        background = GradientDrawable().apply {
+            setColor(HIGHLIGHT)
+            setStroke(dp(2), Color.parseColor("#A78BFA"))
+            cornerRadius = dp(40).toFloat()
+        }
+        isClickable = true
+        setOnClickListener { onOpenCockpit() }
     }
 
     private fun spaced(width: Int = ViewGroup.LayoutParams.WRAP_CONTENT, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT, top: Int = dp(16)) =

@@ -32,6 +32,7 @@ import dev.caraalink.ui.SetupScreen
 import dev.caraalink.ui.SupportDialog
 import dev.caraalink.ui.TutorialScreen
 import dev.caraalink.support.SupportAsk
+import dev.caraalink.ui.isCarConnected
 import dev.caraalink.ui.theme.AaBridgeTheme
 
 enum class Screen { LANGUAGE, TUTORIAL, SETUP, HOME, SETTINGS, ADVANCED_SETTINGS, HELP, ABOUT, NEARBY, DIAGNOSTICS, BUG_REPORT }
@@ -45,7 +46,6 @@ class MainActivity : AppCompatActivity() {
 
     private var supportBanner by mutableStateOf(false)
     private var supportPopup by mutableStateOf(false)
-    private var supportEditMode by mutableStateOf(false)
     // Set where the intent arrives (onCreate/onNewIntent), read in onResume: onStart runs before onNewIntent.
     private var carLaunchPending = false
 
@@ -132,7 +132,7 @@ class MainActivity : AppCompatActivity() {
                         onOpenSettings = { screen = Screen.SETTINGS },
                         onOpenNearby = { openNearby(Screen.HOME) },
                         showSupportBanner = supportBanner,
-                        onOpenSupport = { supportEditMode = false; supportPopup = true },
+                        onOpenSupport = { supportPopup = true },
                         onOpenTutorial = { openTutorial(Screen.HOME) },
                         onOpenDiagnostics = { openDiagnostics(Screen.HOME) },
                         onOpenBugReport = { openBugReport(Screen.HOME) },
@@ -142,8 +142,7 @@ class MainActivity : AppCompatActivity() {
                         onLanguage = { fromSettings = true; screen = Screen.LANGUAGE },
                         onHelp = { fromSettings = true; screen = Screen.HELP },
                         onAbout = { fromSettings = true; screen = Screen.ABOUT },
-                        onSupport = { supportEditMode = false; supportPopup = true },
-                        onConfigurePaypal = { supportEditMode = true; supportPopup = true },
+                        onSupport = { supportPopup = true },
                         onOpenTutorial = { openTutorial(Screen.SETTINGS) },
                         onOpenDiagnostics = { openDiagnostics(Screen.SETTINGS) },
                         onOpenBugReport = { openBugReport(Screen.SETTINGS) },
@@ -164,9 +163,8 @@ class MainActivity : AppCompatActivity() {
                     Screen.BUG_REPORT -> BugReportScreen(onBack = back)
                 }
                 if (supportPopup) SupportDialog(
-                    onDismiss = { supportPopup = false; supportEditMode = false },
+                    onDismiss = { supportPopup = false },
                     onSupported = { markSupported() },
-                    startInEditMode = supportEditMode,
                 )
             }
         }
@@ -275,10 +273,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        val snap = dev.caraalink.connection.ConnectionStateHolder.snapshot
+        if (snap.link == dev.caraalink.connection.CarLink.NONE &&
+            !snap.phase.isCarConnected() &&
+            dev.caraalink.usb.UsbAccessoryHelper.startIfPermittedAccessoryPresent(this)
+        ) {
+            return
+        }
         // Opening the app connects to the remembered car; the cable and a running attempt both win.
         // Without Nearby devices the scan can only fail; Home's Connect without a cable asks for it instead.
         val canScan = checkSelfPermission(dev.caraalink.ui.NEARBY_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (canScan && dev.caraalink.ui.shouldAutoConnect(dev.caraalink.connection.ConnectionStateHolder.snapshot, AppSettings.wirelessCar(this) != null)) {
+        if (canScan && dev.caraalink.ui.shouldAutoConnect(snap, AppSettings.wirelessCar(this) != null)) {
             dev.caraalink.ui.startWireless(this)
         }
     }

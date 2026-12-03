@@ -8,21 +8,22 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Display
-import dev.caraalink.diagnostics.DiagnosticLogger
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.WindowManager
+import dev.caraalink.diagnostics.DiagnosticLogger
 
 /**
  * Owns what the car sees. One private virtual display (never seen by DeX)
- * renders into the encoder's surface and shows Android Auto or a status screen.
- * All work happens on the main thread.
+ * renders into the encoder's surface and shows Android Auto, the Car Cockpit,
+ * Web Streaming, or a status screen. All work happens on the main thread.
  */
 class CarDisplay(
     private val context: Context,
     private val onOpenAa: () -> Unit,
+    private val onOpenCockpit: () -> Unit = {},
 ) {
-    enum class Mode { STATUS, AA, MEDIA_WEB }
+    enum class Mode { STATUS, AA, COCKPIT, MEDIA_WEB }
 
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-display")
@@ -57,13 +58,17 @@ class CarDisplay(
         showCurrent()
     }
 
-    /**
-     * Shows a live Android Auto session at [videoWidth]x[videoHeight] (the
-     * resolution actually negotiated with the phone -- see
-     * AaServiceDiscovery.configFromSettings()). [onSurface]/[onTouch] wire
-     * the decoder and touch forwarding; the caller (CarSession) owns the
-     * actual AaSessionProbe/AaVideoDecoder/AaAudioPlayer.
-     */
+    fun showCockpit(
+        onOpenAa: () -> Unit,
+        onOpenWeb: (String) -> Unit,
+    ) = main.post {
+        cockpitOnOpenAa = onOpenAa
+        cockpitOnOpenWeb = onOpenWeb
+        mode = Mode.COCKPIT
+        CarMediaBridge.updateMode(Mode.COCKPIT)
+        showCurrent()
+    }
+
     fun showAa(
         videoWidth: Int,
         videoHeight: Int,
@@ -81,10 +86,15 @@ class CarDisplay(
         showCurrent()
     }
 
-    fun showWebMedia(url: String, onReturnAa: () -> Unit) = main.post {
+    fun showWebMedia(
+        url: String,
+        onReturnAa: () -> Unit,
+        onOpenCockpit: () -> Unit = {},
+    ) = main.post {
         val safe = CarMediaBridge.normalizeHttpsUrl(url) ?: return@post
         webUrl = safe
         webOnReturnAa = onReturnAa
+        webOnOpenCockpit = onOpenCockpit
         mode = Mode.MEDIA_WEB
         CarMediaBridge.updateMode(Mode.MEDIA_WEB, safe)
         showCurrent()
@@ -96,6 +106,9 @@ class CarDisplay(
     private var aaOnTouch: ((pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit)? = null
     private var webUrl: String? = null
     private var webOnReturnAa: (() -> Unit)? = null
+    private var webOnOpenCockpit: (() -> Unit)? = null
+    private var cockpitOnOpenAa: (() -> Unit)? = null
+    private var cockpitOnOpenWeb: ((String) -> Unit)? = null
 
     private fun showCurrent() {
         val display = carDisplay?.display ?: return
@@ -103,11 +116,22 @@ class CarDisplay(
         presentation = try {
             when {
                 mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
-                mode == Mode.MEDIA_WEB && webUrl != null ->
-                    CarWebPresentation(context, display, webUrl!!) { webOnReturnAa?.invoke() }
+                mode == Mode.COCKPIT -> CarCockpitPresentation(
+                    context = context,
+                    display = display,
+                    onOpenAa = { (cockpitOnOpenAa ?: onOpenAa).invoke() },
+                    onOpenWeb = { url -> cockpitOnOpenWeb?.invoke(url) },
+                )
+                mode == Mode.MEDIA_WEB && webUrl != null -> CarWebPresentation(
+                    context = context,
+                    display = display,
+                    initialUrl = webUrl!!,
+                    onReturnAa = { webOnReturnAa?.invoke() },
+                    onOpenCockpit = { (webOnOpenCockpit ?: onOpenCockpit).invoke() },
+                )
                 else -> {
                     mode = Mode.STATUS
-                    CarStatusPresentation(context, display, screen, onOpenAa)
+                    CarStatusPresentation(context, display, screen, onOpenAa, onOpenCockpit)
                 }
             }.also { it.show() }
         } catch (e: WindowManager.InvalidDisplayException) {

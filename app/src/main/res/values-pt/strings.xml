@@ -143,7 +143,7 @@
     <string name="tutorial_step3_title">3. Personalize a tela e o streaming</string>
     <string name="tutorial_step3_body">Troque perfis do carro na tela inicial, organize os painéis visíveis e abra apps de streaming ou players web no carro.</string>
     <string name="tutorial_step4_title">4. Diagnóstico e relatos</string>
-    <string name="tutorial_step4_body">Verifique permissões, USB/Wi-Fi e servidor com um toque, ou envie logs de erro para o Firebase se algo falhar.</string>
+    <string name="tutorial_step4_body">Verifique permissões, USB/Wi-Fi e servidor com um toque, ou salve um relato local com os logs de erro.</string>
     <string name="tutorial_skip">Pular</string>
     <string name="tutorial_prev">Anterior</string>
     <string name="tutorial_next">Próximo</string>
@@ -159,7 +159,7 @@
     <string name="setup_step3_tip">Nas configurações do Android Auto, toque em ⋮ no topo e escolha Start head unit server. O CarBeam detecta automaticamente.</string>
     <string name="setup_step4_tip">Conecte o cabo USB e escolha CarBeam → Sempre, ou conecte sem fio em Carros próximos. Salve perfis por carro na tela inicial.</string>
     <string name="setup_step5_title">Personalize, streaming e diagnóstico</string>
-    <string name="setup_step5_body">Organize os cartões do painel, troque perfis de carro, projete mídia web ou faça diagnósticos e envie relatos ao Firebase.</string>
+    <string name="setup_step5_body">Organize os cartões do painel, troque perfis de carro, projete mídia web ou faça diagnósticos e salve relatos locais.</string>
     <string name="setup_finish_home">Concluir e ir ao início</string>
 
     <string name="streaming_title">Streaming e Mídia</string>
@@ -229,12 +229,12 @@
     <string name="diagnostics_fix_server">Abrir Android Auto</string>
     <string name="diagnostics_fix_wifi">Abrir Wi-Fi</string>
     <string name="diagnostics_open_raw">Tela técnica</string>
-    <string name="diagnostics_report_bug">Reportar erro ao Firebase</string>
+    <string name="diagnostics_report_bug">Salvar relato de erro</string>
 
     <string name="bug_report_title">Central de relatos</string>
-    <string name="bug_report_subtitle">Envie um relato de erro com trecho dos logs de diagnóstico para o Firebase Firestore.</string>
+    <string name="bug_report_subtitle">Salve um relato estruturado com trecho dos logs localmente ou compartilhe o .zip.</string>
     <string name="bug_report_signin_title">Entre com o Google para enviar relatos</string>
-    <string name="bug_report_signin_body">Sua conta Google mantém seus relatos privados e permite acompanhar o histórico enviado.</string>
+    <string name="bug_report_signin_body">Sua conta Google mantém seus relatos organizados.</string>
     <string name="bug_report_signin_btn">Continuar com Google</string>
     <string name="bug_report_signout">Sair</string>
     <string name="bug_report_signed_in_as">Conectado como %1$s</string>
@@ -248,9 +248,9 @@
     <string name="bug_report_title_label">Título curto</string>
     <string name="bug_report_desc_label">O que aconteceu?</string>
     <string name="bug_report_log_preview">Prévia do log anexado</string>
-    <string name="bug_report_submit">Enviar para o Firebase</string>
-    <string name="bug_report_submitting">Enviando relato…</string>
-    <string name="bug_report_submitted">Relato enviado para o Firebase</string>
+    <string name="bug_report_submit">Salvar relato</string>
+    <string name="bug_report_submitting">Salvando relato…</string>
+    <string name="bug_report_submitted">Relato salvo localmente</string>
     <string name="bug_report_history">Seus relatos enviados</string>
     <string name="bug_report_empty_history">Nenhum relato enviado por esta conta ainda.</string>
     <string name="bug_report_delete">Excluir</string>
@@ -279,7 +279,7 @@
     <string name="streaming_web_error">Falha ao carregar. Toque aqui para tentar novamente.</string>
 
     <string name="bug_report_delete_confirm_title">Excluir relato?</string>
-    <string name="bug_report_delete_confirm_body">Remover \"%1$s\" do seu histórico do Firebase?</string>
+    <string name="bug_report_delete_confirm_body">Remover \"%1$s\" do seu histórico local?</string>
 
     <string name="diagnostics_nearby_ok">Permissão de dispositivos próximos ativa</string>
     <string name="diagnostics_nearby_missing">Permissão de dispositivos próximos ausente</string>

@@ -124,6 +124,7 @@ fun SetupScreen(
         mutableIntStateOf(if (isReviewMode) 1 else progress.currentStep().coerceIn(1, 5))
     }
     var requested by rememberSaveable { mutableStateOf(false) }
+    var showUsbSheet by remember { mutableStateOf(false) }
 
     val finishWizard = {
         AppSettings.setTutorialCompleted(context, true)
@@ -363,11 +364,32 @@ fun SetupScreen(
                                     onClick = { AndroidAutoServer.openSettings(context) },
                                     modifier = Modifier.testTag("setup_step3_open_aa"),
                                 )
-                                4 -> GlowButton(
-                                    text = stringResource(R.string.home_connect_wireless),
-                                    onClick = onOpenNearby,
-                                    modifier = Modifier.testTag("setup_step4_nearby"),
-                                )
+                                4 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    GlowButton(
+                                        text = stringResource(R.string.home_connect_wireless),
+                                        onClick = onOpenNearby,
+                                        modifier = Modifier.testTag("setup_step4_nearby"),
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            when (dev.caraalink.usb.UsbAccessoryHelper.connectOrRequestPermission(context)) {
+                                                is dev.caraalink.usb.UsbConnectResult.Started -> finishWizard()
+                                                is dev.caraalink.usb.UsbConnectResult.PermissionRequested -> Unit
+                                                is dev.caraalink.usb.UsbConnectResult.NoAccessory -> showUsbSheet = true
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, Dash.Cyan.copy(alpha = 0.6f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("setup_step4_usb"),
+                                    ) {
+                                        Icon(painterResource(R.drawable.ic_usb), contentDescription = null, tint = Dash.Cyan, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.home_connect_usb), color = Dash.Cyan, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                                 5 -> GlowButton(
                                     text = stringResource(R.string.setup_finish_home),
                                     onClick = finishWizard,
@@ -422,6 +444,10 @@ fun SetupScreen(
                 Spacer(Modifier.height(12.dp))
             }
         }
+    }
+
+    if (showUsbSheet) {
+        UsbConnectSheet(onDismiss = { showUsbSheet = false })
     }
 }
 
