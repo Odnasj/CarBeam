@@ -50,7 +50,8 @@ import androidx.compose.ui.unit.sp
 import dev.caraalink.R
 import dev.caraalink.settings.AppLanguage
 import dev.caraalink.settings.AppSettings
-import dev.caraalink.ui.theme.Dash
+import dev.caraalink.ui.theme.CarBeamThemeTokens
+import dev.caraalink.ui.theme.OutfitFontFamily
 
 @Composable
 fun LanguageScreen(
@@ -58,13 +59,14 @@ fun LanguageScreen(
     onBack: (() -> Unit)? = null,
     onContinue: () -> Unit,
 ) {
+    val colors = CarBeamThemeTokens.colors
     val context = LocalContext.current
     var selected by remember { mutableStateOf(AppLanguage.activeLanguage(context)) }
 
     Surface(
-        modifier = Modifier.fillMaxSize().dashGlow(Dash.GlowIdle),
+        modifier = Modifier.fillMaxSize().dashGlow(),
         color = Color.Transparent,
-        contentColor = Dash.Text,
+        contentColor = colors.textPrimary,
     ) {
         Column(
             modifier = Modifier.fillMaxSize().systemBarsPadding(),
@@ -83,24 +85,23 @@ fun LanguageScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Dash.Tile)
-                                .border(1.dp, Dash.TileBorder, RoundedCornerShape(14.dp))
+                                .background(colors.cardSurface)
+                                .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                                 .testTag("language_back_button"),
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(R.string.settings),
-                                tint = Dash.Teal,
+                                tint = colors.textPrimary,
                             )
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            stringResource(R.string.settings_language).uppercase(),
-                            color = Dash.Teal,
-                            fontFamily = dev.caraalink.ui.theme.DisplayFontFamily,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.6.sp,
+                            stringResource(R.string.settings_language),
+                            color = colors.textPrimary,
+                            fontFamily = OutfitFontFamily,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                 } else {
@@ -117,14 +118,13 @@ fun LanguageScreen(
                     Box(
                         modifier = Modifier
                             .size(52.dp)
-                            .background(Dash.GlowTeal, RoundedCornerShape(16.dp))
-                            .border(1.dp, Dash.Teal.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
+                            .background(colors.accentSoft, RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_language),
                             contentDescription = null,
-                            tint = Dash.Teal,
+                            tint = colors.accent,
                             modifier = Modifier.size(26.dp),
                         )
                     }
@@ -132,13 +132,13 @@ fun LanguageScreen(
                     Text(
                         stringResource(R.string.language_title),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Dash.Text,
+                        color = colors.textPrimary,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.language_subtitle),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = Dash.Muted,
+                        color = colors.textSecondary,
                     )
                     Spacer(Modifier.height(20.dp))
 
@@ -184,20 +184,15 @@ private fun LanguageOptionCard(
     isSelected: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val colors = CarBeamThemeTokens.colors
     val localizedSubtitle = stringResource(language.localizedNameRes)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clip(shape)
-            .background(if (isSelected) Dash.GlowTeal else Dash.Tile)
-            .border(
-                BorderStroke(
-                    width = if (isSelected) 1.5.dp else 1.dp,
-                    color = if (isSelected) Dash.Teal else Dash.TileBorder,
-                ),
-                shape,
+            .bentoCard(
+                cornerRadius = 18.dp,
+                borderColor = if (isSelected) colors.accent else colors.cardBorder,
             )
             .clickable(onClick = onClick)
             .testTag("language_option_${language.tag}")
@@ -208,14 +203,14 @@ private fun LanguageOptionCard(
             modifier = Modifier
                 .size(40.dp)
                 .background(
-                    if (isSelected) Dash.Teal.copy(alpha = 0.18f) else Dash.Track,
+                    if (isSelected) colors.accentSoft else colors.canvas,
                     RoundedCornerShape(12.dp),
                 ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = language.badge,
-                color = if (isSelected) Dash.Teal else Dash.Muted,
+                color = if (isSelected) colors.accent else colors.textSecondary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 0.8.sp,
@@ -226,14 +221,14 @@ private fun LanguageOptionCard(
             Text(
                 text = language.nativeName,
                 style = MaterialTheme.typography.titleMedium,
-                color = Dash.Text,
+                color = colors.textPrimary,
                 fontWeight = FontWeight.Bold,
             )
             if (localizedSubtitle != language.nativeName) {
                 Text(
                     text = localizedSubtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Dash.Muted,
+                    color = colors.textSecondary,
                 )
             }
         }
@@ -242,12 +237,12 @@ private fun LanguageOptionCard(
             modifier = Modifier
                 .size(24.dp)
                 .background(
-                    color = if (isSelected) Dash.Teal else Color.Transparent,
+                    color = if (isSelected) colors.accent else Color.Transparent,
                     shape = CircleShape,
                 )
                 .border(
                     width = 1.5.dp,
-                    color = if (isSelected) Dash.Teal else Dash.TileBorder,
+                    color = if (isSelected) colors.accent else colors.cardBorder,
                     shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,
@@ -256,7 +251,7 @@ private fun LanguageOptionCard(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = Color(0xFF032724),
+                    tint = Color.White,
                     modifier = Modifier.size(16.dp),
                 )
             }

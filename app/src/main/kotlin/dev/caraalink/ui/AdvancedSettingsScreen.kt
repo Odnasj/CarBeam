@@ -51,8 +51,8 @@ import dev.caraalink.aa.AaReconnectBus
 import dev.caraalink.aa.AaServiceDiscovery
 import dev.caraalink.diagnostics.DeveloperToolsActivity
 import dev.caraalink.settings.AppSettings
-import dev.caraalink.ui.theme.Dash
-import dev.caraalink.ui.theme.DisplayFontFamily
+import dev.caraalink.ui.theme.CarBeamThemeTokens
+import dev.caraalink.ui.theme.OutfitFontFamily
 import dev.caraalink.update.UpdateChecker
 
 private data class ChoiceOption(val value: String, val label: String)
@@ -81,6 +81,7 @@ private sealed interface ActivePicker {
  */
 @Composable
 fun AdvancedSettingsScreen(onBack: () -> Unit) {
+    val colors = CarBeamThemeTokens.colors
     val context = LocalContext.current
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
     var version by remember { mutableIntStateOf(0) }
@@ -364,9 +365,9 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
         is ActivePicker.Choice -> {
             AlertDialog(
                 onDismissRequest = { picker = null },
-                containerColor = Dash.Tile,
-                titleContentColor = Dash.Text,
-                textContentColor = Dash.Text,
+                containerColor = colors.cardSurface,
+                titleContentColor = colors.textPrimary,
+                textContentColor = colors.textPrimary,
                 title = { Text(current.title, fontWeight = FontWeight.Bold) },
                 text = {
                     Column {
@@ -388,10 +389,13 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
                                         putString(current.key, opt.value, current.triggersReconnect)
                                         picker = null
                                     },
-                                    colors = RadioButtonDefaults.colors(selectedColor = Dash.Teal, unselectedColor = Dash.Muted),
+                                    colors = RadioButtonDefaults.colors(
+                                        selectedColor = colors.accent,
+                                        unselectedColor = colors.textSecondary,
+                                    ),
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text(opt.label, style = MaterialTheme.typography.bodyMedium, color = Dash.Text)
+                                Text(opt.label, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
                             }
                         }
                     }
@@ -399,7 +403,7 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
                 confirmButton = {},
                 dismissButton = {
                     TextButton(onClick = { picker = null }) {
-                        Text(stringResource(R.string.action_cancel), color = Dash.Muted)
+                        Text(stringResource(R.string.action_cancel), color = colors.textSecondary)
                     }
                 },
             )
@@ -408,9 +412,9 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
             var draft by remember(current.key) { mutableStateOf(current.current) }
             AlertDialog(
                 onDismissRequest = { picker = null },
-                containerColor = Dash.Tile,
-                titleContentColor = Dash.Text,
-                textContentColor = Dash.Text,
+                containerColor = colors.cardSurface,
+                titleContentColor = colors.textPrimary,
+                textContentColor = colors.textPrimary,
                 title = { Text(current.title, fontWeight = FontWeight.Bold) },
                 text = {
                     OutlinedTextField(
@@ -419,10 +423,10 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Dash.Teal,
-                            unfocusedBorderColor = Dash.TileBorder,
-                            focusedTextColor = Dash.Text,
-                            unfocusedTextColor = Dash.Text,
+                            focusedBorderColor = colors.accent,
+                            unfocusedBorderColor = colors.cardBorder,
+                            focusedTextColor = colors.textPrimary,
+                            unfocusedTextColor = colors.textPrimary,
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -434,12 +438,12 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
                         }
                         picker = null
                     }) {
-                        Text(stringResource(R.string.action_save), color = Dash.Teal, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.action_save), color = colors.accent, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { picker = null }) {
-                        Text(stringResource(R.string.action_cancel), color = Dash.Muted)
+                        Text(stringResource(R.string.action_cancel), color = colors.textSecondary)
                     }
                 },
             )
@@ -457,12 +461,13 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun SectionLabel(text: String) {
+    val colors = CarBeamThemeTokens.colors
     Text(
         text.uppercase(),
-        color = Dash.Cyan,
-        fontFamily = DisplayFontFamily,
+        color = colors.accent,
+        fontFamily = OutfitFontFamily,
         fontSize = 11.sp,
-        fontWeight = FontWeight.ExtraBold,
+        fontWeight = FontWeight.Bold,
         letterSpacing = 1.4.sp,
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
     )
@@ -475,6 +480,7 @@ private fun ChoiceRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = CarBeamThemeTokens.colors
     Row(
         modifier
             .fillMaxWidth()
@@ -484,12 +490,12 @@ private fun ChoiceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = Dash.Text, fontWeight = FontWeight.Medium)
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(2.dp))
-            Text(valueLabel, style = MaterialTheme.typography.bodySmall, color = Dash.Teal)
+            Text(valueLabel, style = MaterialTheme.typography.bodySmall, color = colors.accent)
         }
         Spacer(Modifier.width(8.dp))
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Dash.Muted)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.textSecondary)
     }
 }
 
@@ -500,6 +506,7 @@ private fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val colors = CarBeamThemeTokens.colors
     Row(
         Modifier
             .fillMaxWidth()
@@ -510,10 +517,10 @@ private fun SwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = Dash.Text, fontWeight = FontWeight.Medium)
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary, fontWeight = FontWeight.Medium)
             if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Dash.Muted)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
             }
         }
         Switch(
@@ -521,9 +528,10 @@ private fun SwitchRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                checkedTrackColor = Dash.Teal,
-                uncheckedThumbColor = Dash.Muted,
-                uncheckedTrackColor = Dash.Track,
+                checkedTrackColor = colors.accent,
+                uncheckedThumbColor = colors.textSecondary,
+                uncheckedTrackColor = colors.canvas,
+                uncheckedBorderColor = colors.cardBorder,
             ),
         )
     }

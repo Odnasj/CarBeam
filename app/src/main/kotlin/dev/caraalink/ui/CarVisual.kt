@@ -5,10 +5,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,8 +40,16 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -54,7 +62,7 @@ import dev.caraalink.R
 import dev.caraalink.car.CarBodyStyle
 import dev.caraalink.car.CarImageStore
 import dev.caraalink.car.ResolvedCarVisual
-import dev.caraalink.ui.theme.Dash
+import dev.caraalink.ui.theme.CarBeamThemeTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -72,27 +80,98 @@ fun rememberCarBitmap(path: String?): ImageBitmap? {
     return bitmap
 }
 
+/**
+ * Renders the user's vehicle visual (custom photo or transparent 3D body-style render).
+ * Custom gallery photos keep [ContentScale.Crop] and optional [featherEdges] blending,
+ * while built-in transparent 3D renders use [ContentScale.Fit] so the entire vehicle stays sharp
+ * and unclipped above an optional soft ground contact shadow ([showGroundShadow]).
+ */
 @Composable
 fun CarAvatarImage(
     visual: ResolvedCarVisual,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    featherEdges: Boolean = false,
+    showGroundShadow: Boolean = false,
 ) {
     val customBitmap = rememberCarBitmap(if (visual.hasCustomPhoto) visual.customImagePath else null)
-    if (customBitmap != null) {
-        Image(
-            bitmap = customBitmap,
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
-            modifier = modifier,
-        )
+    val shouldFeather = featherEdges && customBitmap != null
+    val imageModifier = if (shouldFeather) {
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val radius = maxOf(size.width, size.height) * 0.56f
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.White,
+                            0.62f to Color.White,
+                            0.84f to Color.White.copy(alpha = 0.65f),
+                            1.0f to Color.Transparent,
+                        ),
+                        center = Offset(size.width * 0.5f, size.height * 0.52f),
+                        radius = radius,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.14f to Color.White,
+                            0.82f to Color.White,
+                            1.0f to Color.Transparent,
+                        ),
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
     } else {
-        Image(
-            painter = painterResource(visual.style.drawableRes),
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
-            modifier = modifier,
-        )
+        Modifier.fillMaxSize()
+    }
+
+    Box(modifier, contentAlignment = Alignment.BottomCenter) {
+        if (showGroundShadow) {
+            Canvas(
+                Modifier
+                    .fillMaxWidth(0.84f)
+                    .height(22.dp)
+                    .align(Alignment.BottomCenter),
+            ) {
+                scale(scaleX = 1.0f, scaleY = 0.34f, pivot = Offset(size.width / 2f, size.height * 0.58f)) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0x400F172A),
+                                Color(0x180F172A),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width / 2f, size.height * 0.58f),
+                            radius = size.width * 0.5f,
+                        ),
+                        center = Offset(size.width / 2f, size.height * 0.58f),
+                        radius = size.width * 0.5f,
+                    )
+                }
+            }
+        }
+        if (customBitmap != null) {
+            Image(
+                bitmap = customBitmap,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = imageModifier,
+            )
+        } else {
+            Image(
+                painter = painterResource(visual.style.drawableRes),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Fit,
+                modifier = imageModifier,
+            )
+        }
     }
 }
 
@@ -104,6 +183,7 @@ fun CarImagePickerCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val colors = CarBeamThemeTokens.colors
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
@@ -122,36 +202,60 @@ fun CarImagePickerCard(
         }
     }
 
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Dash.Track)
-            .border(1.dp, Dash.TileBorder, shape)
+            .background(colors.canvas)
+            .border(1.dp, colors.cardBorder, shape)
             .padding(14.dp)
             .testTag("car_image_picker_card"),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            val previewShape = RoundedCornerShape(14.dp)
             Box(
                 Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Dash.Background)
-                    .border(1.dp, Dash.Teal.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+                    .width(88.dp)
+                    .height(60.dp)
+                    .clip(previewShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                colors.heroGradientTop.copy(alpha = 0.24f),
+                                colors.heroGradientMid.copy(alpha = 0.08f),
+                            ),
+                        ),
+                    )
+                    .border(1.dp, colors.accent.copy(alpha = 0.35f), previewShape)
+                    .padding(if (visual.hasCustomPhoto) 0.dp else 4.dp),
             ) {
-                CarAvatarImage(
-                    visual = visual,
-                    contentDescription = visual.detected.displayName ?: stringResource(visual.style.labelRes),
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (visual.hasCustomPhoto) {
+                    CarAvatarImage(
+                        visual = visual,
+                        contentDescription = visual.detected.displayName ?: stringResource(visual.style.labelRes),
+                        modifier = Modifier.fillMaxSize(),
+                        showGroundShadow = false,
+                    )
+                } else {
+                    dev.caraalink.ui.car3d.InteractiveCar3DStage(
+                        style = visual.style,
+                        modifier = Modifier.fillMaxSize(),
+                        autoRotate = true,
+                        allowFreePitch = false,
+                        allowPinchZoom = false,
+                        showOrbitRing = false,
+                        show360Badge = false,
+                        initialPitchDeg = 16f,
+                    )
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     stringResource(R.string.car_image_section_title),
                     style = MaterialTheme.typography.titleSmall,
-                    color = Dash.Text,
+                    color = colors.textPrimary,
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(3.dp))
@@ -164,7 +268,7 @@ fun CarImagePickerCard(
                 Text(
                     statusText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (!detectedName.isNullOrBlank()) Dash.Teal else Dash.Muted,
+                    color = if (!detectedName.isNullOrBlank()) colors.accent else colors.textSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -173,7 +277,7 @@ fun CarImagePickerCard(
                     Text(
                         stringResource(R.string.car_image_custom_label),
                         style = MaterialTheme.typography.labelSmall,
-                        color = Dash.Cyan,
+                        color = colors.info,
                     )
                 }
             }
@@ -203,9 +307,9 @@ fun CarImagePickerCard(
                 },
                 label = { Text(stringResource(R.string.car_style_auto)) },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Dash.GlowTeal,
-                    selectedLabelColor = Dash.Teal,
-                    selectedLeadingIconColor = Dash.Teal,
+                    selectedContainerColor = colors.accentSoft,
+                    selectedLabelColor = colors.accent,
+                    selectedLeadingIconColor = colors.accent,
                 ),
                 modifier = Modifier.testTag("car_style_chip_auto"),
             )
@@ -228,9 +332,9 @@ fun CarImagePickerCard(
                     } else null,
                     label = { Text(stringResource(style.labelRes)) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Dash.GlowTeal,
-                        selectedLabelColor = Dash.Teal,
-                        selectedLeadingIconColor = Dash.Teal,
+                        selectedContainerColor = colors.accentSoft,
+                        selectedLabelColor = colors.accent,
+                        selectedLeadingIconColor = colors.accent,
                     ),
                     modifier = Modifier.testTag("car_style_chip_${style.key}"),
                 )
@@ -248,11 +352,12 @@ fun CarImagePickerCard(
                 onClick = {
                     photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Dash.Teal.copy(alpha = 0.5f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Dash.Teal),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.5f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.accent),
                 modifier = Modifier
                     .weight(1f)
+                    .height(48.dp)
                     .testTag("car_image_pick_photo_btn"),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -265,9 +370,11 @@ fun CarImagePickerCard(
                         CarImageStore.saveSelection(context, activeProfileName, ResolvedCarVisual.MODE_AUTO)
                         onImageUpdated()
                     },
-                    modifier = Modifier.testTag("car_image_reset_btn"),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("car_image_reset_btn"),
                 ) {
-                    Text(stringResource(R.string.car_image_clear_photo), color = Dash.Muted)
+                    Text(stringResource(R.string.car_image_clear_photo), color = colors.textSecondary)
                 }
             }
         }

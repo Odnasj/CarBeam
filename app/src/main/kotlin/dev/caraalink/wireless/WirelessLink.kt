@@ -91,6 +91,7 @@ class WirelessLink(
         rescan.run()
     }
 
+    @SuppressLint("Range")
     fun connect(address: String) {
         stopScanning()
         val device = seen[address]

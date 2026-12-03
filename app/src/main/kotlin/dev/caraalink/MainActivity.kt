@@ -51,10 +51,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The app is always dark, so the system bar icons stay light even in the phone's light mode.
         enableEdgeToEdge(
             androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         Log.i(TAG, "onCreate: launch intent action=${intent?.action} extras=${intent?.extras}")
         dev.caraalink.diagnostics.CrashMarker.consumeLastCrash(this)?.let { summary ->
@@ -72,6 +71,23 @@ class MainActivity : AppCompatActivity() {
         setContent {
             AaBridgeTheme {
                 var screen by rememberSaveable { mutableStateOf(firstScreen) }
+                androidx.compose.runtime.LaunchedEffect(screen) {
+                    val statusStyle = if (screen == Screen.HOME) {
+                        androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        androidx.activity.SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT,
+                        )
+                    }
+                    enableEdgeToEdge(
+                        statusStyle,
+                        androidx.activity.SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT,
+                        ),
+                    )
+                }
                 var fromSettings by rememberSaveable { mutableStateOf(false) }
                 var nearbyFrom by rememberSaveable { mutableStateOf(Screen.HOME) }
                 var tutorialReturnTo by rememberSaveable { mutableStateOf<Screen?>(null) }

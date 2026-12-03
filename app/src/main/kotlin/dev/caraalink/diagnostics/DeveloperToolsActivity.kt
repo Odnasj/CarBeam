@@ -32,18 +32,20 @@ class DeveloperToolsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val pad = dp(24)
+        val outfit = androidx.core.content.res.ResourcesCompat.getFont(this, dev.caraalink.R.font.outfit)
+        val pad = dp(20)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            setBackgroundColor(Color.parseColor("#0A0C15"))
+            setBackgroundColor(Color.parseColor("#F4F6F9"))
         }
 
         root.addView(TextView(this).apply {
             text = "Developer tools"
-            setTextColor(Color.parseColor("#F4F6FC"))
+            typeface = outfit
+            setTextColor(Color.parseColor("#111827"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
-            setPadding(0, 0, 0, dp(20))
+            setPadding(0, 0, 0, dp(16))
         })
 
         root.addView(button("Export latest log") { exportLatestLog() })
@@ -69,6 +71,8 @@ class DeveloperToolsActivity : Activity() {
 
         setContentView(
             ScrollView(this).apply {
+                fitsSystemWindows = true
+                setBackgroundColor(Color.parseColor("#F4F6F9"))
                 addView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             },
         )
@@ -76,7 +80,7 @@ class DeveloperToolsActivity : Activity() {
 
     private fun section(text: String) = TextView(this).apply {
         this.text = text
-        setTextColor(Color.parseColor("#98A4C7"))
+        setTextColor(Color.parseColor("#64748B"))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setPadding(0, dp(16), 0, dp(8))
     }
@@ -126,13 +130,14 @@ class DeveloperToolsActivity : Activity() {
         textSize = 15f
         setOnClickListener { onClick() }
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply {
-            topMargin = dp(6)
+            topMargin = dp(8)
         }
-        cornerRadius = dp(16)
-        setTextColor(Color.parseColor("#F4F6FC"))
-        strokeColor = ColorStateList.valueOf(Color.parseColor("#2A3454"))
+        cornerRadius = dp(18)
+        backgroundTintList = ColorStateList.valueOf(Color.WHITE)
+        setTextColor(Color.parseColor("#111827"))
+        strokeColor = ColorStateList.valueOf(Color.parseColor("#E2E8F0"))
         strokeWidth = dp(1)
-        rippleColor = ColorStateList.valueOf(Color.parseColor("#405EA8FF"))
+        rippleColor = ColorStateList.valueOf(Color.parseColor("#262563EB"))
     }
 
     private fun dp(value: Int): Int =

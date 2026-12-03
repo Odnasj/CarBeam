@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/img_carbeam_logo"
+        android:drawable="@drawable/carbeam_ev_icon_1796272561845"
         android:gravity="center" />
 </layer-list>

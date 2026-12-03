@@ -20,11 +20,11 @@ enum class CarBodyStyle(
     val drawableRes: Int,
     val labelRes: Int,
 ) {
-    SEDAN("sedan", R.drawable.img_car_sedan_1796263786679, R.string.car_style_sedan),
-    SUV("suv", R.drawable.img_car_suv_1796263787136, R.string.car_style_suv),
-    HATCHBACK("hatchback", R.drawable.img_car_hatchback_1796263787407, R.string.car_style_hatchback),
-    PICKUP("pickup", R.drawable.img_car_pickup_1796263787664, R.string.car_style_pickup),
-    SPORT("sport", R.drawable.img_car_sport_1796263788372, R.string.car_style_sport),
+    SEDAN("sedan", R.drawable.img_car_sedan_3d, R.string.car_style_sedan),
+    SUV("suv", R.drawable.img_car_suv_3d, R.string.car_style_suv),
+    HATCHBACK("hatchback", R.drawable.img_car_hatchback_3d, R.string.car_style_hatchback),
+    PICKUP("pickup", R.drawable.img_car_pickup_3d, R.string.car_style_pickup),
+    SPORT("sport", R.drawable.img_car_sport_3d, R.string.car_style_sport),
     ;
 
     companion object {

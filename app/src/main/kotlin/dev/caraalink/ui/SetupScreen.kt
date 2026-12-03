@@ -70,8 +70,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.caraalink.R
 import dev.caraalink.aa.AndroidAutoServer
 import dev.caraalink.settings.AppSettings
-import dev.caraalink.ui.theme.Dash
-import dev.caraalink.ui.theme.DisplayFontFamily
+import dev.caraalink.ui.theme.CarBeamThemeTokens
+import dev.caraalink.ui.theme.OutfitFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -154,14 +154,8 @@ fun SetupScreen(
         requested = true
     }
 
-    val stepComplete = progress.isStepComplete(viewedStep)
-    val accent = when {
-        viewedStep == 5 -> Dash.Cyan
-        stepComplete -> Dash.Blue
-        else -> Dash.Teal
-    }
-
-    Surface(Modifier.fillMaxSize().dashGlow(Dash.GlowIdle), color = Color.Transparent, contentColor = Dash.Text) {
+    val colors = CarBeamThemeTokens.colors
+    Surface(Modifier.fillMaxSize().dashGlow(), color = Color.Transparent, contentColor = colors.textPrimary) {
         Column(
             Modifier.fillMaxSize().systemBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -183,10 +177,10 @@ fun SetupScreen(
                         Spacer(Modifier.width(10.dp))
                         Text(
                             stringResource(R.string.tutorial_open).uppercase(),
-                            color = Dash.Teal,
-                            fontFamily = DisplayFontFamily,
+                            color = colors.accent,
+                            fontFamily = OutfitFontFamily,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Bold,
                             letterSpacing = 1.4.sp,
                         )
                     }
@@ -198,16 +192,16 @@ fun SetupScreen(
                     ) {
                         Text(
                             stringResource(if (isReviewMode) R.string.action_close else R.string.tutorial_skip),
-                            color = Dash.Muted,
+                            color = colors.textSecondary,
                             fontWeight = FontWeight.Bold,
                         )
                     }
                 }
 
                 Spacer(Modifier.height(10.dp))
-                Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.headlineMedium, color = Dash.Text)
+                Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
                 Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.setup_subtitle), style = MaterialTheme.typography.bodyMedium, color = Dash.Muted)
+                Text(stringResource(R.string.setup_subtitle), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
 
                 Spacer(Modifier.height(16.dp))
                 StepPillRow(
@@ -220,17 +214,17 @@ fun SetupScreen(
                 AnimatedContent(targetState = viewedStep, label = "guided_setup_step") { stepIndex ->
                     val complete = progress.isStepComplete(stepIndex)
                     val cardAccent = when {
-                        stepIndex == 5 -> Dash.Cyan
-                        complete -> Dash.Blue
-                        else -> Dash.Teal
+                        stepIndex == 5 -> colors.accent
+                        complete -> colors.success
+                        else -> colors.accent
                     }
                     val shape = RoundedCornerShape(22.dp)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.5.dp, cardAccent.copy(alpha = 0.55f), shape),
+                            .bentoCard(cornerRadius = 22.dp),
                         shape = shape,
-                        colors = CardDefaults.cardColors(containerColor = Dash.TileElevated),
+                        colors = CardDefaults.cardColors(containerColor = colors.cardSurface),
                     ) {
                         Column(Modifier.padding(20.dp)) {
                             Row(
@@ -243,8 +237,7 @@ fun SetupScreen(
                                         Modifier
                                             .size(46.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(cardAccent.copy(alpha = 0.16f))
-                                            .border(1.dp, cardAccent.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+                                            .background(cardAccent.copy(alpha = 0.12f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
@@ -258,9 +251,9 @@ fun SetupScreen(
                                     Text(
                                         "$stepIndex / 5",
                                         color = cardAccent,
-                                        fontFamily = DisplayFontFamily,
+                                        fontFamily = OutfitFontFamily,
                                         fontSize = 13.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.Bold,
                                         letterSpacing = 1.2.sp,
                                     )
                                 }
@@ -273,13 +266,13 @@ fun SetupScreen(
                             Text(
                                 stringResource(stepTitleRes(stepIndex)),
                                 style = MaterialTheme.typography.titleLarge,
-                                color = Dash.Text,
+                                color = colors.textPrimary,
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 stringResource(stepBodyRes(stepIndex)),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Dash.Muted,
+                                color = colors.textSecondary,
                             )
 
                             Spacer(Modifier.height(14.dp))
@@ -287,36 +280,36 @@ fun SetupScreen(
                                 Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Dash.Track)
-                                    .border(1.dp, Dash.TileBorder, RoundedCornerShape(14.dp))
+                                    .background(colors.canvas)
+                                    .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                                     .padding(14.dp),
                             ) {
                                 Text(
                                     stringResource(R.string.setup_tutorial_tip_label).uppercase(),
-                                    color = Dash.Cyan,
-                                    fontFamily = DisplayFontFamily,
+                                    color = colors.accent,
+                                    fontFamily = OutfitFontFamily,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.2.sp,
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 when (stepIndex) {
-                                    1 -> Text(stringResource(R.string.setup_step1_tip), style = MaterialTheme.typography.bodySmall, color = Dash.Text)
-                                    2 -> Text(stringResource(R.string.setup_step2_tip), style = MaterialTheme.typography.bodySmall, color = Dash.Text)
+                                    1 -> Text(stringResource(R.string.setup_step1_tip), style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
+                                    2 -> Text(stringResource(R.string.setup_step2_tip), style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
                                     3 -> {
-                                        Text(stringResource(R.string.setup_step3_tip), style = MaterialTheme.typography.bodySmall, color = Dash.Text)
+                                        Text(stringResource(R.string.setup_step3_tip), style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
                                         Spacer(Modifier.height(10.dp))
                                         MenuHint(stringResource(R.string.menu_start_server))
                                     }
-                                    4 -> Text(stringResource(R.string.setup_step4_tip), style = MaterialTheme.typography.bodySmall, color = Dash.Text)
+                                    4 -> Text(stringResource(R.string.setup_step4_tip), style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
                                     else -> FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        FeatureTag(R.string.module_profiles, Dash.Teal)
-                                        FeatureTag(R.string.module_streaming, Dash.Cyan)
-                                        FeatureTag(R.string.module_diagnostics, Dash.Blue)
-                                        FeatureTag(R.string.bug_report_title, Dash.Amber)
+                                        FeatureTag(R.string.module_profiles, colors.accent)
+                                        FeatureTag(R.string.module_streaming, colors.info)
+                                        FeatureTag(R.string.module_diagnostics, colors.success)
+                                        FeatureTag(R.string.bug_report_title, colors.warning)
                                     }
                                 }
                             }
@@ -350,13 +343,13 @@ fun SetupScreen(
                                             viewedStep = 3
                                         },
                                         shape = RoundedCornerShape(14.dp),
-                                        border = BorderStroke(1.dp, Dash.TileBorder),
+                                        border = BorderStroke(1.dp, colors.cardBorder),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(48.dp)
                                             .testTag("setup_step2_confirm"),
                                     ) {
-                                        Text(stringResource(R.string.setup_dev_done), color = Dash.Teal, fontWeight = FontWeight.Bold)
+                                        Text(stringResource(R.string.setup_dev_done), color = colors.accent, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 3 -> GlowButton(
@@ -379,15 +372,15 @@ fun SetupScreen(
                                             }
                                         },
                                         shape = RoundedCornerShape(14.dp),
-                                        border = BorderStroke(1.dp, Dash.Cyan.copy(alpha = 0.6f)),
+                                        border = BorderStroke(1.dp, colors.cardBorder),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(48.dp)
                                             .testTag("setup_step4_usb"),
                                     ) {
-                                        Icon(painterResource(R.drawable.ic_usb), contentDescription = null, tint = Dash.Cyan, modifier = Modifier.size(18.dp))
+                                        Icon(painterResource(R.drawable.ic_usb), contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text(stringResource(R.string.home_connect_usb), color = Dash.Cyan, fontWeight = FontWeight.Bold)
+                                        Text(stringResource(R.string.home_connect_usb), color = colors.accent, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 5 -> GlowButton(
@@ -412,13 +405,13 @@ fun SetupScreen(
                         OutlinedButton(
                             onClick = { viewedStep-- },
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, Dash.TileBorder),
+                            border = BorderStroke(1.dp, colors.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(54.dp)
                                 .testTag("setup_prev_button"),
                         ) {
-                            Text(stringResource(R.string.tutorial_prev), color = Dash.Text, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.tutorial_prev), color = colors.textPrimary, fontWeight = FontWeight.Bold)
                         }
                     }
                     if (viewedStep < 5) {
@@ -457,11 +450,12 @@ private fun StepPillRow(
     progress: SetupProgress,
     onSelectStep: (Int) -> Unit,
 ) {
+    val colors = CarBeamThemeTokens.colors
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (step in 1..5) {
             val active = step == currentStep
             val done = step <= 4 && progress.isStepComplete(step)
-            val shape = RoundedCornerShape(12.dp)
+            val shape = RoundedCornerShape(14.dp)
             Box(
                 Modifier
                     .weight(1f)
@@ -470,17 +464,17 @@ private fun StepPillRow(
                     .clip(shape)
                     .background(
                         when {
-                            active -> Dash.GlowTeal
-                            done -> Dash.Blue.copy(alpha = 0.14f)
-                            else -> Dash.Tile
+                            active -> colors.accentSoft
+                            done -> colors.successContainer
+                            else -> colors.cardSurface
                         },
                     )
                     .border(
                         width = if (active) 1.5.dp else 1.dp,
                         color = when {
-                            active -> Dash.Teal
-                            done -> Dash.Blue.copy(alpha = 0.55f)
-                            else -> Dash.TileBorder
+                            active -> colors.accent
+                            done -> colors.success.copy(alpha = 0.55f)
+                            else -> colors.cardBorder
                         },
                         shape = shape,
                     )
@@ -490,15 +484,15 @@ private fun StepPillRow(
             ) {
                 if (done) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Dash.Blue, modifier = Modifier.size(15.dp))
-                        Text(step.toString(), color = Dash.Blue, fontFamily = DisplayFontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.success, modifier = Modifier.size(15.dp))
+                        Text(step.toString(), color = colors.success, fontFamily = OutfitFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 } else {
                     Text(
                         step.toString(),
-                        color = if (active) Dash.Teal else Dash.Muted,
-                        fontFamily = DisplayFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
+                        color = if (active) colors.accent else colors.textSecondary,
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                     )
                 }
@@ -509,12 +503,14 @@ private fun StepPillRow(
 
 @Composable
 private fun StatusBadge(complete: Boolean) {
-    val color = if (complete) Dash.Blue else Dash.Amber
+    val colors = CarBeamThemeTokens.colors
+    val color = if (complete) colors.success else colors.warning
+    val container = if (complete) colors.successContainer else colors.warningContainer
     Row(
         Modifier
             .clip(CircleShape)
-            .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.45f), CircleShape)
+            .background(container)
+            .border(1.dp, color.copy(alpha = 0.4f), CircleShape)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -24,9 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -36,8 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.caraalink.BuildConfig
 import dev.caraalink.R
-import dev.caraalink.ui.theme.Dash
-import dev.caraalink.ui.theme.DisplayFontFamily
+import dev.caraalink.ui.theme.CarBeamThemeTokens
+import dev.caraalink.ui.theme.OutfitFontFamily
 
 private const val CREDIT_URL = "https://github.com/JObersi10/CarAALink"
 private const val LICENSE_URL = "https://github.com/alimorgaan/AA-Bridge/blob/main/LICENSE"
@@ -45,68 +43,60 @@ private const val SOURCE_URL = "https://github.com/alimorgaan/AA-Bridge"
 
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
+    val colors = CarBeamThemeTokens.colors
     SubScreen(stringResource(R.string.settings_about), onBack) {
         Spacer(Modifier.height(12.dp))
-        val heroShape = RoundedCornerShape(22.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .clip(heroShape)
-                .background(Dash.Tile)
-                .border(1.dp, Dash.TileBorder, heroShape)
+                .bentoCard(cornerRadius = 22.dp)
                 .padding(vertical = 28.dp, horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .size(112.dp)
-                    .drawBehind {
-                        drawCircle(
-                            Brush.radialGradient(listOf(Dash.Cyan.copy(alpha = 0.25f), Color.Transparent)),
-                        )
-                    },
+                    .size(92.dp)
+                    .shadow(8.dp, RoundedCornerShape(22.dp), ambientColor = colors.quickActionShadow, spotColor = colors.quickActionShadow)
+                    .clip(RoundedCornerShape(22.dp))
+                    .border(1.5.dp, colors.cardBorder, RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(R.drawable.img_carbeam_logo),
+                    painter = painterResource(R.drawable.carbeam_ev_icon_1796272561845),
                     contentDescription = stringResource(R.string.app_name),
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(88.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .border(1.5.dp, Dash.Teal.copy(alpha = 0.55f), RoundedCornerShape(22.dp)),
+                    modifier = Modifier.size(92.dp),
                 )
             }
             Spacer(Modifier.height(14.dp))
             Text(
                 stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,
-                color = Dash.Text,
+                color = colors.textPrimary,
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 stringResource(R.string.made_by),
                 style = MaterialTheme.typography.bodySmall,
-                color = Dash.Muted,
+                color = colors.textSecondary,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 "v${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SHA})",
-                color = Dash.Teal,
-                fontFamily = DisplayFontFamily,
+                color = colors.accent,
+                fontFamily = OutfitFontFamily,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
-                    .background(Dash.GlowTeal, RoundedCornerShape(10.dp))
-                    .border(1.dp, Dash.Teal.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .background(colors.accentSoft, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 BuildConfig.APPLICATION_ID,
                 style = MaterialTheme.typography.labelSmall,
-                color = Dash.Muted.copy(alpha = 0.75f),
+                color = colors.textSecondary,
             )
         }
 
@@ -124,6 +114,7 @@ fun AboutScreen(onBack: () -> Unit) {
 
 @Composable
 private fun AboutLinkRow(label: String, url: String) {
+    val colors = CarBeamThemeTokens.colors
     val uriHandler = LocalUriHandler.current
     Row(
         modifier = Modifier
@@ -136,7 +127,7 @@ private fun AboutLinkRow(label: String, url: String) {
         Text(
             label,
             style = MaterialTheme.typography.bodyLarge,
-            color = Dash.Text,
+            color = colors.textPrimary,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f),
         )
@@ -144,7 +135,7 @@ private fun AboutLinkRow(label: String, url: String) {
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = Dash.Teal,
+            tint = colors.accent,
         )
     }
 }

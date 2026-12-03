@@ -565,4 +565,16 @@
     <string name="common_save">Save</string>
     <string name="common_close">Close</string>
     <string name="common_unset">Not set</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_nearby">Nearby</string>
+    <string name="quick_connect">Connect</string>
+    <string name="quick_audio">Audio</string>
+    <string name="car_3d_drag_hint">Drag to rotate 360°</string>
+    <string name="car_3d_open_showroom">Open interactive 3D view</string>
+    <string name="car_3d_showroom_subtitle">Interactive 3D View</string>
+    <string name="car_3d_reset_camera">Reset angle</string>
+    <string name="car_3d_orbit_hint">Drag 360° to orbit · Pinch to zoom</string>
+    <string name="car_3d_auto_spin">Auto-spin</string>
+    <string name="car_3d_lights">LED Lights</string>
+    <string name="car_3d_paint_label">Finish</string>
 </resources>

@@ -15,28 +15,44 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,8 +61,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
@@ -54,6 +72,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -61,15 +80,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.caraalink.R
 import dev.caraalink.aa.AndroidAutoServer
+import dev.caraalink.audio.AudioOutputTarget
+import dev.caraalink.audio.CarAudioRouter
+import dev.caraalink.cockpit.CockpitTelemetryMonitor
 import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.ConnectionSnapshot
 import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.connection.WirelessPhase
 import dev.caraalink.diagnostics.DiagnosticLogger
+import dev.caraalink.diagnostics.PerfStats
 import dev.caraalink.service.UsbLinkForegroundService
 import dev.caraalink.settings.AppSettings
-import dev.caraalink.ui.theme.Dash
-import dev.caraalink.ui.theme.DisplayFontFamily
+import dev.caraalink.settings.HomeModule
+import dev.caraalink.ui.car3d.Car3DShowroomDialog
+import dev.caraalink.ui.car3d.CarPaintColor
+import dev.caraalink.ui.car3d.InteractiveCar3DStage
+import dev.caraalink.ui.theme.CarBeamThemeTokens
+import dev.caraalink.ui.theme.OutfitFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -105,9 +132,10 @@ private fun rememberConnection(): ConnectionSnapshot {
     return snapshot
 }
 
-/** The wordmark on screens without the settings gear. */
+/** The wordmark on onboarding screens without a back arrow. */
 @Composable
 fun BrandBar(modifier: Modifier = Modifier) {
+    val colors = CarBeamThemeTokens.colors
     Row(
         modifier.padding(horizontal = 24.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -117,11 +145,11 @@ fun BrandBar(modifier: Modifier = Modifier) {
         Column {
             Text(
                 stringResource(R.string.app_name).uppercase(),
-                color = Dash.Teal,
-                fontFamily = DisplayFontFamily,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.6.sp,
+                color = colors.textPrimary,
+                fontFamily = OutfitFontFamily,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
             )
             Byline()
         }
@@ -155,15 +183,36 @@ fun HomeScreen(
     onOpenBugReport: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val colors = CarBeamThemeTokens.colors
     val serverRunning = rememberServerRunning()
     val connection = rememberConnection()
     val carConnected = connection.phase.isCarConnected()
     val state = homeState(serverRunning, carConnected, connection.wireless)
     val searchName = carToRetry(connection, AppSettings.wirelessCar(context))?.name
     val carName = connection.carName ?: searchName ?: stringResource(R.string.state_connected)
-    val alert = state == HomeState.NEEDS_TAP || state == HomeState.NOT_FOUND || state == HomeState.WIFI_OFF
 
     val mediaState by dev.caraalink.video.CarMediaBridge.state.collectAsStateWithLifecycle()
+    val audioRoute by CarAudioRouter.state.collectAsStateWithLifecycle()
+    val telemetryMonitor = remember(context) { CockpitTelemetryMonitor(context) }
+    val telemetry by telemetryMonitor.state.collectAsStateWithLifecycle()
+
+    DisposableEffect(telemetryMonitor) {
+        CarAudioRouter.startMonitoring(context)
+        telemetryMonitor.start()
+        onDispose { telemetryMonitor.stop() }
+    }
+
+    var perfTick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000L)
+            perfTick++
+        }
+    }
+    val activeFps = remember(perfTick) {
+        maxOf(PerfStats.aaFps().toInt(), PerfStats.mirrorFps().toInt())
+    }
+
     var dashboardConfig by remember { mutableStateOf(dev.caraalink.settings.DashboardConfig.load(context)) }
     var activeProfile by remember { mutableStateOf(AppSettings.activeCarProfile(context)) }
     var profileSummary by remember { mutableStateOf(dev.caraalink.settings.CarProfiles.currentSummary(context)) }
@@ -176,6 +225,9 @@ fun HomeScreen(
     var showProfilesSheet by remember { mutableStateOf(false) }
     var showCustomizerSheet by remember { mutableStateOf(false) }
     var showUsbSheet by remember { mutableStateOf(false) }
+    var show3DShowroom by remember { mutableStateOf(false) }
+    var selectedPaint by remember { mutableStateOf(CarPaintColor.GLACIER_SILVER) }
+    var hasRotated3D by remember { mutableStateOf(false) }
     var dimModeActive by rememberSaveable { mutableStateOf(false) }
     var usbPort by remember { mutableStateOf(dev.caraalink.usb.UsbAccessoryHelper.inspectPort(context)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -216,203 +268,401 @@ fun HomeScreen(
         dev.caraalink.settings.DashboardConfig.save(context, updated)
     }
 
+    val btActive = audioRoute.activeTarget == AudioOutputTarget.BLUETOOTH_A2DP ||
+        audioRoute.activeTarget == AudioOutputTarget.BLUETOOTH_BLE
+
     Box(Modifier.fillMaxSize()) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .dashGlow(
-                    when {
-                        alert -> Dash.GlowAmber
-                        state == HomeState.READY -> Dash.GlowIdle
-                        else -> Dash.GlowTeal
-                    },
-                )
-                .systemBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Column(Modifier.fillMaxSize().widthIn(max = 600.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                DashTopBar(onOpenSettings)
-                HomeQuickActionsBar(
-                    onCustomize = { showCustomizerSheet = true },
+        Scaffold(
+            containerColor = colors.canvas,
+            bottomBar = {
+                EvBottomNavigationBar(
+                    onOpenNearby = onOpenNearby,
                     onOpenDiagnostics = onOpenDiagnostics,
-                    onOpenBugReport = onOpenBugReport,
-                    onOpenTutorial = onOpenTutorial,
-                    onToggleDim = { dimModeActive = true },
+                    onOpenSettings = onOpenSettings,
                 )
-            if (showSupportBanner) SupportBanner(onOpenSupport, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            },
+        ) { innerPadding ->
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = innerPadding.calculateBottomPadding())
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.height(6.dp))
-                CockpitTelemetryRibbon(
-                    connection = connection,
-                    modifier = Modifier.padding(horizontal = 0.dp),
-                )
-                Spacer(Modifier.height(14.dp))
-                val car = painterResource(R.drawable.ic_car)
-                val warning = rememberVectorPainter(Icons.Rounded.Warning)
-                val carHero: @Composable () -> Unit = {
-                    CarAvatarImage(
-                        visual = carVisual,
-                        contentDescription = carVisual.detected.displayName ?: stringResource(carVisual.style.labelRes),
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                when (state) {
-                    HomeState.READY -> StatusRing(
-                        RingMode.IDLE,
-                        car,
-                        stringResource(R.string.ring_ready),
-                        heroVisual = carHero,
-                        onClick = { showProfilesSheet = true },
-                    )
-                    HomeState.SEARCHING -> StatusRing(
-                        RingMode.SPIN,
-                        car,
-                        stringResource(R.string.ring_searching),
-                        heroVisual = carHero,
-                        onClick = { showProfilesSheet = true },
-                    )
-                    HomeState.CONNECTING -> StatusRing(
-                        RingMode.SPIN,
-                        car,
-                        stringResource(R.string.ring_connecting),
-                        heroVisual = carHero,
-                        onClick = { showProfilesSheet = true },
-                    )
-                    HomeState.CONNECTED -> StatusRing(
-                        RingMode.FULL,
-                        car,
-                        stringResource(R.string.ring_connected),
-                        heroVisual = carHero,
-                        onClick = { showProfilesSheet = true },
-                    )
-                    HomeState.NEEDS_TAP -> StatusRing(RingMode.ALERT, painterResource(R.drawable.ic_touch_app), stringResource(R.string.ring_needs_tap))
-                    HomeState.NOT_FOUND -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_not_found))
-                    HomeState.WIFI_OFF -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_wifi_off))
-                }
-                Spacer(Modifier.height(18.dp))
-                val title = when (state) {
-                    HomeState.READY -> stringResource(R.string.home_ready_title)
-                    HomeState.NEEDS_TAP -> stringResource(R.string.home_needs_tap_title)
-                    HomeState.CONNECTED -> carName
-                    HomeState.SEARCHING, HomeState.CONNECTING -> searchName ?: stringResource(R.string.nearby_your_car)
-                    HomeState.NOT_FOUND -> if (connection.wireless == WirelessPhase.FAILED) {
-                        stringResource(R.string.home_failed_title, searchName ?: "")
-                    } else {
-                        stringResource(R.string.home_not_found_title)
-                    }
-                    HomeState.WIFI_OFF -> stringResource(R.string.home_wifi_off_title)
-                }
-                val body = when (state) {
-                    HomeState.READY -> R.string.home_ready_body
-                    HomeState.NEEDS_TAP -> R.string.home_needs_tap_body
-                    HomeState.CONNECTED -> R.string.home_connected_body
-                    HomeState.SEARCHING -> R.string.home_searching_body
-                    HomeState.CONNECTING -> R.string.home_connecting_body
-                    HomeState.NOT_FOUND -> R.string.home_not_found_body
-                    HomeState.WIFI_OFF -> R.string.home_wifi_off_body
-                }
-                Text(title, style = MaterialTheme.typography.headlineMedium, color = Dash.Text, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(6.dp))
-                Text(stringResource(body), style = MaterialTheme.typography.bodyLarge, color = Dash.Muted, textAlign = TextAlign.Center)
-                val detectedLabel = carVisual.detected.displayName
-                if (!detectedLabel.isNullOrBlank() || state == HomeState.READY) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        if (!detectedLabel.isNullOrBlank()) {
-                            stringResource(R.string.car_image_detected, "$detectedLabel · ${stringResource(carVisual.style.labelRes)}")
-                        } else {
-                            stringResource(R.string.car_image_tap_hint)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (!detectedLabel.isNullOrBlank()) Dash.Teal else Dash.Cyan,
+                // 1. Hero with steel-blue gradient fading smoothly to #F4F6F9
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.heroVerticalBrush),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Dash.Tile)
-                            .border(1.dp, Dash.TileBorder, RoundedCornerShape(12.dp))
-                            .clickable { showProfilesSheet = true }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .testTag("home_car_badge"),
-                    )
-                }
-                if (state == HomeState.NEEDS_TAP) {
-                    Spacer(Modifier.height(16.dp))
-                    MenuHint(stringResource(R.string.menu_start_server))
-                }
-                if (state == HomeState.NOT_FOUND) {
-                    connection.suggestion?.let { found ->
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp)
+                            .statusBarsPadding()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 12.dp, bottom = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        // Top bar: Car Profile selector + Connection state pill
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                                    .clickable { showProfilesSheet = true }
+                                    .padding(horizontal = 14.dp, vertical = 9.dp)
+                                    .testTag("home_car_badge"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = activeProfile.ifBlank { stringResource(R.string.profiles_default) },
+                                    color = colors.heroContent,
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = stringResource(R.string.profiles_title),
+                                    tint = colors.heroContent,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+
+                            HeroConnectionStatusChip(
+                                state = state,
+                                carName = carName,
+                                link = connection.link,
+                            )
+                        }
+
                         Spacer(Modifier.height(16.dp))
-                        SuggestionTile(found.name) { startWireless(context, found.address, found.name) }
+
+                        // Key metrics strip in large Outfit
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            Column {
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(
+                                        text = telemetry.speedKmh?.toString() ?: "--",
+                                        fontFamily = OutfitFontFamily,
+                                        fontSize = 36.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.heroContent,
+                                        lineHeight = 38.sp,
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = stringResource(R.string.cockpit_speed_unit),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.heroContentMuted,
+                                        modifier = Modifier.padding(bottom = 5.dp),
+                                    )
+                                }
+                                Text(
+                                    text = carVisual.detected.displayName
+                                        ?: carName.takeIf { carConnected }
+                                        ?: stringResource(carVisual.style.labelRes),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.heroContentMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                HeroMetricColumn(
+                                    value = telemetry.clockText.ifBlank { "--:--" },
+                                    label = telemetry.dateText.ifBlank { stringResource(R.string.cockpit_clock_label) },
+                                    valueColor = colors.heroContent,
+                                    labelColor = colors.heroContentMuted,
+                                )
+                                HeroMetricColumn(
+                                    value = buildString {
+                                        append("${telemetry.batteryPercent}%")
+                                        if (telemetry.isCharging) append(" ⚡")
+                                    },
+                                    label = when {
+                                        carConnected && activeFps > 0 ->
+                                            "${if (connection.link == CarLink.CABLE) "USB" else "Wi-Fi"} · ${activeFps}fps"
+                                        carConnected ->
+                                            if (connection.link == CarLink.CABLE) "USB" else "Wi-Fi"
+                                        else -> stringResource(R.string.cockpit_battery_label)
+                                    },
+                                    valueColor = colors.heroContent,
+                                    labelColor = colors.heroContentMuted,
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        // Central interactive 360° 3D vehicle stage (or user's custom photo if selected)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp)
+                                .clip(RoundedCornerShape(24.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (carVisual.hasCustomPhoto) {
+                                CarAvatarImage(
+                                    visual = carVisual,
+                                    contentDescription = carVisual.detected.displayName ?: stringResource(carVisual.style.labelRes),
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.96f)
+                                        .height(186.dp)
+                                        .clickable { showProfilesSheet = true },
+                                    featherEdges = true,
+                                    showGroundShadow = true,
+                                )
+                            } else {
+                                InteractiveCar3DStage(
+                                    style = carVisual.style,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("home_car_3d_stage"),
+                                    paintColor = selectedPaint,
+                                    lightsOn = true,
+                                    allowFreePitch = false,
+                                    allowPinchZoom = false,
+                                    showOrbitRing = false,
+                                    show360Badge = true,
+                                    onUserRotated = { hasRotated3D = true },
+                                    onOpenShowroom = { show3DShowroom = true },
+                                )
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = !hasRotated3D,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(start = 6.dp, bottom = 6.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.car_3d_drag_hint),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.heroContent.copy(alpha = 0.85f),
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0x660F172A))
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                CockpitNowPlayingBar(mediaState = mediaState)
-                Spacer(Modifier.height(14.dp))
-                for (module in dashboardConfig.visibleModules()) {
-                    when (module) {
-                        dev.caraalink.settings.HomeModule.PROFILES -> CarProfileModuleCard(
-                            activeProfileName = activeProfile,
-                            activeSummary = profileSummary,
-                            linkedCarName = linkedCarName,
-                            savedCount = profileCount,
-                            carVisual = carVisual,
-                            onOpenProfiles = { showProfilesSheet = true },
-                        )
-                        dev.caraalink.settings.HomeModule.STREAMING -> StreamingHubCard(
-                            config = dashboardConfig,
-                            onUpdateConfig = updateDashboardConfig,
-                        )
-                        dev.caraalink.settings.HomeModule.TELEMETRY -> TelemetryModuleCard(connection = connection)
-                        dev.caraalink.settings.HomeModule.QUICK_DIAGNOSTICS -> QuickDiagnosticsModuleCard(
-                            lastError = connection.lastError,
-                            onOpenDiagnostics = onOpenDiagnostics,
-                            onOpenBugReport = onOpenBugReport,
-                        )
-                        dev.caraalink.settings.HomeModule.TUTORIAL_CARD -> TutorialModuleCard(onOpenTutorial = onOpenTutorial)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Telltale(
-                        painterResource(R.drawable.ic_server),
-                        stringResource(R.string.tile_server),
-                        if (serverRunning) Lamp.ON else Lamp.ALERT,
-                        Modifier.weight(1f),
+
+                // Main lower canvas container
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
+                        .padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // 2. Single Floating Status Pill
+                    FloatingStatusPill(
+                        state = state,
+                        connection = connection,
+                        usbHasAccessory = usbPort.hasAccessory,
+                        showSupportBanner = showSupportBanner,
+                        carName = carName,
+                        searchName = searchName,
+                        onOpenNearby = onOpenNearby,
+                        onOpenUsb = openUsbConnect,
+                        onOpenDiagnostics = onOpenDiagnostics,
+                        onOpenSupport = onOpenSupport,
                     )
-                    val cable = (carConnected && connection.link == CarLink.CABLE) || usbPort.hasAccessory
-                    Telltale(
-                        painterResource(if (cable) R.drawable.ic_usb else R.drawable.ic_wifi),
-                        stringResource(
-                            when {
-                                cable -> R.string.link_cable_short
-                                !carConnected -> R.string.tile_link
-                                else -> R.string.link_wireless_short
-                            },
+
+                    Spacer(Modifier.height(18.dp))
+
+                    // 3. Row of 4 Circular Quick Actions (56.dp white circles)
+                    val connectLabel = when {
+                        carConnected -> stringResource(R.string.home_disconnect)
+                        usbPort.hasAccessory -> stringResource(R.string.home_connect_usb)
+                        else -> stringResource(R.string.quick_connect)
+                    }
+                    EvQuickActionsRow(
+                        connectLabel = connectLabel,
+                        connectActive = carConnected || usbPort.hasAccessory,
+                        connectIcon = painterResource(
+                            if (usbPort.hasAccessory || connection.link == CarLink.CABLE) R.drawable.ic_usb else R.drawable.ic_car,
                         ),
-                        when {
-                            carConnected -> Lamp.ON
-                            usbPort.hasAccessory -> Lamp.ON
-                            state == HomeState.WIFI_OFF -> Lamp.ALERT
-                            else -> Lamp.OFF
+                        onConnectAction = {
+                            when {
+                                carConnected -> stopLink(context)
+                                usbPort.hasAccessory -> openUsbConnect()
+                                else -> onOpenNearby()
+                            }
                         },
-                        Modifier.weight(1f),
+                        onToggleDim = { dimModeActive = true },
+                        audioActive = btActive,
+                        audioIcon = painterResource(if (btActive) R.drawable.ic_headphones else R.drawable.ic_volume_up),
+                        onToggleAudio = {
+                            val next = CarAudioRouter.toggleQuickBluetoothRoute(context)
+                            val msg = when {
+                                next == AppSettings.AaAudioRoute.DEVICE_ONLY ->
+                                    context.getString(R.string.cockpit_audio_switched_phone)
+                                audioRoute.bluetoothConnected ->
+                                    context.getString(
+                                        R.string.cockpit_audio_switched_bt,
+                                        audioRoute.bluetoothDeviceName ?: context.getString(R.string.cockpit_audio_bt_generic),
+                                    )
+                                else -> context.getString(R.string.cockpit_audio_bt_waiting)
+                            }
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        },
+                        onCustomize = { showCustomizerSheet = true },
                     )
-                    Telltale(
-                        painterResource(R.drawable.ic_car),
-                        stringResource(R.string.tile_car),
-                        if (carConnected) Lamp.ON else Lamp.OFF,
-                        Modifier.weight(1f),
-                    )
+
+                    Spacer(Modifier.height(18.dp))
+
+                    // 4. Lower 2-Column Bento Grid: Primary Link Cards
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        BentoActionTile(
+                            icon = painterResource(R.drawable.ic_usb),
+                            title = stringResource(R.string.home_connect_usb),
+                            subtitle = when {
+                                carConnected && connection.link == CarLink.CABLE -> stringResource(R.string.state_connected)
+                                usbPort.hasAccessory -> stringResource(R.string.usb_sheet_connect_now)
+                                else -> stringResource(R.string.link_cable_short)
+                            },
+                            highlighted = (carConnected && connection.link == CarLink.CABLE) || usbPort.hasAccessory,
+                            tag = "home_connect_usb_button",
+                            onClick = openUsbConnect,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                        BentoActionTile(
+                            icon = painterResource(R.drawable.ic_wifi),
+                            title = stringResource(R.string.home_connect_wireless_short),
+                            subtitle = when {
+                                carConnected && connection.link == CarLink.WIRELESS -> carName
+                                !searchName.isNullOrBlank() -> searchName
+                                else -> stringResource(R.string.nearby_title)
+                            },
+                            highlighted = carConnected && connection.link == CarLink.WIRELESS,
+                            tag = "home_connect_wireless_button",
+                            onClick = onOpenNearby,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                    }
+
+                    if (state == HomeState.NEEDS_TAP) {
+                        Spacer(Modifier.height(12.dp))
+                        MenuHint(stringResource(R.string.menu_start_server), Modifier.fillMaxWidth())
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    CockpitNowPlayingBar(mediaState = mediaState)
+
+                    // Visible customizable Bento modules (pairing compact PROFILES + QUICK_DIAGNOSTICS into 2 columns)
+                    val visible = dashboardConfig.visibleModules()
+                    val hasProfiles = HomeModule.PROFILES in visible
+                    val hasDiag = HomeModule.QUICK_DIAGNOSTICS in visible
+                    var pairedShown = false
+
+                    for (module in visible) {
+                        when (module) {
+                            HomeModule.PROFILES, HomeModule.QUICK_DIAGNOSTICS -> {
+                                if (hasProfiles && hasDiag) {
+                                    if (!pairedShown) {
+                                        pairedShown = true
+                                        Spacer(Modifier.height(12.dp))
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(IntrinsicSize.Max),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            CarProfileModuleCard(
+                                                activeProfileName = activeProfile,
+                                                activeSummary = profileSummary,
+                                                linkedCarName = linkedCarName,
+                                                savedCount = profileCount,
+                                                carVisual = carVisual,
+                                                onOpenProfiles = { showProfilesSheet = true },
+                                                compact = true,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxHeight(),
+                                            )
+                                            QuickDiagnosticsModuleCard(
+                                                lastError = connection.lastError,
+                                                onOpenDiagnostics = onOpenDiagnostics,
+                                                onOpenBugReport = onOpenBugReport,
+                                                compact = true,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxHeight(),
+                                            )
+                                        }
+                                    }
+                                } else if (module == HomeModule.PROFILES) {
+                                    Spacer(Modifier.height(12.dp))
+                                    CarProfileModuleCard(
+                                        activeProfileName = activeProfile,
+                                        activeSummary = profileSummary,
+                                        linkedCarName = linkedCarName,
+                                        savedCount = profileCount,
+                                        carVisual = carVisual,
+                                        onOpenProfiles = { showProfilesSheet = true },
+                                    )
+                                } else {
+                                    Spacer(Modifier.height(12.dp))
+                                    QuickDiagnosticsModuleCard(
+                                        lastError = connection.lastError,
+                                        onOpenDiagnostics = onOpenDiagnostics,
+                                        onOpenBugReport = onOpenBugReport,
+                                    )
+                                }
+                            }
+                            HomeModule.STREAMING -> {
+                                Spacer(Modifier.height(12.dp))
+                                StreamingHubCard(
+                                    config = dashboardConfig,
+                                    onUpdateConfig = updateDashboardConfig,
+                                )
+                            }
+                            HomeModule.TELEMETRY -> {
+                                Spacer(Modifier.height(12.dp))
+                                TelemetryModuleCard(connection = connection)
+                            }
+                            HomeModule.TUTORIAL_CARD -> {
+                                Spacer(Modifier.height(12.dp))
+                                TutorialModuleCard(onOpenTutorial = onOpenTutorial)
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    SendLogsLink()
+                    Spacer(Modifier.height(14.dp))
                 }
-                Spacer(Modifier.height(16.dp))
-                HomeActions(state, connection, usbPort.hasAccessory, onOpenNearby, openUsbConnect)
-                SendLogsLink()
-            }
             }
         }
 
@@ -453,6 +703,391 @@ fun HomeScreen(
             onOpenDiagnostics = onOpenDiagnostics,
         )
     }
+
+    if (show3DShowroom) {
+        Car3DShowroomDialog(
+            visual = carVisual,
+            activeProfileName = activeProfile,
+            initialPaint = selectedPaint,
+            onPaintSelected = { selectedPaint = it },
+            onStyleUpdated = { imageVersion++ },
+            onOpenProfiles = { showProfilesSheet = true },
+            onDismiss = { show3DShowroom = false },
+        )
+    }
+}
+
+@Composable
+private fun HeroConnectionStatusChip(
+    state: HomeState,
+    carName: String,
+    link: CarLink,
+) {
+    val colors = CarBeamThemeTokens.colors
+    val dotColor = when (state) {
+        HomeState.CONNECTED -> colors.success
+        HomeState.SEARCHING, HomeState.CONNECTING -> Color(0xFF93C5FD)
+        HomeState.NEEDS_TAP, HomeState.NOT_FOUND, HomeState.WIFI_OFF -> colors.warning
+        HomeState.READY -> Color.White.copy(alpha = 0.85f)
+    }
+    val label = when (state) {
+        HomeState.CONNECTED -> "${stringResource(R.string.ring_connected)} · ${if (link == CarLink.CABLE) "USB" else "Wi-Fi"}"
+        HomeState.SEARCHING -> stringResource(R.string.ring_searching)
+        HomeState.CONNECTING -> stringResource(R.string.ring_connecting)
+        HomeState.NEEDS_TAP -> stringResource(R.string.ring_needs_tap)
+        HomeState.NOT_FOUND -> stringResource(R.string.ring_not_found)
+        HomeState.WIFI_OFF -> stringResource(R.string.ring_wifi_off)
+        HomeState.READY -> stringResource(R.string.ring_ready)
+    }
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.16f))
+            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
+        Text(
+            text = if (state == HomeState.CONNECTED) "$label · $carName" else label,
+            color = colors.heroContent,
+            fontFamily = OutfitFontFamily,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun HeroMetricColumn(
+    value: String,
+    label: String,
+    valueColor: Color,
+    labelColor: Color,
+) {
+    Column(horizontalAlignment = Alignment.End) {
+        Text(
+            text = value,
+            fontFamily = OutfitFontFamily,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+            maxLines = 1,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = labelColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun FloatingStatusPill(
+    state: HomeState,
+    connection: ConnectionSnapshot,
+    usbHasAccessory: Boolean,
+    showSupportBanner: Boolean,
+    carName: String,
+    searchName: String?,
+    onOpenNearby: () -> Unit,
+    onOpenUsb: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+    onOpenSupport: () -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = CarBeamThemeTokens.colors
+
+    data class PillData(
+        val title: String,
+        val subtitle: String,
+        val tint: Color,
+        val containerTint: Color,
+        val isWarning: Boolean,
+        val onClick: () -> Unit,
+    )
+
+    val pill = when {
+        state == HomeState.WIFI_OFF -> PillData(
+            title = stringResource(R.string.home_wifi_off_title),
+            subtitle = stringResource(R.string.home_wifi_off_body),
+            tint = colors.warning,
+            containerTint = colors.warningContainer,
+            isWarning = true,
+            onClick = { context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) },
+        )
+        state == HomeState.NEEDS_TAP -> PillData(
+            title = stringResource(R.string.home_needs_tap_title),
+            subtitle = stringResource(R.string.home_needs_tap_body),
+            tint = colors.warning,
+            containerTint = colors.warningContainer,
+            isWarning = true,
+            onClick = { AndroidAutoServer.openSettings(context) },
+        )
+        state == HomeState.NOT_FOUND && connection.suggestion != null -> {
+            val found = connection.suggestion
+            PillData(
+                title = stringResource(R.string.home_found_nearby, found.name),
+                subtitle = stringResource(R.string.nearby_tap),
+                tint = colors.accent,
+                containerTint = colors.accentSoft,
+                isWarning = false,
+                onClick = { startWireless(context, found.address, found.name) },
+            )
+        }
+        state == HomeState.NOT_FOUND -> PillData(
+            title = if (connection.wireless == WirelessPhase.FAILED) {
+                stringResource(R.string.home_failed_title, searchName ?: "")
+            } else {
+                stringResource(R.string.home_not_found_title)
+            },
+            subtitle = stringResource(R.string.home_try_again),
+            tint = colors.warning,
+            containerTint = colors.warningContainer,
+            isWarning = true,
+            onClick = { retryWireless(context, connection) },
+        )
+        state != HomeState.CONNECTED && usbHasAccessory -> PillData(
+            title = stringResource(R.string.usb_sheet_connect_now),
+            subtitle = stringResource(R.string.usb_sheet_ready_hint),
+            tint = colors.success,
+            containerTint = colors.successContainer,
+            isWarning = false,
+            onClick = onOpenUsb,
+        )
+        state == HomeState.SEARCHING || state == HomeState.CONNECTING -> PillData(
+            title = stringResource(R.string.home_connecting_title),
+            subtitle = searchName ?: stringResource(R.string.home_searching_body),
+            tint = colors.accent,
+            containerTint = colors.accentSoft,
+            isWarning = false,
+            onClick = onOpenNearby,
+        )
+        state == HomeState.CONNECTED -> PillData(
+            title = carName,
+            subtitle = stringResource(R.string.home_connected_body),
+            tint = colors.success,
+            containerTint = colors.successContainer,
+            isWarning = false,
+            onClick = onOpenDiagnostics,
+        )
+        showSupportBanner -> PillData(
+            title = stringResource(R.string.support_banner),
+            subtitle = stringResource(R.string.support_if_helped),
+            tint = colors.accent,
+            containerTint = colors.accentSoft,
+            isWarning = false,
+            onClick = onOpenSupport,
+        )
+        else -> PillData(
+            title = stringResource(R.string.home_ready_title),
+            subtitle = stringResource(R.string.home_ready_body),
+            tint = colors.accent,
+            containerTint = colors.accentSoft,
+            isWarning = false,
+            onClick = onOpenNearby,
+        )
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 6.dp,
+                shape = RoundedCornerShape(24.dp),
+                ambientColor = colors.quickActionShadow,
+                spotColor = colors.quickActionShadow,
+            )
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.pillSurface)
+            .border(1.dp, colors.pillBorder, RoundedCornerShape(24.dp))
+            .clickable(onClick = pill.onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("home_status_pill"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(pill.containerTint),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (pill.isWarning) {
+                Icon(
+                    Icons.Rounded.Warning,
+                    contentDescription = null,
+                    tint = pill.tint,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(
+                        when {
+                            usbHasAccessory && state != HomeState.CONNECTED -> R.drawable.ic_usb
+                            state == HomeState.WIFI_OFF -> R.drawable.ic_wifi
+                            showSupportBanner && state == HomeState.READY -> R.drawable.ic_coffee
+                            else -> R.drawable.ic_car
+                        },
+                    ),
+                    contentDescription = null,
+                    tint = pill.tint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = pill.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = pill.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@Composable
+private fun BentoActionTile(
+    icon: Painter,
+    title: String,
+    subtitle: String,
+    highlighted: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CarBeamThemeTokens.colors
+    Column(
+        modifier = modifier
+            .bentoCard(
+                cornerRadius = 22.dp,
+                borderColor = if (highlighted) colors.accent.copy(alpha = 0.45f) else colors.cardBorder,
+            )
+            .clickable(onClick = onClick)
+            .padding(16.dp)
+            .testTag(tag),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (highlighted) colors.accent else colors.accentSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = icon,
+                contentDescription = null,
+                tint = if (highlighted) Color.White else colors.accent,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (highlighted) colors.accent else colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EvBottomNavigationBar(
+    onOpenNearby: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val colors = CarBeamThemeTokens.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.cardSurface),
+    ) {
+        HorizontalDivider(thickness = 1.dp, color = colors.cardBorder)
+        NavigationBar(
+            containerColor = colors.cardSurface,
+            tonalElevation = 0.dp,
+            modifier = Modifier.navigationBarsPadding(),
+        ) {
+            val itemColors = NavigationBarItemDefaults.colors(
+                selectedIconColor = colors.accent,
+                selectedTextColor = colors.accent,
+                indicatorColor = colors.accentSoft,
+                unselectedIconColor = colors.textSecondary,
+                unselectedTextColor = colors.textSecondary,
+            )
+            NavigationBarItem(
+                selected = true,
+                onClick = {},
+                icon = { Icon(Icons.Rounded.Home, contentDescription = null) },
+                label = { Text(stringResource(R.string.nav_home), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = itemColors,
+                modifier = Modifier.testTag("nav_home_tab"),
+            )
+            NavigationBarItem(
+                selected = false,
+                onClick = onOpenNearby,
+                icon = { Icon(painterResource(R.drawable.ic_car), contentDescription = null, modifier = Modifier.size(22.dp)) },
+                label = { Text(stringResource(R.string.nav_nearby), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = itemColors,
+                modifier = Modifier.testTag("nav_nearby_tab"),
+            )
+            NavigationBarItem(
+                selected = false,
+                onClick = onOpenDiagnostics,
+                icon = { Icon(painterResource(R.drawable.ic_diagnostics), contentDescription = null, modifier = Modifier.size(22.dp)) },
+                label = { Text(stringResource(R.string.diagnostics_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = itemColors,
+                modifier = Modifier.testTag("nav_diagnostics_tab"),
+            )
+            NavigationBarItem(
+                selected = false,
+                onClick = onOpenSettings,
+                icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                label = { Text(stringResource(R.string.settings), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = itemColors,
+                modifier = Modifier.testTag("nav_settings_tab"),
+            )
+        }
+    }
 }
 
 @Composable
@@ -489,126 +1124,34 @@ private fun DrivingDimOverlay(
             Icon(
                 painterResource(R.drawable.ic_dim_mode),
                 contentDescription = null,
-                tint = Dash.Muted.copy(alpha = 0.65f),
+                tint = Color(0xFF94A3B8),
                 modifier = Modifier.size(42.dp),
             )
             Spacer(Modifier.height(16.dp))
             Text(
                 carName,
                 style = MaterialTheme.typography.headlineSmall,
-                color = Dash.Text.copy(alpha = 0.72f),
+                color = Color(0xFFF8FAFC).copy(alpha = 0.85f),
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 stringResource(if (carConnected) R.string.home_connected_body else R.string.driving_dim_standby),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Dash.Muted.copy(alpha = 0.7f),
+                color = Color(0xFF94A3B8),
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(24.dp))
             Text(
                 stringResource(R.string.driving_dim_tap_exit),
                 style = MaterialTheme.typography.labelLarge,
-                color = Dash.Teal.copy(alpha = 0.85f),
+                color = Color(0xFF60A5FA),
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, Dash.TileBorder, RoundedCornerShape(14.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
                     .padding(horizontal = 18.dp, vertical = 12.dp),
             )
         }
-    }
-}
-
-/** The main and secondary actions; each state offers its own next step. */
-@Composable
-private fun HomeActions(
-    state: HomeState,
-    connection: ConnectionSnapshot,
-    usbHasAccessory: Boolean,
-    onOpenNearby: () -> Unit,
-    onOpenUsb: () -> Unit,
-) {
-    val context = LocalContext.current
-    when (state) {
-        HomeState.READY -> Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            UsbActionButton(
-                highlighted = usbHasAccessory,
-                onClick = onOpenUsb,
-                modifier = Modifier.weight(1f),
-            )
-            GlowButton(
-                text = stringResource(R.string.home_connect_wireless_short),
-                onClick = onOpenNearby,
-                modifier = Modifier.weight(1f).testTag("home_connect_wireless_button"),
-            )
-        }
-        HomeState.SEARCHING, HomeState.CONNECTING -> {
-            DashLink(stringResource(R.string.home_use_another_car), onOpenNearby)
-            DashLink(stringResource(R.string.home_connect_usb), onOpenUsb)
-        }
-        HomeState.CONNECTED -> if (connection.link == CarLink.WIRELESS || connection.link == CarLink.CABLE) {
-            DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
-        }
-        HomeState.NEEDS_TAP -> AmberButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
-        HomeState.NOT_FOUND -> {
-            GlowButton(stringResource(R.string.home_try_again), { retryWireless(context, connection) })
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DashLink(stringResource(R.string.home_choose_car), onOpenNearby)
-                DashLink(stringResource(R.string.home_connect_usb), onOpenUsb)
-            }
-        }
-        HomeState.WIFI_OFF -> {
-            AmberButton(stringResource(R.string.home_wifi_settings), { context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) })
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DashLink(stringResource(R.string.home_try_again)) { retryWireless(context, connection) }
-                DashLink(stringResource(R.string.home_connect_usb), onOpenUsb)
-            }
-        }
-    }
-}
-
-@Composable
-private fun UsbActionButton(
-    highlighted: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(16.dp)
-    val accent = if (highlighted) Dash.Teal else Dash.Cyan
-    Row(
-        modifier
-            .height(54.dp)
-            .clip(shape)
-            .background(if (highlighted) Dash.GlowTeal else Dash.Tile)
-            .border(1.5.dp, accent.copy(alpha = if (highlighted) 0.9f else 0.6f), shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp)
-            .testTag("home_connect_usb_button"),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painterResource(R.drawable.ic_usb),
-            contentDescription = null,
-            tint = accent,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(7.dp))
-        Text(
-            stringResource(R.string.home_connect_usb),
-            color = accent,
-            fontFamily = DisplayFontFamily,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-        )
     }
 }
 
@@ -617,31 +1160,11 @@ private fun UsbActionButton(
 fun SendLogsLink() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    Spacer(Modifier.height(4.dp))
     DashLink(stringResource(R.string.home_send_logs)) {
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { DiagnosticLogger(context, "app").shareAllLogsIntent() } }
                 .onSuccess { context.startActivity(Intent.createChooser(it, null)) }
                 .onFailure { Toast.makeText(context, it.toString(), Toast.LENGTH_LONG).show() }
         }
-    }
-}
-
-/** A device with the remembered car's name, one tap away. */
-@Composable
-private fun SuggestionTile(name: String, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Dash.Tile)
-            .border(1.dp, Dash.Teal.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = Dash.Teal)
-        Spacer(Modifier.width(12.dp))
-        Text(stringResource(R.string.home_found_nearby, name), color = Dash.Text, style = MaterialTheme.typography.bodyLarge)
     }
 }

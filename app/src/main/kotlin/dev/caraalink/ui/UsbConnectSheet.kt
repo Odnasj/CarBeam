@@ -40,16 +40,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.caraalink.R
-import dev.caraalink.ui.theme.Dash
+import dev.caraalink.ui.theme.CarBeamThemeTokens
 import dev.caraalink.usb.UsbAccessoryHelper
 import dev.caraalink.usb.UsbConnectResult
 import kotlinx.coroutines.delay
 
-/**
- * Interactive USB cable connection & troubleshooting sheet.
- * Polls [UsbAccessoryHelper.inspectPort] while open so plugging the cable in
- * or unlocking the head unit immediately lights up and lets the driver connect.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UsbConnectSheet(
@@ -57,6 +52,7 @@ fun UsbConnectSheet(
     onOpenDiagnostics: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val colors = CarBeamThemeTokens.colors
     var portStatus by remember { mutableStateOf(UsbAccessoryHelper.inspectPort(context)) }
 
     LaunchedEffect(Unit) {
@@ -68,16 +64,16 @@ fun UsbConnectSheet(
 
     val accessory = portStatus.firstAccessory
     val accent = when {
-        accessory != null -> Dash.Teal
-        portStatus.usbDevicesCount > 0 -> Dash.Amber
-        else -> Dash.Cyan
+        accessory != null -> colors.success
+        portStatus.usbDevicesCount > 0 -> colors.warning
+        else -> colors.accent
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Dash.TileElevated,
-        contentColor = Dash.Text,
+        containerColor = colors.cardSurface,
+        contentColor = colors.textPrimary,
     ) {
         Column(
             Modifier
@@ -91,9 +87,9 @@ fun UsbConnectSheet(
                 Box(
                     Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accent.copy(alpha = 0.16f))
-                        .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(accent.copy(alpha = 0.14f))
+                        .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(13.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -108,24 +104,23 @@ fun UsbConnectSheet(
                     Text(
                         stringResource(R.string.usb_sheet_title),
                         style = MaterialTheme.typography.titleLarge,
-                        color = Dash.Text,
+                        color = colors.textPrimary,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         stringResource(R.string.usb_sheet_subtitle),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Dash.Muted,
+                        color = colors.textSecondary,
                     )
                 }
             }
 
-            // Live USB port status card
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Dash.Track)
-                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.canvas)
+                    .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -152,7 +147,7 @@ fun UsbConnectSheet(
                             else -> stringResource(R.string.usb_sheet_waiting)
                         },
                         style = MaterialTheme.typography.titleSmall,
-                        color = Dash.Text,
+                        color = colors.textPrimary,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -168,29 +163,28 @@ fun UsbConnectSheet(
                             stringResource(R.string.usb_sheet_waiting_hint)
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = Dash.Muted,
+                    color = colors.textSecondary,
                 )
             }
 
-            // Step-by-step USB checklist
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Dash.Tile)
-                    .border(1.dp, Dash.TileBorder, RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.canvas)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     stringResource(R.string.usb_sheet_checklist_title),
                     style = MaterialTheme.typography.labelLarge,
-                    color = Dash.Cyan,
+                    color = colors.accent,
                     fontWeight = FontWeight.Bold,
                 )
-                Text("1. ${stringResource(R.string.usb_sheet_tip_1)}", style = MaterialTheme.typography.bodySmall, color = Dash.Text)
-                Text("2. ${stringResource(R.string.usb_sheet_tip_2)}", style = MaterialTheme.typography.bodySmall, color = Dash.Text)
-                Text("3. ${stringResource(R.string.usb_sheet_tip_3)}", style = MaterialTheme.typography.bodySmall, color = Dash.Text)
+                Text("1. ${stringResource(R.string.usb_sheet_tip_1)}", style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
+                Text("2. ${stringResource(R.string.usb_sheet_tip_2)}", style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
+                Text("3. ${stringResource(R.string.usb_sheet_tip_3)}", style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
             }
 
             GlowButton(
@@ -228,12 +222,12 @@ fun UsbConnectSheet(
                             onOpenDiagnostics()
                         },
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Dash.TileBorder),
+                        border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier.height(48.dp).testTag("usb_sheet_diagnostics_btn"),
                     ) {
-                        Icon(painterResource(R.drawable.ic_diagnostics), contentDescription = null, tint = Dash.Cyan, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_diagnostics), contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.diagnostics_title), color = Dash.Cyan)
+                        Text(stringResource(R.string.diagnostics_title), color = colors.accent)
                     }
                 } else {
                     Spacer(Modifier.width(1.dp))
@@ -242,7 +236,7 @@ fun UsbConnectSheet(
                     onClick = onDismiss,
                     modifier = Modifier.height(48.dp),
                 ) {
-                    Text(stringResource(R.string.action_close), color = Dash.Muted, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.action_close), color = colors.textSecondary, fontWeight = FontWeight.Bold)
                 }
             }
         }

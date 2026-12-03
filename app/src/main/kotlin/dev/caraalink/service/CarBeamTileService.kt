@@ -1,5 +1,6 @@
 package dev.caraalink.service
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -81,6 +82,7 @@ class CarBeamTileService : TileService() {
         super.onDestroy()
     }
 
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     private fun launchAndCollapse(intent: Intent) {
         if (Build.VERSION.SDK_INT >= 34) {
             val pending = PendingIntent.getActivity(
@@ -105,13 +107,11 @@ class CarBeamTileService : TileService() {
 
         tile.state = if (connected || searching) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = getString(R.string.app_name)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = when {
-                connected -> snap.carName ?: getString(R.string.state_connected)
-                searching -> getString(R.string.ring_searching)
-                snap.phase == ConnectionPhase.ERROR -> getString(R.string.tile_qs_tap)
-                else -> getString(R.string.tile_qs_tap)
-            }
+        tile.subtitle = when {
+            connected -> snap.carName ?: getString(R.string.state_connected)
+            searching -> getString(R.string.ring_searching)
+            snap.phase == ConnectionPhase.ERROR -> getString(R.string.tile_qs_tap)
+            else -> getString(R.string.tile_qs_tap)
         }
         tile.updateTile()
     }

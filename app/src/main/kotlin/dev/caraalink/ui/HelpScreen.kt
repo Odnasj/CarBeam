@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.caraalink.R
 import dev.caraalink.settings.AppSettings
-import dev.caraalink.ui.theme.Dash
+import dev.caraalink.ui.theme.CarBeamThemeTokens
 
 @Composable
 fun HelpScreen(onBack: () -> Unit, onRunSetup: () -> Unit, onOpenTutorial: () -> Unit = {}) {
@@ -57,32 +57,30 @@ fun HelpScreen(onBack: () -> Unit, onRunSetup: () -> Unit, onOpenTutorial: () ->
 
 @Composable
 private fun HelpCard(question: Int, answer: Int, showMenu: Boolean) {
-    val shape = RoundedCornerShape(18.dp)
+    val colors = CarBeamThemeTokens.colors
     Column(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp)
-            .clip(shape)
-            .background(Dash.Tile)
-            .border(1.dp, Dash.TileBorder, shape)
+            .bentoCard(cornerRadius = 22.dp)
             .padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Spacer(
                 Modifier
                     .size(8.dp)
-                    .background(Dash.Teal, CircleShape),
+                    .background(colors.accent, CircleShape),
             )
             Spacer(Modifier.width(10.dp))
             Text(
                 stringResource(question),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = Dash.Text,
+                color = colors.textPrimary,
             )
         }
         Spacer(Modifier.height(8.dp))
-        Text(stringResource(answer), style = MaterialTheme.typography.bodyMedium, color = Dash.Muted)
+        Text(stringResource(answer), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
         if (showMenu) {
             Spacer(Modifier.height(12.dp))
             MenuHint(stringResource(R.string.menu_start_server))

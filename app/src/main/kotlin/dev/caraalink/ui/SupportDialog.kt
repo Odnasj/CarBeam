@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import dev.caraalink.R
 import dev.caraalink.support.SupportAsk
-import dev.caraalink.ui.theme.Dash
+import dev.caraalink.ui.theme.CarBeamThemeTokens
 
 @Composable
 private fun PaypalLogoButton(onClick: () -> Unit) = Box(
@@ -62,28 +62,29 @@ fun SupportDialog(
     onDismiss: () -> Unit,
     onSupported: () -> Unit,
 ) = Dialog(onDismissRequest = onDismiss) {
+    val colors = CarBeamThemeTokens.colors
     val uri = LocalUriHandler.current
     val donationUrl = SupportAsk.DEFAULT_PAYPAL_URL
 
     Column(
         Modifier
             .clip(RoundedCornerShape(24.dp))
-            .background(Dash.Tile)
-            .border(1.dp, Dash.TileBorder, RoundedCornerShape(24.dp))
+            .background(colors.cardSurface)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(24.dp))
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             stringResource(R.string.support_if_helped),
-            color = Dash.Teal,
+            color = colors.accent,
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(12.dp))
         Text(
             stringResource(R.string.support_popup_body),
-            color = Dash.Text,
+            color = colors.textPrimary,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
@@ -95,7 +96,7 @@ fun SupportDialog(
         Spacer(Modifier.height(8.dp))
         Text(
             SupportAsk.paypalDisplayLabel(donationUrl),
-            color = Dash.Cyan,
+            color = colors.accent,
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.testTag("paypal_static_label"),
         )
@@ -107,21 +108,20 @@ fun SupportDialog(
 
 @Composable
 fun SupportBanner(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val ink = Color(0xFF07132B)
+    val colors = CarBeamThemeTokens.colors
     Row(
         modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Dash.Teal)
+            .bentoCard(cornerRadius = 18.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .testTag("support_banner"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
     ) {
-        Icon(painterResource(R.drawable.ic_coffee), contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+        Icon(painterResource(R.drawable.ic_coffee), contentDescription = null, tint = colors.accent, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
-        Text(stringResource(R.string.support_banner), color = ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+        Text(stringResource(R.string.support_banner), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }

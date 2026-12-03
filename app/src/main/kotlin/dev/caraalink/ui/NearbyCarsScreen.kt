@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
-import dev.caraalink.ui.theme.Dash
+import dev.caraalink.ui.theme.CarBeamThemeTokens
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -157,48 +157,58 @@ fun NearbyCarsScreen(onBack: () -> Unit, onConnecting: () -> Unit) {
     }
 }
 
-/** One nearby device as a dashboard tile; the remembered car glows. */
+/** One nearby device as an EV Bento tile; the remembered car is highlighted. */
 @Composable
 private fun NearbyRow(device: NearbyDevice, note: String, glow: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val colors = CarBeamThemeTokens.colors
     Row(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
-            .clip(shape)
-            .background(if (glow) Dash.GlowTeal.copy(alpha = 0.5f) else Dash.Tile)
-            .border(1.dp, if (glow) Dash.Teal.copy(alpha = 0.85f) else Dash.TileBorder, shape)
+            .bentoCard(
+                cornerRadius = 20.dp,
+                borderColor = if (glow) colors.accent else colors.cardBorder,
+            )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(44.dp).background(if (device.isCar) Dash.GlowTeal else Dash.Track, RoundedCornerShape(12.dp)),
+            Modifier
+                .size(44.dp)
+                .background(
+                    if (device.isCar) colors.accentSoft else colors.canvas,
+                    RoundedCornerShape(12.dp),
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painterResource(if (device.isCar) R.drawable.ic_car else R.drawable.ic_devices),
                 contentDescription = null,
-                tint = if (device.isCar) Dash.Teal else Dash.Muted,
+                tint = if (device.isCar) colors.accent else colors.textSecondary,
             )
         }
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(device.name, color = Dash.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(note, color = if (glow) Dash.Teal else Dash.Muted, fontSize = 12.sp)
+            Text(device.name, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(note, color = if (glow) colors.accent else colors.textSecondary, fontSize = 12.sp)
         }
     }
 }
 
 @Composable
 private fun NoticeCard(title: String, body: String, button: String, amber: Boolean = false, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val colors = CarBeamThemeTokens.colors
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(shape).background(Dash.Tile).border(1.dp, Dash.TileBorder, shape).padding(20.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .bentoCard(cornerRadius = 22.dp)
+            .padding(20.dp),
     ) {
-        Text(title, color = Dash.Text, style = MaterialTheme.typography.titleMedium)
+        Text(title, color = colors.textPrimary, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
-        Text(body, color = Dash.Muted, style = MaterialTheme.typography.bodyMedium)
+        Text(body, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(16.dp))
         if (amber) AmberButton(button, onClick) else GlowButton(button, onClick)
     }

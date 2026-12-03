@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,12 +42,8 @@ import androidx.compose.ui.unit.dp
 import dev.caraalink.R
 import dev.caraalink.settings.DashboardConfig
 import dev.caraalink.settings.HomeModule
-import dev.caraalink.ui.theme.Dash
+import dev.caraalink.ui.theme.CarBeamThemeTokens
 
-/**
- * Bottom sheet for toggling and reordering visible Home modules, managing custom shortcuts,
- * or resetting the dashboard back to the default layout.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardCustomizerSheet(
@@ -54,13 +51,14 @@ fun DashboardCustomizerSheet(
     onUpdateConfig: (DashboardConfig) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val colors = CarBeamThemeTokens.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Dash.Tile,
-        contentColor = Dash.Text,
+        containerColor = colors.cardSurface,
+        contentColor = colors.textPrimary,
     ) {
         Column(
             Modifier
@@ -70,15 +68,15 @@ fun DashboardCustomizerSheet(
                 .padding(bottom = 28.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_customize), contentDescription = null, tint = Dash.Teal, modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ic_customize), contentDescription = null, tint = colors.accent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.customize_title), style = MaterialTheme.typography.titleLarge, color = Dash.Text)
+                Text(stringResource(R.string.customize_title), style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
             }
             Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.customize_subtitle), style = MaterialTheme.typography.bodyMedium, color = Dash.Muted)
+            Text(stringResource(R.string.customize_subtitle), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
             Spacer(Modifier.height(16.dp))
 
-            Text(stringResource(R.string.customize_modules), style = MaterialTheme.typography.labelLarge, color = Dash.Cyan)
+            Text(stringResource(R.string.customize_modules), style = MaterialTheme.typography.labelLarge, color = colors.accent)
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 config.moduleOrder.forEachIndexed { idx, module ->
@@ -86,9 +84,9 @@ fun DashboardCustomizerSheet(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Dash.Track)
-                            .border(1.dp, if (enabled) Dash.Teal.copy(alpha = 0.45f) else Dash.TileBorder, RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.canvas)
+                            .border(1.dp, if (enabled) colors.accent.copy(alpha = 0.4f) else colors.cardBorder, RoundedCornerShape(16.dp))
                             .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -96,7 +94,7 @@ fun DashboardCustomizerSheet(
                             moduleLabel(module),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = Dash.Text,
+                            color = colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -109,7 +107,7 @@ fun DashboardCustomizerSheet(
                             Icon(
                                 Icons.Rounded.KeyboardArrowUp,
                                 contentDescription = null,
-                                tint = if (idx > 0) Dash.Teal else Dash.Muted.copy(alpha = 0.4f),
+                                tint = if (idx > 0) colors.accent else colors.textSecondary.copy(alpha = 0.35f),
                             )
                         }
                         IconButton(
@@ -120,15 +118,15 @@ fun DashboardCustomizerSheet(
                             Icon(
                                 Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = null,
-                                tint = if (idx < config.moduleOrder.lastIndex) Dash.Teal else Dash.Muted.copy(alpha = 0.4f),
+                                tint = if (idx < config.moduleOrder.lastIndex) colors.accent else colors.textSecondary.copy(alpha = 0.35f),
                             )
                         }
                         Switch(
                             checked = enabled,
                             onCheckedChange = { onUpdateConfig(config.toggleModule(module, it)) },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Dash.Background,
-                                checkedTrackColor = Dash.Teal,
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = colors.accent,
                             ),
                         )
                     }
@@ -137,28 +135,28 @@ fun DashboardCustomizerSheet(
 
             if (config.customShortcuts.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
-                Text(stringResource(R.string.customize_shortcuts), style = MaterialTheme.typography.labelLarge, color = Dash.Cyan)
+                Text(stringResource(R.string.customize_shortcuts), style = MaterialTheme.typography.labelLarge, color = colors.accent)
                 Spacer(Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (shortcut in config.customShortcuts) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Dash.Track)
-                                .border(1.dp, Dash.TileBorder, RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.canvas)
+                                .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                                 .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(shortcut.label, style = MaterialTheme.typography.bodyMedium, color = Dash.Text)
-                                Text(shortcut.target, style = MaterialTheme.typography.labelSmall, color = Dash.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(shortcut.label, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                                Text(shortcut.target, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             IconButton(
                                 onClick = { onUpdateConfig(config.removeShortcut(shortcut.id)) },
                                 modifier = Modifier.size(48.dp),
                             ) {
-                                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.streaming_shortcut_remove), tint = Dash.Muted)
+                                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.streaming_shortcut_remove), tint = colors.textSecondary)
                             }
                         }
                     }
@@ -168,11 +166,11 @@ fun DashboardCustomizerSheet(
             Spacer(Modifier.height(18.dp))
             OutlinedButton(
                 onClick = { onUpdateConfig(DashboardConfig.default()) },
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, Dash.TileBorder),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, colors.cardBorder),
                 modifier = Modifier.fillMaxWidth().height(50.dp),
             ) {
-                Text(stringResource(R.string.customize_reset), color = Dash.Amber, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.customize_reset), color = colors.warning, fontWeight = FontWeight.Bold)
             }
         }
     }

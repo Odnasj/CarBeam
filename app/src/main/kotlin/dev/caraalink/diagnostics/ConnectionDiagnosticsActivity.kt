@@ -27,21 +27,32 @@ class ConnectionDiagnosticsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val outfit = androidx.core.content.res.ResourcesCompat.getFont(this, dev.caraalink.R.font.outfit)
+        val jakarta = androidx.core.content.res.ResourcesCompat.getFont(this, dev.caraalink.R.font.plus_jakarta_sans)
         statusView = TextView(this).apply {
-            setTextColor(Color.parseColor("#F2F5F7"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setLineSpacing(dp(6).toFloat(), 1f)
+            setTextColor(Color.parseColor("#111827"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = jakarta
+            setLineSpacing(dp(8).toFloat(), 1f)
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), Color.parseColor("#E2E8F0"))
+            }
         }
-        val pad = dp(24)
+        val pad = dp(20)
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
             setPadding(pad, pad, pad, pad)
-            setBackgroundColor(Color.parseColor("#0E1116"))
+            setBackgroundColor(Color.parseColor("#F4F6F9"))
             addView(TextView(this@ConnectionDiagnosticsActivity).apply {
                 text = "Connection diagnostics"
-                setTextColor(Color.parseColor("#F2F5F7"))
+                typeface = outfit
+                setTextColor(Color.parseColor("#111827"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
-                setPadding(0, 0, 0, dp(20))
+                setPadding(0, 0, 0, dp(16))
             })
             addView(statusView)
         })

@@ -560,4 +560,16 @@
     <string name="common_save">Guardar</string>
     <string name="common_close">Cerrar</string>
     <string name="common_unset">Sin definir</string>
+    <string name="nav_home">Inicio</string>
+    <string name="nav_nearby">Coches</string>
+    <string name="quick_connect">Conectar</string>
+    <string name="quick_audio">Audio</string>
+    <string name="car_3d_drag_hint">Desliza para girar 360°</string>
+    <string name="car_3d_open_showroom">Abrir vista 3D interactiva</string>
+    <string name="car_3d_showroom_subtitle">Vista 3D Interactiva</string>
+    <string name="car_3d_reset_camera">Restablecer ángulo</string>
+    <string name="car_3d_orbit_hint">Desliza 360° para rotar · Pellizca para zoom</string>
+    <string name="car_3d_auto_spin">Auto-giro</string>
+    <string name="car_3d_lights">Luces LED</string>
+    <string name="car_3d_paint_label">Acabado</string>
 </resources>

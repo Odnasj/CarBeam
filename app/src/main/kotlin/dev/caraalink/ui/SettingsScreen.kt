@@ -1,6 +1,5 @@
 package dev.caraalink.ui
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,14 +58,19 @@ import androidx.compose.ui.unit.sp
 import dev.caraalink.R
 import dev.caraalink.settings.AppLanguage
 import dev.caraalink.settings.AppSettings
-import dev.caraalink.ui.theme.Dash
-import dev.caraalink.ui.theme.DisplayFontFamily
+import dev.caraalink.ui.theme.CarBeamThemeTokens
+import dev.caraalink.ui.theme.OutfitFontFamily
 import dev.caraalink.update.UpdateChecker
 
 /** Page with a framed back button and a title; Settings, Help, About and Nearby share it. */
 @Composable
 fun SubScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxSize().dashGlow(Dash.GlowIdle), color = Color.Transparent, contentColor = Dash.Text) {
+    val colors = CarBeamThemeTokens.colors
+    Surface(
+        Modifier.fillMaxSize().background(colors.canvas),
+        color = colors.canvas,
+        contentColor = colors.textPrimary,
+    ) {
         Column(
             Modifier.fillMaxSize().systemBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -81,23 +85,22 @@ fun SubScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScop
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Dash.Tile)
-                            .border(1.dp, Dash.TileBorder, RoundedCornerShape(14.dp)),
+                            .background(colors.cardSurface)
+                            .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp)),
                     ) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = title,
-                            tint = Dash.Teal,
+                            tint = colors.textPrimary,
                         )
                     }
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        title.uppercase(),
-                        color = Dash.Teal,
-                        fontFamily = DisplayFontFamily,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.6.sp,
+                        title,
+                        color = colors.textPrimary,
+                        fontFamily = OutfitFontFamily,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), content = content)
@@ -119,6 +122,7 @@ fun SettingsScreen(
     onOpenAdvanced: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val colors = CarBeamThemeTokens.colors
     val currentLanguage = remember { AppLanguage.activeLanguage(context) }
     val configuredPaypal = dev.caraalink.support.SupportAsk.DEFAULT_PAYPAL_URL
     SubScreen(stringResource(R.string.settings), onBack) {
@@ -131,14 +135,13 @@ fun SettingsScreen(
                 trailing = {
                     Text(
                         currentLanguage.badge,
-                        color = Dash.Teal,
-                        fontFamily = DisplayFontFamily,
+                        color = colors.accent,
+                        fontFamily = OutfitFontFamily,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .background(Dash.GlowTeal, RoundedCornerShape(8.dp))
-                            .border(1.dp, Dash.Teal.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .background(colors.accentSoft, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
                     )
                 },
                 modifier = Modifier.testTag("settings_language_row"),
@@ -195,47 +198,51 @@ fun SettingsScreen(
 @Composable
 private fun WirelessCarRow() {
     val context = LocalContext.current
+    val colors = CarBeamThemeTokens.colors
     var car by remember { mutableStateOf(AppSettings.wirelessCar(context)) }
     val name = car?.name ?: return
     DashGroup {
         ListItem(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            headlineContent = { Text(stringResource(R.string.settings_wireless_car), style = MaterialTheme.typography.bodyLarge, color = Dash.Text) },
-            supportingContent = { Text(name, color = Dash.Muted) },
+            headlineContent = { Text(stringResource(R.string.settings_wireless_car), style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary) },
+            supportingContent = { Text(name, color = colors.textSecondary) },
             leadingContent = {
                 Box(
-                    Modifier.size(38.dp).background(Dash.GlowTeal, RoundedCornerShape(10.dp)),
+                    Modifier.size(40.dp).background(colors.accentSoft, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = Dash.Teal, modifier = Modifier.size(20.dp))
+                    Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
                 }
             },
             trailingContent = {
                 TextButton(onClick = {
                     AppSettings.setWirelessCar(context, null)
                     car = null
-                }) { Text(stringResource(R.string.settings_forget), fontWeight = FontWeight.Bold, color = Dash.Amber) }
+                }) { Text(stringResource(R.string.settings_forget), fontWeight = FontWeight.Bold, color = colors.warning) }
             },
         )
     }
 }
 
-/** A dashboard tile holding a few rows. */
+/** A Bento card group holding a few rows. */
 @Composable
 fun DashGroup(content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(shape).background(Dash.Tile).border(1.dp, Dash.TileBorder, shape),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .bentoCard(cornerRadius = 22.dp),
         content = content,
     )
 }
 
 @Composable
 fun DashDivider() {
+    val colors = CarBeamThemeTokens.colors
     HorizontalDivider(
         modifier = Modifier.padding(horizontal = 16.dp),
         thickness = 1.dp,
-        color = Dash.TileBorder.copy(alpha = 0.65f),
+        color = colors.cardBorder,
     )
 }
 
@@ -243,23 +250,23 @@ fun DashDivider() {
 private fun SettingsRow(
     icon: Painter,
     label: String,
+    modifier: Modifier = Modifier,
     supporting: String? = null,
     trailing: (@Composable () -> Unit)? = null,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    // Each label reads in its own script's direction (the support row is Arabic on every phone) but stays on the list's side.
+    val colors = CarBeamThemeTokens.colors
     val side = if (LocalLayoutDirection.current == LayoutDirection.Ltr) TextAlign.Left else TextAlign.Right
     val own = TextStyle(textDirection = TextDirection.Content, textAlign = side)
     ListItem(
-        headlineContent = { Text(label, style = MaterialTheme.typography.bodyLarge.merge(own), color = Dash.Text, fontWeight = FontWeight.Medium) },
-        supportingContent = supporting?.let { { Text(it, color = Dash.Muted, style = LocalTextStyle.current.merge(own)) } },
+        headlineContent = { Text(label, style = MaterialTheme.typography.bodyLarge.merge(own), color = colors.textPrimary, fontWeight = FontWeight.Medium) },
+        supportingContent = supporting?.let { { Text(it, color = colors.textSecondary, style = LocalTextStyle.current.merge(own)) } },
         leadingContent = {
             Box(
-                Modifier.size(38.dp).background(Dash.Track, RoundedCornerShape(10.dp)),
+                Modifier.size(40.dp).background(colors.accentSoft.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = Dash.Teal, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
             }
         },
         trailingContent = trailing,

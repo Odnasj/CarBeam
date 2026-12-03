@@ -3,7 +3,6 @@ package dev.caraalink.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,104 +29,133 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.caraalink.R
 import dev.caraalink.connection.ConnectionSnapshot
 import dev.caraalink.diagnostics.PerfStats
-import dev.caraalink.ui.theme.Dash
-import dev.caraalink.ui.theme.DisplayFontFamily
+import dev.caraalink.ui.theme.CarBeamThemeTokens
+import dev.caraalink.ui.theme.OutfitFontFamily
 import kotlinx.coroutines.delay
 
+/**
+ * Row of 4 circular 56.dp EV quick action buttons with soft elevation shadows
+ * and minimalist linear icons: Connect/Disconnect, Dim Mode, Audio Route, and Customize.
+ */
 @Composable
-fun HomeQuickActionsBar(
+fun EvQuickActionsRow(
+    connectLabel: String,
+    connectActive: Boolean,
+    connectIcon: Painter,
+    onConnectAction: () -> Unit,
+    onToggleDim: () -> Unit,
+    audioActive: Boolean,
+    audioIcon: Painter,
+    onToggleAudio: () -> Unit,
     onCustomize: () -> Unit,
-    onOpenDiagnostics: () -> Unit,
-    onOpenBugReport: () -> Unit,
-    onOpenTutorial: () -> Unit,
-    onToggleDim: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.Top,
     ) {
-        QuickBarChip(
-            iconRes = R.drawable.ic_customize,
-            label = stringResource(R.string.customize_screen),
-            accent = Dash.Teal,
-            tag = "home_customize_chip",
-            onClick = onCustomize,
-        )
-        QuickBarChip(
-            iconRes = R.drawable.ic_dim_mode,
+        CircularQuickAction(
+            label = connectLabel,
+            active = connectActive,
+            tag = "home_quick_connect_btn",
+            onClick = onConnectAction,
+            modifier = Modifier.weight(1f),
+        ) { tint ->
+            Icon(connectIcon, contentDescription = connectLabel, tint = tint, modifier = Modifier.size(24.dp))
+        }
+        CircularQuickAction(
             label = stringResource(R.string.driving_dim_chip),
-            accent = Dash.Cyan,
+            active = false,
             tag = "home_dim_mode_chip",
             onClick = onToggleDim,
-        )
-        QuickBarChip(
-            iconRes = R.drawable.ic_diagnostics,
-            label = stringResource(R.string.diagnostics_title),
-            accent = Dash.Cyan,
-            tag = "home_diagnostics_chip",
-            onClick = onOpenDiagnostics,
-        )
-        QuickBarChip(
-            iconRes = R.drawable.ic_bug_report,
-            label = stringResource(R.string.bug_report_title),
-            accent = Dash.Amber,
-            tag = "home_bug_report_chip",
-            onClick = onOpenBugReport,
-        )
-        QuickBarChip(
-            iconRes = R.drawable.ic_school,
-            label = stringResource(R.string.tutorial_open),
-            accent = Dash.Blue,
-            tag = "home_tutorial_chip",
-            onClick = onOpenTutorial,
-        )
+            modifier = Modifier.weight(1f),
+        ) { tint ->
+            Icon(painterResource(R.drawable.ic_dim_mode), contentDescription = stringResource(R.string.driving_dim_chip), tint = tint, modifier = Modifier.size(24.dp))
+        }
+        CircularQuickAction(
+            label = stringResource(R.string.quick_audio),
+            active = audioActive,
+            tag = "home_quick_audio_btn",
+            onClick = onToggleAudio,
+            modifier = Modifier.weight(1f),
+        ) { tint ->
+            Icon(audioIcon, contentDescription = stringResource(R.string.quick_audio), tint = tint, modifier = Modifier.size(24.dp))
+        }
+        CircularQuickAction(
+            label = stringResource(R.string.customize_screen),
+            active = false,
+            tag = "home_customize_chip",
+            onClick = onCustomize,
+            modifier = Modifier.weight(1f),
+        ) { tint ->
+            Icon(painterResource(R.drawable.ic_customize), contentDescription = stringResource(R.string.customize_screen), tint = tint, modifier = Modifier.size(24.dp))
+        }
     }
 }
 
 @Composable
-private fun QuickBarChip(
-    iconRes: Int,
+private fun CircularQuickAction(
     label: String,
-    accent: Color,
+    active: Boolean,
     tag: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconContent: @Composable (Color) -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        Modifier
-            .minimumInteractiveComponentSize()
-            .clip(shape)
-            .background(Dash.Tile)
-            .border(1.dp, accent.copy(alpha = 0.4f), shape)
+    val colors = CarBeamThemeTokens.colors
+    val tint = if (active) colors.accent else colors.textPrimary
+    val bg = if (active) colors.accentSoft else colors.quickActionSurface
+    val border = if (active) colors.accent.copy(alpha = 0.4f) else colors.cardBorder
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(vertical = 4.dp)
             .testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(painterResource(iconRes), contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(7.dp))
+        Box(
+            Modifier
+                .size(56.dp)
+                .shadow(
+                    elevation = 6.dp,
+                    shape = CircleShape,
+                    ambientColor = colors.quickActionShadow,
+                    spotColor = colors.quickActionShadow,
+                )
+                .clip(CircleShape)
+                .background(bg)
+                .border(1.dp, border, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            iconContent(tint)
+        }
+        Spacer(Modifier.height(7.dp))
         Text(
-            label,
-            color = Dash.Text,
+            text = label,
             style = MaterialTheme.typography.labelMedium,
+            color = if (active) colors.accent else colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -141,14 +169,80 @@ fun CarProfileModuleCard(
     onOpenProfiles: () -> Unit,
     modifier: Modifier = Modifier,
     carVisual: dev.caraalink.car.ResolvedCarVisual? = null,
+    compact: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val colors = CarBeamThemeTokens.colors
+    if (compact) {
+        Column(
+            modifier
+                .fillMaxWidth()
+                .bentoCard(cornerRadius = 22.dp)
+                .clickable(onClick = onOpenProfiles)
+                .padding(16.dp)
+                .testTag("module_profiles_card"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.accentSoft)
+                        .border(1.dp, colors.accent.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (carVisual != null) {
+                        CarAvatarImage(
+                            visual = carVisual,
+                            contentDescription = carVisual.detected.displayName ?: stringResource(carVisual.style.labelRes),
+                            modifier = Modifier.size(42.dp),
+                        )
+                    } else {
+                        Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                    }
+                }
+                Text(
+                    savedCount.toString(),
+                    color = colors.accent,
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .background(colors.accentSoft, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                )
+            }
+            Column {
+                Text(stringResource(R.string.profiles_title), style = MaterialTheme.typography.titleSmall, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    activeProfileName.ifBlank { stringResource(R.string.profiles_default) },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.accent,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    linkedCarName ?: activeSummary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        return
+    }
+
     Row(
         modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(Dash.Tile)
-            .border(1.dp, Dash.TileBorder, shape)
+            .bentoCard(cornerRadius = 22.dp)
             .clickable(onClick = onOpenProfiles)
             .padding(16.dp)
             .testTag("module_profiles_card"),
@@ -157,9 +251,9 @@ fun CarProfileModuleCard(
         Box(
             Modifier
                 .size(46.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Dash.GlowTeal)
-                .border(1.dp, Dash.Teal.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(13.dp))
+                .background(colors.accentSoft)
+                .border(1.dp, colors.accent.copy(alpha = 0.25f), RoundedCornerShape(13.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (carVisual != null) {
@@ -169,16 +263,16 @@ fun CarProfileModuleCard(
                     modifier = Modifier.size(46.dp),
                 )
             } else {
-                Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = Dash.Teal, modifier = Modifier.size(21.dp))
+                Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = colors.accent, modifier = Modifier.size(21.dp))
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.profiles_title), style = MaterialTheme.typography.titleMedium, color = Dash.Text)
+            Text(stringResource(R.string.profiles_title), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
             Text(
                 activeProfileName.ifBlank { stringResource(R.string.profiles_default) },
                 style = MaterialTheme.typography.bodySmall,
-                color = Dash.Teal,
+                color = colors.accent,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
@@ -190,20 +284,19 @@ fun CarProfileModuleCard(
                     }
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = Dash.Muted,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         Text(
             savedCount.toString(),
-            color = Dash.Cyan,
-            fontFamily = DisplayFontFamily,
+            color = colors.accent,
+            fontFamily = OutfitFontFamily,
             fontSize = 12.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier
-                .background(Dash.Track, RoundedCornerShape(8.dp))
-                .border(1.dp, Dash.TileBorder, RoundedCornerShape(8.dp))
+                .background(colors.accentSoft, RoundedCornerShape(10.dp))
                 .padding(horizontal = 10.dp, vertical = 5.dp),
         )
     }
@@ -214,6 +307,7 @@ fun TelemetryModuleCard(
     connection: ConnectionSnapshot,
     modifier: Modifier = Modifier,
 ) {
+    val colors = CarBeamThemeTokens.colors
     var tick by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -221,35 +315,31 @@ fun TelemetryModuleCard(
             tick++
         }
     }
-    // Reading tick forces periodic refresh of volatile PerfStats counters while visible.
     val mirrorFps = if (tick >= 0L) PerfStats.mirrorFps().toInt() else 0
     val mirrorKbps = PerfStats.mirrorKbps().toInt()
     val aaFps = PerfStats.aaFps().toInt()
     val aaKbps = PerfStats.aaKbps().toInt()
 
-    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(Dash.Tile)
-            .border(1.dp, Dash.TileBorder, shape)
+            .bentoCard(cornerRadius = 22.dp)
             .padding(16.dp)
             .testTag("module_telemetry_card"),
     ) {
-        Text(stringResource(R.string.telemetry_title), style = MaterialTheme.typography.titleMedium, color = Dash.Text)
+        Text(stringResource(R.string.telemetry_title), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TelemetryStatTile(
                 label = stringResource(R.string.telemetry_aa_stream),
                 value = if (aaFps > 0) "${aaFps}fps / ${aaKbps}kbps" else stringResource(R.string.telemetry_idle),
-                accent = if (aaFps > 0) Dash.Teal else Dash.Muted,
+                accent = if (aaFps > 0) colors.accent else colors.textSecondary,
                 modifier = Modifier.weight(1f),
             )
             TelemetryStatTile(
                 label = stringResource(R.string.telemetry_mirror_stream),
                 value = if (mirrorFps > 0) "${mirrorFps}fps / ${mirrorKbps}kbps" else stringResource(R.string.telemetry_idle),
-                accent = if (mirrorFps > 0) Dash.Cyan else Dash.Muted,
+                accent = if (mirrorFps > 0) colors.success else colors.textSecondary,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -258,19 +348,19 @@ fun TelemetryModuleCard(
             TelemetryStatTile(
                 label = stringResource(R.string.telemetry_bytes_rx),
                 value = formatBytes(connection.bytesRead),
-                accent = Dash.Text,
+                accent = colors.textPrimary,
                 modifier = Modifier.weight(1f),
             )
             TelemetryStatTile(
                 label = stringResource(R.string.telemetry_bytes_tx),
                 value = formatBytes(connection.bytesWritten),
-                accent = Dash.Text,
+                accent = colors.textPrimary,
                 modifier = Modifier.weight(1f),
             )
             TelemetryStatTile(
                 label = stringResource(R.string.telemetry_reconnects),
                 value = (connection.reconnectAttempts + PerfStats.aaReconnects).toString(),
-                accent = if (connection.reconnectAttempts + PerfStats.aaReconnects > 0) Dash.Amber else Dash.Text,
+                accent = if (connection.reconnectAttempts + PerfStats.aaReconnects > 0) colors.warning else colors.textPrimary,
                 modifier = Modifier.weight(0.85f),
             )
         }
@@ -284,14 +374,16 @@ private fun TelemetryStatTile(
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
+    val colors = CarBeamThemeTokens.colors
+    val tileBg = if (colors.isDark) colors.cardElevated else colors.canvas
     Column(
         modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Dash.Track)
-            .border(1.dp, Dash.TileBorder, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(tileBg)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = Dash.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(2.dp))
         Text(value, style = MaterialTheme.typography.labelLarge, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -303,15 +395,81 @@ fun QuickDiagnosticsModuleCard(
     onOpenDiagnostics: () -> Unit,
     onOpenBugReport: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val colors = CarBeamThemeTokens.colors
     val hasIssue = !lastError.isNullOrBlank()
+    if (compact) {
+        Column(
+            modifier
+                .fillMaxWidth()
+                .bentoCard(
+                    cornerRadius = 22.dp,
+                    borderColor = if (hasIssue) colors.warning.copy(alpha = 0.55f) else colors.cardBorder,
+                )
+                .clickable(onClick = onOpenDiagnostics)
+                .padding(16.dp)
+                .testTag("module_diagnostics_card"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (hasIssue) colors.warningContainer else colors.accentSoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_diagnostics),
+                        contentDescription = null,
+                        tint = if (hasIssue) colors.warning else colors.accent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(colors.canvas)
+                        .clickable(onClick = onOpenBugReport)
+                        .testTag("module_diagnostics_report_btn"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_bug_report),
+                        contentDescription = stringResource(R.string.diagnostics_report_bug),
+                        tint = colors.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            Column {
+                Text(stringResource(R.string.diagnostics_title), style = MaterialTheme.typography.titleSmall, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    lastError ?: stringResource(R.string.diagnostics_none),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hasIssue) colors.warning else colors.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        return
+    }
+
     Column(
         modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(Dash.Tile)
-            .border(1.dp, if (hasIssue) Dash.Amber.copy(alpha = 0.6f) else Dash.TileBorder, shape)
+            .bentoCard(
+                cornerRadius = 22.dp,
+                borderColor = if (hasIssue) colors.warning.copy(alpha = 0.55f) else colors.cardBorder,
+            )
             .clickable(onClick = onOpenDiagnostics)
             .padding(16.dp)
             .testTag("module_diagnostics_card"),
@@ -319,36 +477,36 @@ fun QuickDiagnosticsModuleCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (hasIssue) Dash.GlowAmber else Dash.GlowTeal),
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (hasIssue) colors.warningContainer else colors.accentSoft),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painterResource(R.drawable.ic_diagnostics),
                     contentDescription = null,
-                    tint = if (hasIssue) Dash.Amber else Dash.Teal,
+                    tint = if (hasIssue) colors.warning else colors.accent,
                     modifier = Modifier.size(20.dp),
                 )
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.diagnostics_title), style = MaterialTheme.typography.titleMedium, color = Dash.Text)
+                Text(stringResource(R.string.diagnostics_title), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 Text(
                     lastError ?: stringResource(R.string.diagnostics_subtitle),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (hasIssue) Dash.Amber else Dash.Muted,
+                    color = if (hasIssue) colors.warning else colors.textSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onOpenBugReport, modifier = Modifier.testTag("module_diagnostics_report_btn")) {
-                Icon(painterResource(R.drawable.ic_bug_report), contentDescription = null, tint = Dash.Cyan, modifier = Modifier.size(16.dp))
+                Icon(painterResource(R.drawable.ic_bug_report), contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.diagnostics_report_bug), color = Dash.Cyan, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.diagnostics_report_bug), color = colors.accent, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -359,13 +517,11 @@ fun TutorialModuleCard(
     onOpenTutorial: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val colors = CarBeamThemeTokens.colors
     Row(
         modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(Dash.Tile)
-            .border(1.dp, Dash.TileBorder, shape)
+            .bentoCard(cornerRadius = 22.dp)
             .clickable(onClick = onOpenTutorial)
             .padding(16.dp)
             .testTag("module_tutorial_card"),
@@ -373,17 +529,17 @@ fun TutorialModuleCard(
     ) {
         Box(
             Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Dash.Track),
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.accentSoft),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_school), contentDescription = null, tint = Dash.Blue, modifier = Modifier.size(20.dp))
+            Icon(painterResource(R.drawable.ic_school), contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.tutorial_open), style = MaterialTheme.typography.titleMedium, color = Dash.Text)
-            Text(stringResource(R.string.tutorial_card_subtitle), style = MaterialTheme.typography.bodySmall, color = Dash.Muted)
+            Text(stringResource(R.string.tutorial_open), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+            Text(stringResource(R.string.tutorial_card_subtitle), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
         }
     }
 }
@@ -391,5 +547,5 @@ fun TutorialModuleCard(
 private fun formatBytes(bytes: Long): String = when {
     bytes < 1024 -> "${bytes}B"
     bytes < 1024 * 1024 -> "${bytes / 1024}KB"
-    else -> String.format("%.1fMB", bytes / (1024f * 1024f))
+    else -> String.format(java.util.Locale.US, "%.1fMB", bytes / (1024f * 1024f))
 }

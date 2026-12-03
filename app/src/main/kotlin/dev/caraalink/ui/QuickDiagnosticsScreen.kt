@@ -60,7 +60,7 @@ import dev.caraalink.connection.ConnectionPhase
 import dev.caraalink.connection.ConnectionSnapshot
 import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.diagnostics.ConnectionDiagnosticsActivity
-import dev.caraalink.ui.theme.Dash
+import dev.caraalink.ui.theme.CarBeamThemeTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,6 +70,7 @@ fun QuickDiagnosticsScreen(
     onBack: () -> Unit,
     onOpenBugReport: () -> Unit,
 ) {
+    val colors = CarBeamThemeTokens.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val polledServerRunning = rememberServerRunning()
@@ -111,7 +112,7 @@ fun QuickDiagnosticsScreen(
                 Text(
                     stringResource(R.string.diagnostics_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Dash.Muted,
+                    color = colors.textSecondary,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -122,13 +123,17 @@ fun QuickDiagnosticsScreen(
                             manualServerOverride = withContext(Dispatchers.IO) { AndroidAutoServer.isRunning() }
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Dash.TileBorder),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colors.cardSurface,
+                        contentColor = colors.accent,
+                    ),
                     modifier = Modifier.height(48.dp).testTag("diagnostics_recheck_button"),
                 ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Dash.Teal, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.diagnostics_run), color = Dash.Teal)
+                    Text(stringResource(R.string.diagnostics_run), color = colors.accent, fontWeight = FontWeight.SemiBold)
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -277,9 +282,12 @@ fun QuickDiagnosticsScreen(
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
                 onClick = { context.startActivity(Intent(context, ConnectionDiagnosticsActivity::class.java)) },
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, Dash.TileBorder),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Dash.Cyan),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, colors.cardBorder),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = colors.cardSurface,
+                    contentColor = colors.accent,
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -309,23 +317,25 @@ private fun DiagnosticCheckCard(
     actionLabel: String?,
     onAction: () -> Unit,
 ) {
-    val accent = if (ok) Dash.Teal else Dash.Amber
-    val shape = RoundedCornerShape(16.dp)
+    val colors = CarBeamThemeTokens.colors
+    val accent = if (ok) colors.success else colors.warning
+    val container = if (ok) colors.successContainer.copy(alpha = 0.75f) else colors.warningContainer.copy(alpha = 0.85f)
     Column(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp)
-            .clip(shape)
-            .background(Dash.Tile)
-            .border(1.dp, if (ok) Dash.TileBorder else Dash.Amber.copy(alpha = 0.55f), shape)
+            .bentoCard(
+                cornerRadius = 20.dp,
+                borderColor = if (ok) colors.cardBorder else colors.warning.copy(alpha = 0.45f),
+            )
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (ok) Dash.GlowTeal else Dash.GlowAmber),
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(container),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -337,16 +347,16 @@ private fun DiagnosticCheckCard(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = Dash.Text, fontWeight = FontWeight.Bold)
+                Text(title, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(2.dp))
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = Dash.Muted)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
             }
         }
         if (actionLabel != null) {
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onAction) {
-                    Text(actionLabel, color = Dash.Cyan, fontWeight = FontWeight.Bold)
+                    Text(actionLabel, color = colors.accent, fontWeight = FontWeight.Bold)
                 }
             }
         }

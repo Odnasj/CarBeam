@@ -26,9 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,12 +37,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -62,13 +59,14 @@ import dev.caraalink.R
 import dev.caraalink.audio.AudioOutputTarget
 import dev.caraalink.audio.AudioRouteSnapshot
 import dev.caraalink.audio.CarAudioRouter
+import dev.caraalink.cockpit.CarWeatherRepository
 import dev.caraalink.cockpit.CockpitTelemetryMonitor
 import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.ConnectionSnapshot
 import dev.caraalink.diagnostics.PerfStats
 import dev.caraalink.settings.AppSettings
-import dev.caraalink.ui.theme.Dash
-import dev.caraalink.ui.theme.DisplayFontFamily
+import dev.caraalink.ui.theme.CarBeamThemeTokens
+import dev.caraalink.ui.theme.OutfitFontFamily
 import dev.caraalink.video.CarDisplay
 import dev.caraalink.video.CarMediaBridge
 import dev.caraalink.video.CarMediaState
@@ -76,8 +74,8 @@ import dev.caraalink.video.WebMediaCommand
 import kotlinx.coroutines.delay
 
 /**
- * Top automotive telemetry ribbon: live GPS speed, digital clock, phone battery,
- * and an interactive Bluetooth audio route selector pill.
+ * EV Bento telemetry card: live GPS speed, digital clock, phone battery,
+ * and interactive Bluetooth audio route selector bar.
  */
 @Composable
 fun CockpitTelemetryRibbon(
@@ -85,6 +83,7 @@ fun CockpitTelemetryRibbon(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val colors = CarBeamThemeTokens.colors
     val monitor = remember(context) { CockpitTelemetryMonitor(context) }
     val telemetry by monitor.state.collectAsStateWithLifecycle()
     val audioRoute by CarAudioRouter.state.collectAsStateWithLifecycle()
@@ -116,24 +115,20 @@ fun CockpitTelemetryRibbon(
         audioRoute.activeTarget == AudioOutputTarget.BLUETOOTH_BLE
     val btTint by animateColorAsState(
         targetValue = when {
-            btActive -> Dash.Blue
-            audioRoute.bluetoothConnected && audioRoute.setting == AppSettings.AaAudioRoute.DEVICE_ONLY -> Dash.Amber
-            else -> Dash.Cyan
+            btActive -> colors.success
+            audioRoute.bluetoothConnected && audioRoute.setting == AppSettings.AaAudioRoute.DEVICE_ONLY -> colors.warning
+            else -> colors.accent
         },
         label = "btTint",
     )
 
+    val trackBg = if (colors.isDark) colors.cardElevated else colors.canvas
+
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(Dash.TileElevated, Dash.Tile),
-                ),
-            )
-            .border(1.dp, Dash.TileBorder, RoundedCornerShape(18.dp))
-            .padding(12.dp)
+            .bentoCard(cornerRadius = 22.dp)
+            .padding(14.dp)
             .testTag("cockpit_telemetry_ribbon"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -147,12 +142,12 @@ fun CockpitTelemetryRibbon(
                 Modifier
                     .weight(1.1f)
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Dash.Track)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(trackBg)
                     .border(
                         1.dp,
-                        if (telemetry.hasLocationPermission) Dash.TileBorder else Dash.Amber.copy(alpha = 0.5f),
-                        RoundedCornerShape(12.dp),
+                        if (telemetry.hasLocationPermission) colors.cardBorder else colors.warning.copy(alpha = 0.55f),
+                        RoundedCornerShape(14.dp),
                     )
                     .clickable {
                         if (!telemetry.hasLocationPermission) {
@@ -176,15 +171,15 @@ fun CockpitTelemetryRibbon(
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         telemetry.speedKmh?.toString() ?: "--",
-                        fontFamily = DisplayFontFamily,
+                        fontFamily = OutfitFontFamily,
                         fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (telemetry.speedKmh != null) Dash.Teal else Dash.Text,
+                        fontWeight = FontWeight.Bold,
+                        color = if (telemetry.speedKmh != null) colors.accent else colors.textPrimary,
                     )
                     Text(
                         stringResource(R.string.cockpit_speed_unit),
                         style = MaterialTheme.typography.labelSmall,
-                        color = Dash.Muted,
+                        color = colors.textSecondary,
                         modifier = Modifier.padding(bottom = 3.dp),
                     )
                 }
@@ -195,7 +190,7 @@ fun CockpitTelemetryRibbon(
                         else -> stringResource(R.string.cockpit_gps_live)
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (telemetry.hasLocationPermission) Dash.Muted else Dash.Amber,
+                    color = if (telemetry.hasLocationPermission) colors.textSecondary else colors.warning,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -205,22 +200,22 @@ fun CockpitTelemetryRibbon(
             Column(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Dash.Track)
-                    .border(1.dp, Dash.TileBorder, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(trackBg)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
                 Text(
                     telemetry.clockText.ifBlank { "--:--" },
-                    fontFamily = DisplayFontFamily,
+                    fontFamily = OutfitFontFamily,
                     fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Dash.Text,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
                 )
                 Text(
                     telemetry.dateText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Dash.Muted,
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -230,9 +225,9 @@ fun CockpitTelemetryRibbon(
             Column(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Dash.Track)
-                    .border(1.dp, Dash.TileBorder, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(trackBg)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
                 Text(
@@ -240,13 +235,13 @@ fun CockpitTelemetryRibbon(
                         append("${telemetry.batteryPercent}%")
                         if (telemetry.isCharging) append(" ⚡")
                     },
-                    fontFamily = DisplayFontFamily,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
                     color = when {
-                        telemetry.isCharging -> Dash.Blue
-                        telemetry.batteryPercent <= 20 -> Dash.Amber
-                        else -> Dash.Text
+                        telemetry.isCharging -> colors.success
+                        telemetry.batteryPercent <= 20 -> colors.warning
+                        else -> colors.textPrimary
                     },
                 )
                 val linkBadge = when {
@@ -259,7 +254,7 @@ fun CockpitTelemetryRibbon(
                 Text(
                     linkBadge,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (connection.phase.isCarConnected()) Dash.Teal else Dash.Muted,
+                    color = if (connection.phase.isCarConnected()) colors.accent else colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -302,6 +297,7 @@ private fun BluetoothAudioRouteBar(
     onToggleRoute: () -> Unit,
     onOpenBtSettings: () -> Unit,
 ) {
+    val colors = CarBeamThemeTokens.colors
     val btActive = audioRoute.activeTarget == AudioOutputTarget.BLUETOOTH_A2DP ||
         audioRoute.activeTarget == AudioOutputTarget.BLUETOOTH_BLE
     val statusText = when {
@@ -320,9 +316,9 @@ private fun BluetoothAudioRouteBar(
         Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
-            .background(btTint.copy(alpha = 0.12f))
-            .border(1.dp, btTint.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(btTint.copy(alpha = if (colors.isDark) 0.14f else 0.08f))
+            .border(1.dp, btTint.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
             .clickable(onClick = onToggleRoute)
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("cockpit_audio_route_bar"),
@@ -339,7 +335,7 @@ private fun BluetoothAudioRouteBar(
             Text(
                 statusText,
                 style = MaterialTheme.typography.labelLarge,
-                color = Dash.Text,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -352,17 +348,17 @@ private fun BluetoothAudioRouteBar(
                     },
                 ),
                 style = MaterialTheme.typography.labelSmall,
-                color = Dash.Muted,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         OutlinedButton(
             onClick = onOpenBtSettings,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, btTint.copy(alpha = 0.45f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = btTint),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             modifier = Modifier
                 .height(48.dp)
                 .testTag("cockpit_bt_settings_button"),
@@ -378,7 +374,7 @@ private fun BluetoothAudioRouteBar(
 }
 
 /**
- * Active media / Now Playing control bar. Controls projected car web media directly when active,
+ * Active media / Now Playing Bento card. Controls projected car web media directly when active,
  * or dispatches standard media transport keys to the phone's active media player.
  */
 @Composable
@@ -387,7 +383,8 @@ fun CockpitNowPlayingBar(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var musicActive by remember { androidx.compose.runtime.mutableStateOf(CarAudioRouter.isSystemMusicActive(context)) }
+    val colors = CarBeamThemeTokens.colors
+    var musicActive by remember { mutableStateOf(CarAudioRouter.isSystemMusicActive(context)) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -417,34 +414,32 @@ fun CockpitNowPlayingBar(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Dash.Tile)
-            .border(1.dp, Dash.TileBorder, RoundedCornerShape(18.dp))
-            .padding(14.dp)
+            .bentoCard(cornerRadius = 22.dp)
+            .padding(16.dp)
             .testTag("cockpit_now_playing_bar"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
                 Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isWeb || musicActive) Dash.GlowTeal else Dash.Track)
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(if (isWeb || musicActive) colors.accentSoft else colors.canvas)
                     .border(
                         1.dp,
-                        if (isWeb || musicActive) Dash.Teal.copy(alpha = 0.5f) else Dash.TileBorder,
-                        RoundedCornerShape(12.dp),
+                        if (isWeb || musicActive) colors.accent.copy(alpha = 0.35f) else colors.cardBorder,
+                        RoundedCornerShape(13.dp),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painterResource(R.drawable.ic_play_circle),
                     contentDescription = null,
-                    tint = if (isWeb || musicActive) Dash.Teal else Dash.Cyan,
+                    tint = colors.accent,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -452,14 +447,14 @@ fun CockpitNowPlayingBar(
                 Text(
                     headline,
                     style = MaterialTheme.typography.titleSmall,
-                    color = Dash.Text,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Dash.Muted,
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -483,7 +478,7 @@ fun CockpitNowPlayingBar(
             TransportButton(
                 label = if ((isWeb && mediaState.webPlaying) || (!isWeb && musicActive)) "⏸" else "▶",
                 contentDescription = stringResource(R.string.cockpit_media_play_pause),
-                accent = Dash.Teal,
+                highlighted = true,
                 tag = "cockpit_media_play_pause",
                 modifier = Modifier.weight(1.2f),
             ) {
@@ -513,12 +508,15 @@ fun CockpitNowPlayingBar(
                             CarMediaBridge.openCockpit()
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Dash.Cyan.copy(alpha = 0.55f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Dash.Cyan),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colors.accentSoft.copy(alpha = 0.55f),
+                        contentColor = colors.accent,
+                    ),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier
-                        .weight(1.6f)
+                        .weight(1.5f)
                         .height(48.dp)
                         .testTag("cockpit_car_screen_switch"),
                 ) {
@@ -543,16 +541,17 @@ private fun TransportButton(
     contentDescription: String,
     tag: String,
     modifier: Modifier = Modifier,
-    accent: Color = Dash.Text,
+    highlighted: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val colors = CarBeamThemeTokens.colors
     OutlinedButton(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, if (accent == Dash.Teal) Dash.Teal.copy(alpha = 0.6f) else Dash.TileBorder),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, if (highlighted) colors.accent.copy(alpha = 0.45f) else colors.cardBorder),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (accent == Dash.Teal) Dash.GlowTeal else Dash.Track,
-            contentColor = accent,
+            containerColor = if (highlighted) colors.accentSoft else colors.canvas,
+            contentColor = if (highlighted) colors.accent else colors.textPrimary,
         ),
         contentPadding = PaddingValues(0.dp),
         modifier = modifier
@@ -566,5 +565,67 @@ private fun TransportButton(
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
+    }
+}
+
+/**
+ * EV Bento weather card backed by [CarWeatherRepository] that adapts automatically
+ * to both Phone Light and Car Display Dark themes.
+ */
+@Composable
+fun CockpitWeatherCard(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val colors = CarBeamThemeTokens.colors
+    val weather by CarWeatherRepository.state.collectAsStateWithLifecycle()
+    val speedUnit = remember(context) { AppSettings.speedUnit(context) }
+
+    LaunchedEffect(context) {
+        CarWeatherRepository.refreshIfNeeded(context)
+    }
+
+    val tempText = weather.formatTemperature(speedUnit)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .bentoCard(cornerRadius = 22.dp)
+            .clickable { CarWeatherRepository.refreshIfNeeded(context, force = true) }
+            .padding(16.dp)
+            .testTag("cockpit_weather_card"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.accentSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = weather.condition?.symbol ?: "⛅",
+                fontSize = 22.sp,
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = tempText ?: "--°",
+                fontFamily = OutfitFontFamily,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary,
+            )
+            Text(
+                text = when {
+                    weather.isLoading && tempText == null -> stringResource(R.string.cockpit_weather_loading)
+                    weather.condition != null -> stringResource(weather.condition!!.labelRes)
+                    else -> stringResource(R.string.cockpit_weather_unavailable)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

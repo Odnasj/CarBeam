@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="caraalink_background">#0A0C15</color>
-    <color name="caraalink_primary">#5EA8FF</color>
-    <color name="caraalink_primary_dark">#A78BFA</color>
-    <color name="caraalink_text_primary">#F4F6FC</color>
-    <color name="caraalink_text_secondary">#98A4C7</color>
-    <color name="ic_launcher_background">#0E1326</color>
+    <color name="caraalink_background">#F4F6F9</color>
+    <color name="caraalink_primary">#2563EB</color>
+    <color name="caraalink_primary_dark">#2B5876</color>
+    <color name="caraalink_text_primary">#111827</color>
+    <color name="caraalink_text_secondary">#64748B</color>
+    <color name="ic_launcher_background">#295677</color>
 </resources>

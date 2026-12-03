@@ -54,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -72,8 +71,8 @@ import dev.caraalink.R
 import dev.caraalink.settings.CustomShortcut
 import dev.caraalink.settings.DashboardConfig
 import dev.caraalink.settings.ShortcutType
-import dev.caraalink.ui.theme.Dash
-import dev.caraalink.ui.theme.DisplayFontFamily
+import dev.caraalink.ui.theme.CarBeamThemeTokens
+import dev.caraalink.ui.theme.OutfitFontFamily
 import dev.caraalink.video.CarDisplay
 import dev.caraalink.video.CarMediaBridge
 
@@ -103,21 +102,21 @@ data class StreamingAppEntry(
     val packageName: String,
     val carWebUrl: String? = null,
     val emblem: StreamingEmblem = StreamingEmblem.VLC,
-    val accentColor: Color = Dash.Teal,
+    val accentColor: Color = Color(0xFF2563EB),
     val subtitleKey: String = "",
 )
 
 val CURATED_STREAMING_APPS = listOf(
-    StreamingAppEntry("youtube", "YouTube", "com.google.android.youtube", "https://m.youtube.com", StreamingEmblem.YOUTUBE, Color(0xFFFF4B5C)),
-    StreamingAppEntry("ytmusic", "YouTube Music", "com.google.android.apps.youtube.music", "https://music.youtube.com", StreamingEmblem.YT_MUSIC, Color(0xFFFF6B4A)),
-    StreamingAppEntry("spotify", "Spotify", "com.spotify.music", null, StreamingEmblem.SPOTIFY, Color(0xFF38E8A2)),
-    StreamingAppEntry("twitch", "Twitch", "tv.twitch.android.app", "https://m.twitch.tv", StreamingEmblem.TWITCH, Color(0xFFA78BFA)),
-    StreamingAppEntry("plex", "Plex", "com.plexapp.android", "https://app.plex.tv", StreamingEmblem.PLEX, Color(0xFFFFB038)),
-    StreamingAppEntry("netflix", "Netflix", "com.netflix.mediaclient", null, StreamingEmblem.NETFLIX, Color(0xFFE50914)),
-    StreamingAppEntry("disney", "Disney+", "com.disney.disneyplus", null, StreamingEmblem.DISNEY, Color(0xFF5EA8FF)),
-    StreamingAppEntry("prime", "Prime Video", "com.amazon.avod.thirdpartyclient", null, StreamingEmblem.PRIME, Color(0xFF38BDF8)),
-    StreamingAppEntry("max", "Max", "com.wbd.stream", null, StreamingEmblem.MAX, Color(0xFF7C8CFF)),
-    StreamingAppEntry("vlc", "VLC", "org.videolan.vlc", null, StreamingEmblem.VLC, Color(0xFFFF8A4C)),
+    StreamingAppEntry("youtube", "YouTube", "com.google.android.youtube", "https://m.youtube.com", StreamingEmblem.YOUTUBE, Color(0xFFEF4444)),
+    StreamingAppEntry("ytmusic", "YouTube Music", "com.google.android.apps.youtube.music", "https://music.youtube.com", StreamingEmblem.YT_MUSIC, Color(0xFFF97316)),
+    StreamingAppEntry("spotify", "Spotify", "com.spotify.music", null, StreamingEmblem.SPOTIFY, Color(0xFF10B981)),
+    StreamingAppEntry("twitch", "Twitch", "tv.twitch.android.app", "https://m.twitch.tv", StreamingEmblem.TWITCH, Color(0xFF8B5CF6)),
+    StreamingAppEntry("plex", "Plex", "com.plexapp.android", "https://app.plex.tv", StreamingEmblem.PLEX, Color(0xFFD97706)),
+    StreamingAppEntry("netflix", "Netflix", "com.netflix.mediaclient", null, StreamingEmblem.NETFLIX, Color(0xFFDC2626)),
+    StreamingAppEntry("disney", "Disney+", "com.disney.disneyplus", null, StreamingEmblem.DISNEY, Color(0xFF2563EB)),
+    StreamingAppEntry("prime", "Prime Video", "com.amazon.avod.thirdpartyclient", null, StreamingEmblem.PRIME, Color(0xFF0284C7)),
+    StreamingAppEntry("max", "Max", "com.wbd.stream", null, StreamingEmblem.MAX, Color(0xFF4F46E5)),
+    StreamingAppEntry("vlc", "VLC", "org.videolan.vlc", null, StreamingEmblem.VLC, Color(0xFFEA580C)),
 )
 
 private val PACKAGE_NAME_REGEX = Regex("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+$")
@@ -142,7 +141,7 @@ private fun launchCarWeb(context: Context, url: String) {
 }
 
 /**
- * Redesigned Automotive Streaming & Mirror Hub card with branded service badges,
+ * EV Bento Streaming & Mirror Hub card with branded service badges,
  * category filter tabs, car-display mode switching, and custom shortcuts.
  */
 @Composable
@@ -152,6 +151,7 @@ fun StreamingHubCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val colors = CarBeamThemeTokens.colors
     val mediaState by CarMediaBridge.state.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var selectedCategory by rememberSaveable { mutableStateOf(StreamingCategory.ALL) }
@@ -169,17 +169,10 @@ fun StreamingHubCard(
         }
     }
 
-    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Dash.TileElevated, Dash.Tile),
-                ),
-            )
-            .border(1.dp, Dash.TileBorder, shape)
+            .bentoCard(cornerRadius = 22.dp)
             .padding(16.dp),
     ) {
         Row(
@@ -190,20 +183,16 @@ fun StreamingHubCard(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Box(
                     Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Dash.Teal.copy(alpha = 0.28f), Dash.Cyan.copy(alpha = 0.22f)),
-                            ),
-                        )
-                        .border(1.dp, Dash.Teal.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(colors.accentSoft)
+                        .border(1.dp, colors.accent.copy(alpha = 0.3f), RoundedCornerShape(13.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_play_circle),
                         contentDescription = null,
-                        tint = Dash.Teal,
+                        tint = colors.accent,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -211,15 +200,15 @@ fun StreamingHubCard(
                 Column {
                     Text(
                         stringResource(R.string.streaming_title),
-                        fontFamily = DisplayFontFamily,
+                        fontFamily = OutfitFontFamily,
                         fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Dash.Text,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
                     )
                     Text(
                         stringResource(R.string.streaming_subtitle),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Dash.Muted,
+                        color = colors.textSecondary,
                     )
                 }
             }
@@ -227,15 +216,15 @@ fun StreamingHubCard(
                 onClick = { showAddDialog = true },
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Dash.Track)
-                    .border(1.dp, Dash.TileBorder, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.canvas)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                     .testTag("streaming_add_shortcut_button"),
             ) {
                 Icon(
                     Icons.Rounded.Add,
                     contentDescription = stringResource(R.string.streaming_add_shortcut),
-                    tint = Dash.Teal,
+                    tint = colors.accent,
                 )
             }
         }
@@ -246,23 +235,23 @@ fun StreamingHubCard(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Dash.GlowTeal)
-                    .border(1.dp, Dash.Teal.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.accentSoft.copy(alpha = 0.55f))
+                    .border(1.dp, colors.accent.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
                     .padding(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedButton(
                     onClick = { CarMediaBridge.openCockpit() },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(
                         1.dp,
-                        if (mediaState.mode == CarDisplay.Mode.COCKPIT) Dash.Blue else Dash.Teal.copy(alpha = 0.55f),
+                        if (mediaState.mode == CarDisplay.Mode.COCKPIT) colors.accent else colors.cardBorder,
                     ),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (mediaState.mode == CarDisplay.Mode.COCKPIT) Dash.Blue.copy(alpha = 0.16f) else Color.Transparent,
-                        contentColor = if (mediaState.mode == CarDisplay.Mode.COCKPIT) Dash.Blue else Dash.Text,
+                        containerColor = if (mediaState.mode == CarDisplay.Mode.COCKPIT) colors.accent else colors.cardSurface,
+                        contentColor = if (mediaState.mode == CarDisplay.Mode.COCKPIT) Color.White else colors.textPrimary,
                     ),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier
@@ -281,14 +270,14 @@ fun StreamingHubCard(
 
                 OutlinedButton(
                     onClick = { CarMediaBridge.returnToAndroidAuto() },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(
                         1.dp,
-                        if (mediaState.mode == CarDisplay.Mode.AA) Dash.Teal else Dash.TileBorder,
+                        if (mediaState.mode == CarDisplay.Mode.AA) colors.accent else colors.cardBorder,
                     ),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (mediaState.mode == CarDisplay.Mode.AA) Dash.Teal.copy(alpha = 0.16f) else Color.Transparent,
-                        contentColor = Dash.Teal,
+                        containerColor = if (mediaState.mode == CarDisplay.Mode.AA) colors.accent else colors.cardSurface,
+                        contentColor = if (mediaState.mode == CarDisplay.Mode.AA) Color.White else colors.textPrimary,
                     ),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier
@@ -342,7 +331,7 @@ fun StreamingHubCard(
         Text(
             stringResource(R.string.streaming_parked_notice),
             style = MaterialTheme.typography.labelSmall,
-            color = Dash.Amber,
+            color = colors.warning,
         )
 
         if (filteredApps.isNotEmpty()) {
@@ -397,10 +386,10 @@ fun StreamingHubCard(
             Spacer(Modifier.height(14.dp))
             Text(
                 stringResource(R.string.customize_shortcuts).uppercase(),
-                color = Dash.Cyan,
-                fontFamily = DisplayFontFamily,
+                color = colors.accent,
+                fontFamily = OutfitFontFamily,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 1.2.sp,
             )
             Spacer(Modifier.height(8.dp))
@@ -440,13 +429,14 @@ private fun CategoryPill(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val colors = CarBeamThemeTokens.colors
+    val shape = RoundedCornerShape(14.dp)
     Box(
         Modifier
             .minimumInteractiveComponentSize()
             .clip(shape)
-            .background(if (selected) Dash.GlowTeal else Dash.Track)
-            .border(1.dp, if (selected) Dash.Teal else Dash.TileBorder, shape)
+            .background(if (selected) colors.accentSoft else colors.canvas)
+            .border(1.dp, if (selected) colors.accent.copy(alpha = 0.6f) else colors.cardBorder, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -454,7 +444,7 @@ private fun CategoryPill(
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) Dash.Teal else Dash.Muted,
+            color = if (selected) colors.accent else colors.textSecondary,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
         )
@@ -472,24 +462,19 @@ private fun StreamingAppCard(
     onPlayOnCar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = CarBeamThemeTokens.colors
     val canWeb = app.carWebUrl != null
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(18.dp)
+    val cardBg = if (colors.isDark) colors.cardElevated else colors.canvas
     val borderColor = when {
         isActiveOnCar -> app.accentColor
-        installed || canWeb -> app.accentColor.copy(alpha = 0.38f)
-        else -> Dash.TileBorder.copy(alpha = 0.45f)
+        installed || canWeb -> app.accentColor.copy(alpha = 0.35f)
+        else -> colors.cardBorder
     }
     Column(
         modifier
             .clip(cardShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        app.accentColor.copy(alpha = if (isActiveOnCar) 0.18f else 0.10f),
-                        Dash.Track,
-                    ),
-                ),
-            )
+            .background(if (isActiveOnCar) app.accentColor.copy(alpha = 0.08f) else cardBg)
             .border(1.dp, borderColor, cardShape)
             .padding(12.dp),
     ) {
@@ -506,9 +491,9 @@ private fun StreamingAppCard(
             Column(Modifier.weight(1f)) {
                 Text(
                     app.title,
-                    fontFamily = DisplayFontFamily,
+                    fontFamily = OutfitFontFamily,
                     fontSize = 14.sp,
-                    color = Dash.Text,
+                    color = colors.textPrimary,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -521,7 +506,7 @@ private fun StreamingAppCard(
                         Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(if (installed) Dash.Blue else Dash.Muted.copy(alpha = 0.45f)),
+                            .background(if (installed) colors.success else colors.textSecondary.copy(alpha = 0.45f)),
                     )
                     Text(
                         stringResource(
@@ -533,8 +518,8 @@ private fun StreamingAppCard(
                         ),
                         color = when {
                             isActiveOnCar -> app.accentColor
-                            installed -> Dash.Blue
-                            else -> Dash.Muted
+                            installed -> colors.success
+                            else -> colors.textSecondary
                         },
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
@@ -547,14 +532,14 @@ private fun StreamingAppCard(
         Spacer(Modifier.height(8.dp))
         Text(
             stringResource(if (canWeb) R.string.streaming_web_badge else R.string.streaming_phone_badge),
-            color = if (canWeb) app.accentColor else Dash.Amber,
+            color = if (canWeb) app.accentColor else colors.warning,
             fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,
             modifier = Modifier
                 .background(
-                    (if (canWeb) app.accentColor else Dash.Amber).copy(alpha = 0.14f),
+                    (if (canWeb) app.accentColor else colors.warning).copy(alpha = 0.12f),
                     RoundedCornerShape(8.dp),
                 )
                 .padding(horizontal = 8.dp, vertical = 3.dp),
@@ -571,11 +556,11 @@ private fun StreamingAppCard(
             if (canWeb) {
                 OutlinedButton(
                     onClick = onPlayOnCar,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, if (carDisplayReady || isActiveOnCar) app.accentColor else Dash.TileBorder),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, if (carDisplayReady || isActiveOnCar) app.accentColor else colors.cardBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (isActiveOnCar) app.accentColor.copy(alpha = 0.22f) else app.accentColor.copy(alpha = 0.10f),
-                        contentColor = if (carDisplayReady || isActiveOnCar) Dash.Text else app.accentColor,
+                        containerColor = if (isActiveOnCar) app.accentColor.copy(alpha = 0.16f) else colors.cardSurface,
+                        contentColor = if (carDisplayReady || isActiveOnCar) colors.textPrimary else app.accentColor,
                     ),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier
@@ -597,9 +582,12 @@ private fun StreamingAppCard(
             if (canWeb && installed && compactButtons) {
                 OutlinedButton(
                     onClick = onOpenPhone,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Dash.TileBorder),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Dash.Text),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colors.cardSurface,
+                        contentColor = colors.textPrimary,
+                    ),
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier
                         .size(48.dp)
@@ -615,11 +603,12 @@ private fun StreamingAppCard(
                 OutlinedButton(
                     onClick = onOpenPhone,
                     enabled = installed,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, if (installed) app.accentColor.copy(alpha = 0.5f) else Dash.TileBorder.copy(alpha = 0.35f)),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, if (installed) app.accentColor.copy(alpha = 0.45f) else colors.cardBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = Dash.Text,
-                        disabledContentColor = Dash.Muted.copy(alpha = 0.5f),
+                        containerColor = colors.cardSurface,
+                        contentColor = colors.textPrimary,
+                        disabledContentColor = colors.textSecondary.copy(alpha = 0.5f),
                     ),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier
@@ -641,16 +630,16 @@ private fun StreamingAppCard(
 }
 
 @Composable
-private fun StreamingAppEmblem(
+fun StreamingAppEmblem(
     emblem: StreamingEmblem,
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier
-            .clip(RoundedCornerShape(11.dp))
-            .background(accent.copy(alpha = 0.16f))
-            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(11.dp)),
+            .clip(RoundedCornerShape(12.dp))
+            .background(accent.copy(alpha = 0.14f))
+            .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize().padding(8.dp)) {
@@ -759,12 +748,13 @@ private fun CustomShortcutRow(
     onLaunch: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    val colors = CarBeamThemeTokens.colors
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Dash.Track)
-            .border(1.dp, Dash.TileBorder, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.canvas)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
             .clickable(onClick = onLaunch)
             .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -772,14 +762,14 @@ private fun CustomShortcutRow(
         Icon(
             painterResource(R.drawable.ic_play_circle),
             contentDescription = null,
-            tint = if (shortcut.type == ShortcutType.WEB) Dash.Cyan else Dash.Teal,
+            tint = colors.accent,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 shortcut.label,
-                color = Dash.Text,
+                color = colors.textPrimary,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -787,7 +777,7 @@ private fun CustomShortcutRow(
             )
             Text(
                 shortcut.target,
-                color = Dash.Muted,
+                color = colors.textSecondary,
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -797,7 +787,7 @@ private fun CustomShortcutRow(
             Icon(
                 Icons.Rounded.Delete,
                 contentDescription = stringResource(R.string.streaming_shortcut_remove),
-                tint = Dash.Muted,
+                tint = colors.textSecondary,
             )
         }
     }
@@ -808,6 +798,7 @@ private fun AddCustomShortcutDialog(
     onDismiss: () -> Unit,
     onAdd: (label: String, type: ShortcutType, target: String) -> Unit,
 ) {
+    val colors = CarBeamThemeTokens.colors
     var name by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf("https://") }
     var type by rememberSaveable { mutableStateOf(ShortcutType.WEB) }
@@ -815,9 +806,9 @@ private fun AddCustomShortcutDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Dash.Tile,
-        titleContentColor = Dash.Text,
-        textContentColor = Dash.Text,
+        containerColor = colors.cardSurface,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textPrimary,
         title = { Text(stringResource(R.string.streaming_add_shortcut), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -831,8 +822,8 @@ private fun AddCustomShortcutDialog(
                         },
                         label = { Text(stringResource(R.string.streaming_shortcut_type_web)) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Dash.GlowTeal,
-                            selectedLabelColor = Dash.Teal,
+                            selectedContainerColor = colors.accentSoft,
+                            selectedLabelColor = colors.accent,
                         ),
                     )
                     FilterChip(
@@ -844,8 +835,8 @@ private fun AddCustomShortcutDialog(
                         },
                         label = { Text(stringResource(R.string.streaming_shortcut_type_app)) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Dash.GlowTeal,
-                            selectedLabelColor = Dash.Teal,
+                            selectedContainerColor = colors.accentSoft,
+                            selectedLabelColor = colors.accent,
                         ),
                     )
                 }
@@ -855,10 +846,10 @@ private fun AddCustomShortcutDialog(
                     singleLine = true,
                     label = { Text(stringResource(R.string.streaming_shortcut_name)) },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Dash.Teal,
-                        unfocusedBorderColor = Dash.TileBorder,
-                        focusedTextColor = Dash.Text,
-                        unfocusedTextColor = Dash.Text,
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.cardBorder,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                     ),
                     modifier = Modifier.fillMaxWidth().testTag("shortcut_name_input"),
                 )
@@ -869,15 +860,15 @@ private fun AddCustomShortcutDialog(
                     isError = invalid,
                     label = { Text(stringResource(R.string.streaming_shortcut_url)) },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Dash.Teal,
-                        unfocusedBorderColor = Dash.TileBorder,
-                        focusedTextColor = Dash.Text,
-                        unfocusedTextColor = Dash.Text,
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.cardBorder,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                     ),
                     modifier = Modifier.fillMaxWidth().testTag("shortcut_target_input"),
                 )
                 if (invalid) {
-                    Text(stringResource(R.string.streaming_shortcut_invalid_url), color = Dash.Amber, style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.streaming_shortcut_invalid_url), color = colors.warning, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -897,12 +888,12 @@ private fun AddCustomShortcutDialog(
                 },
                 modifier = Modifier.testTag("shortcut_confirm_button"),
             ) {
-                Text(stringResource(R.string.action_add), color = Dash.Teal, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.action_add), color = colors.accent, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel), color = Dash.Muted)
+                Text(stringResource(R.string.action_cancel), color = colors.textSecondary)
             }
         },
     )

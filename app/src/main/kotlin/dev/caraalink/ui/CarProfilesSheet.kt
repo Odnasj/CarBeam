@@ -53,12 +53,8 @@ import dev.caraalink.aa.AaReconnectBus
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.settings.CarProfileMeta
 import dev.caraalink.settings.CarProfiles
-import dev.caraalink.ui.theme.Dash
+import dev.caraalink.ui.theme.CarBeamThemeTokens
 
-/**
- * Bottom sheet on Home allowing quick switching, updating, renaming, wireless car
- * auto-apply linking, saving, and deleting of [CarProfiles].
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CarProfilesSheet(
@@ -67,6 +63,7 @@ fun CarProfilesSheet(
     connectionSnapshot: dev.caraalink.connection.ConnectionSnapshot = dev.caraalink.connection.ConnectionStateHolder.snapshot,
 ) {
     val context = LocalContext.current
+    val colors = CarBeamThemeTokens.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var profiles by remember { mutableStateOf(CarProfiles.listProfileMetas(context)) }
     var activeName by remember { mutableStateOf(AppSettings.activeCarProfile(context)) }
@@ -88,8 +85,8 @@ fun CarProfilesSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Dash.Tile,
-        contentColor = Dash.Text,
+        containerColor = colors.cardSurface,
+        contentColor = colors.textPrimary,
     ) {
         Column(
             Modifier
@@ -99,9 +96,9 @@ fun CarProfilesSheet(
                 .padding(bottom = 28.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = Dash.Teal, modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = colors.accent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.profiles_title), style = MaterialTheme.typography.titleLarge, color = Dash.Text)
+                Text(stringResource(R.string.profiles_title), style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
             }
             Spacer(Modifier.height(14.dp))
 
@@ -116,7 +113,7 @@ fun CarProfilesSheet(
                 Text(
                     stringResource(R.string.profiles_empty),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Dash.Muted,
+                    color = colors.textSecondary,
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -169,13 +166,13 @@ fun CarProfilesSheet(
             Text(
                 stringResource(R.string.profiles_save_current),
                 style = MaterialTheme.typography.labelLarge,
-                color = Dash.Cyan,
+                color = colors.accent,
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 CarProfiles.currentSummary(context),
                 style = MaterialTheme.typography.labelSmall,
-                color = Dash.Muted,
+                color = colors.textSecondary,
             )
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
@@ -184,10 +181,10 @@ fun CarProfilesSheet(
                 singleLine = true,
                 label = { Text(stringResource(R.string.profiles_name_hint)) },
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Dash.Teal,
-                    unfocusedBorderColor = Dash.TileBorder,
-                    focusedTextColor = Dash.Text,
-                    unfocusedTextColor = Dash.Text,
+                    focusedBorderColor = colors.accent,
+                    unfocusedBorderColor = colors.cardBorder,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -239,14 +236,15 @@ private fun ProfileMetaRow(
     onToggleLinkCar: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val colors = CarBeamThemeTokens.colors
     var menuExpanded by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (selected) Dash.GlowTeal else Dash.Track)
-            .border(1.dp, if (selected) Dash.Teal else Dash.TileBorder, shape)
+            .background(if (selected) colors.accentSoft.copy(alpha = 0.65f) else colors.canvas)
+            .border(1.dp, if (selected) colors.accent else colors.cardBorder, shape)
             .clickable(onClick = onApply)
             .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)
             .testTag("profile_item_${meta.name}"),
@@ -256,8 +254,8 @@ private fun ProfileMetaRow(
             Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Dash.Background)
-                .border(1.dp, if (selected) Dash.Teal else Dash.TileBorder, RoundedCornerShape(10.dp)),
+                .background(colors.cardSurface)
+                .border(1.dp, if (selected) colors.accent else colors.cardBorder, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
         ) {
             CarAvatarImage(
@@ -272,18 +270,18 @@ private fun ProfileMetaRow(
                 meta.name,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = Dash.Text,
+                color = colors.textPrimary,
             )
             Text(
                 meta.summary,
                 style = MaterialTheme.typography.labelSmall,
-                color = Dash.Muted,
+                color = colors.textSecondary,
             )
             if (!meta.linkedCarName.isNullOrBlank()) {
                 Spacer(Modifier.height(3.dp))
                 Text(
                     stringResource(R.string.profiles_auto_linked, meta.linkedCarName),
-                    color = Dash.Cyan,
+                    color = colors.accent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -297,23 +295,23 @@ private fun ProfileMetaRow(
                 Icon(
                     Icons.Rounded.MoreVert,
                     contentDescription = stringResource(R.string.profiles_actions),
-                    tint = Dash.Muted,
+                    tint = colors.textSecondary,
                 )
             }
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
-                modifier = Modifier.background(Dash.TileElevated),
+                modifier = Modifier.background(colors.cardSurface),
             ) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.profiles_update_current), color = Dash.Text) },
+                    text = { Text(stringResource(R.string.profiles_update_current), color = colors.textPrimary) },
                     onClick = {
                         menuExpanded = false
                         onOverwrite()
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.profiles_rename), color = Dash.Text) },
+                    text = { Text(stringResource(R.string.profiles_rename), color = colors.textPrimary) },
                     onClick = {
                         menuExpanded = false
                         onRename()
@@ -329,7 +327,7 @@ private fun ProfileMetaRow(
                                 } else {
                                     stringResource(R.string.profiles_link_car, rememberedCarName)
                                 },
-                                color = Dash.Cyan,
+                                color = colors.accent,
                             )
                         },
                         onClick = {
@@ -339,7 +337,7 @@ private fun ProfileMetaRow(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.profiles_delete), color = Dash.Amber) },
+                    text = { Text(stringResource(R.string.profiles_delete), color = colors.danger) },
                     onClick = {
                         menuExpanded = false
                         onDelete()
@@ -356,12 +354,13 @@ private fun RenameProfileDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
+    val colors = CarBeamThemeTokens.colors
     var text by rememberSaveable(initialName) { mutableStateOf(initialName) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Dash.Tile,
-        titleContentColor = Dash.Text,
-        textContentColor = Dash.Text,
+        containerColor = colors.cardSurface,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textPrimary,
         title = { Text(stringResource(R.string.profiles_rename), fontWeight = FontWeight.Bold) },
         text = {
             OutlinedTextField(
@@ -370,22 +369,22 @@ private fun RenameProfileDialog(
                 singleLine = true,
                 label = { Text(stringResource(R.string.profiles_name_hint)) },
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Dash.Teal,
-                    unfocusedBorderColor = Dash.TileBorder,
-                    focusedTextColor = Dash.Text,
-                    unfocusedTextColor = Dash.Text,
+                    focusedBorderColor = colors.accent,
+                    unfocusedBorderColor = colors.cardBorder,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary,
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
         },
         confirmButton = {
             TextButton(onClick = { if (text.isNotBlank()) onConfirm(text.trim()) }) {
-                Text(stringResource(R.string.action_save), color = Dash.Teal, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.action_save), color = colors.accent, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel), color = Dash.Muted)
+                Text(stringResource(R.string.action_cancel), color = colors.textSecondary)
             }
         },
     )

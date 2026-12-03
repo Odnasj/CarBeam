@@ -62,7 +62,7 @@ import dev.caraalink.diagnostics.BugReportRepository
 import dev.caraalink.diagnostics.BugReportViewModel
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.diagnostics.SubmitReportState
-import dev.caraalink.ui.theme.Dash
+import dev.caraalink.ui.theme.CarBeamThemeTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,12 +72,13 @@ import java.util.Locale
 
 @Composable
 fun BugReportScreen(onBack: () -> Unit) {
+    val colors = CarBeamThemeTokens.colors
     SubScreen(stringResource(R.string.bug_report_title), onBack) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text(
                 stringResource(R.string.bug_report_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Dash.Muted,
+                color = colors.textSecondary,
             )
             Spacer(Modifier.height(14.dp))
 
@@ -93,6 +94,7 @@ fun BugReportScreen(onBack: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LocalBugReportContent() {
+    val colors = CarBeamThemeTokens.colors
     val context = LocalContext.current
     val repository = remember(context) {
         BugReportRepository(
@@ -127,22 +129,19 @@ private fun LocalBugReportContent() {
         }
     }
 
-    val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(Dash.Tile)
-            .border(1.dp, Dash.TileBorder, shape)
+            .bentoCard(cornerRadius = 22.dp)
             .padding(16.dp),
     ) {
         Text(
             stringResource(R.string.bug_report_local_notice),
             style = MaterialTheme.typography.bodySmall,
-            color = Dash.Cyan,
+            color = colors.accent,
         )
         Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.bug_report_category), style = MaterialTheme.typography.labelLarge, color = Dash.Cyan)
+        Text(stringResource(R.string.bug_report_category), style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
         Spacer(Modifier.height(8.dp))
         FlowRow(
             Modifier.fillMaxWidth(),
@@ -155,8 +154,8 @@ private fun LocalBugReportContent() {
                     onClick = { category = item },
                     label = { Text(categoryLabel(item)) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Dash.GlowTeal,
-                        selectedLabelColor = Dash.Teal,
+                        selectedContainerColor = colors.accentSoft,
+                        selectedLabelColor = colors.accent,
                     ),
                 )
             }
@@ -169,10 +168,10 @@ private fun LocalBugReportContent() {
             singleLine = true,
             label = { Text(stringResource(R.string.bug_report_title_label)) },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Dash.Teal,
-                unfocusedBorderColor = Dash.TileBorder,
-                focusedTextColor = Dash.Text,
-                unfocusedTextColor = Dash.Text,
+                focusedBorderColor = colors.accent,
+                unfocusedBorderColor = colors.cardBorder,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary,
             ),
             modifier = Modifier.fillMaxWidth().testTag("bug_report_title_input"),
         )
@@ -185,36 +184,37 @@ private fun LocalBugReportContent() {
             maxLines = 5,
             label = { Text(stringResource(R.string.bug_report_desc_label)) },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Dash.Teal,
-                unfocusedBorderColor = Dash.TileBorder,
-                focusedTextColor = Dash.Text,
-                unfocusedTextColor = Dash.Text,
+                focusedBorderColor = colors.accent,
+                unfocusedBorderColor = colors.cardBorder,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary,
             ),
             modifier = Modifier.fillMaxWidth().testTag("bug_report_desc_input"),
         )
 
         Spacer(Modifier.height(10.dp))
-        Text(stringResource(R.string.bug_report_log_preview), style = MaterialTheme.typography.labelMedium, color = Dash.Muted)
+        Text(stringResource(R.string.bug_report_log_preview), style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         Spacer(Modifier.height(4.dp))
         val previewLines = logExcerpt.lines().takeLast(4).joinToString("\n").ifBlank { stringResource(R.string.diagnostics_none) }
         Text(
             previewLines,
             style = MaterialTheme.typography.bodySmall,
-            color = Dash.Muted,
+            color = colors.textSecondary,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Dash.Track)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.canvas)
+                .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
                 .padding(10.dp),
         )
 
         if (validationError) {
             Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.bug_report_validation_error), color = Dash.Amber, style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.bug_report_validation_error), color = colors.danger, style = MaterialTheme.typography.bodySmall)
         }
         if (submitState is SubmitReportState.Error) {
             Spacer(Modifier.height(8.dp))
-            Text((submitState as SubmitReportState.Error).message, color = Dash.Amber, style = MaterialTheme.typography.bodySmall)
+            Text((submitState as SubmitReportState.Error).message, color = colors.danger, style = MaterialTheme.typography.bodySmall)
         }
 
         Spacer(Modifier.height(14.dp))
@@ -245,21 +245,21 @@ private fun LocalBugReportContent() {
     }
 
     Spacer(Modifier.height(16.dp))
-    Text(stringResource(R.string.bug_report_history), style = MaterialTheme.typography.titleMedium, color = Dash.Text)
+    Text(stringResource(R.string.bug_report_history), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
     Spacer(Modifier.height(8.dp))
 
     when (val current = listState) {
         BugReportListUiState.Loading -> {
             Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Dash.Teal, modifier = Modifier.size(26.dp))
+                CircularProgressIndicator(color = colors.accent, modifier = Modifier.size(26.dp))
             }
         }
         is BugReportListUiState.Error -> {
-            Text(current.message, color = Dash.Amber, style = MaterialTheme.typography.bodySmall)
+            Text(current.message, color = colors.danger, style = MaterialTheme.typography.bodySmall)
         }
         is BugReportListUiState.Success -> {
             if (current.reports.isEmpty()) {
-                Text(stringResource(R.string.bug_report_empty_history), color = Dash.Muted, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.bug_report_empty_history), color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (report in current.reports) {
@@ -273,9 +273,9 @@ private fun LocalBugReportContent() {
     pendingDelete?.let { report ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            containerColor = Dash.Tile,
-            titleContentColor = Dash.Text,
-            textContentColor = Dash.Muted,
+            containerColor = colors.cardSurface,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
             title = { Text(stringResource(R.string.bug_report_delete_confirm_title), fontWeight = FontWeight.Bold) },
             text = { Text(stringResource(R.string.bug_report_delete_confirm_body, report.title)) },
             confirmButton = {
@@ -283,12 +283,12 @@ private fun LocalBugReportContent() {
                     vm.delete(report.id)
                     pendingDelete = null
                 }) {
-                    Text(stringResource(R.string.bug_report_delete), color = Dash.Amber, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.bug_report_delete), color = colors.danger, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) {
-                    Text(stringResource(R.string.action_cancel), color = Dash.Muted)
+                    Text(stringResource(R.string.action_cancel), color = colors.textSecondary)
                 }
             },
         )
@@ -297,34 +297,33 @@ private fun LocalBugReportContent() {
 
 @Composable
 private fun BugReportHistoryCard(report: BugReport, onDelete: () -> Unit) {
+    val colors = CarBeamThemeTokens.colors
     val formatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
     val dateLabel = formatter.format(Date(report.createdAtMillis))
-    val shape = RoundedCornerShape(14.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(Dash.Tile)
-            .border(1.dp, Dash.TileBorder, shape)
+            .bentoCard(cornerRadius = 18.dp)
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("${report.category} · $dateLabel", style = MaterialTheme.typography.labelSmall, color = Dash.Cyan)
+                Text("${report.category} · $dateLabel", style = MaterialTheme.typography.labelSmall, color = colors.accent)
                 Spacer(Modifier.height(2.dp))
-                Text(report.title, style = MaterialTheme.typography.titleSmall, color = Dash.Text, fontWeight = FontWeight.Bold)
+                Text(report.title, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary, fontWeight = FontWeight.Bold)
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.bug_report_delete), tint = Dash.Muted)
+                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.bug_report_delete), tint = colors.textSecondary)
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text(report.description, style = MaterialTheme.typography.bodySmall, color = Dash.Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(report.description, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun ShareLogsZipButton() {
+    val colors = CarBeamThemeTokens.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     OutlinedButton(
@@ -335,9 +334,12 @@ private fun ShareLogsZipButton() {
                     .onFailure { Toast.makeText(context, it.toString(), Toast.LENGTH_LONG).show() }
             }
         },
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, Dash.TileBorder),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Dash.Cyan),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, colors.cardBorder),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = colors.cardSurface,
+            contentColor = colors.accent,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)

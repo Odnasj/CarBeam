@@ -2,6 +2,7 @@ package dev.caraalink.video
 
 import android.app.Presentation
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -9,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.RecognizerIntent
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Display
@@ -20,24 +22,33 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.content.res.ResourcesCompat
 import dev.caraalink.R
 import dev.caraalink.audio.AudioOutputTarget
 import dev.caraalink.audio.CarAudioRouter
 import dev.caraalink.car.CarImageStore
+import dev.caraalink.cockpit.CarNavigationHelper
+import dev.caraalink.cockpit.CarWeatherRepository
 import dev.caraalink.cockpit.CockpitTelemetryMonitor
+import dev.caraalink.cockpit.NavShortcutKind
 import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.diagnostics.PerfStats
+import dev.caraalink.media.CarMediaSessionStore
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.settings.DashboardConfig
 import dev.caraalink.settings.ShortcutType
 import dev.caraalink.ui.isCarConnected
 
 /**
- * Full-screen widescreen Automotive Cockpit rendered directly on the car's display.
- * Shows detected vehicle art & info, live GPS speed, clock, battery, link FPS,
- * Bluetooth audio route toggle, media playback controls, and touch-friendly
- * video/streaming launchers alongside one-tap Android Auto launch.
+ * Full-screen EV Automotive Infotainment Cockpit rendered on the car's display.
+ *
+ * Layout:
+ * - Persistent Left Dock (76dp): Home/Launcher button, Outfit digital clock, link & battery badge,
+ *   Voice button, and 3 quick shortcuts (Android Auto, BT/Phone Audio toggle, Home Navigation).
+ * - Horizontal Split-Screen (65% / 35%):
+ *   - Left Panel (65%): Clean 4x2 squircle app & streaming launcher grid (64dp+ touch targets).
+ *   - Right Panel (35%): Dark Bento cards for Vehicle/Telemetry, Weather, and Media controls.
  */
 class CarCockpitPresentation(
     context: Context,
@@ -49,15 +60,35 @@ class CarCockpitPresentation(
     private val main = Handler(Looper.getMainLooper())
     private val telemetryMonitor = CockpitTelemetryMonitor(context)
 
+    private val outfitTypeface: Typeface by lazy {
+        ResourcesCompat.getFont(context, R.font.outfit) ?: Typeface.DEFAULT_BOLD
+    }
+    private val jakartaTypeface: Typeface by lazy {
+        ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) ?: Typeface.DEFAULT
+    }
+
+    private lateinit var dockClockView: TextView
+    private lateinit var dockLinkDot: View
+    private lateinit var dockBatteryView: TextView
+    private lateinit var dockAudioIcon: ImageView
+
     private lateinit var speedValueView: TextView
-    private lateinit var clockValueView: TextView
-    private lateinit var batteryValueView: TextView
+    private lateinit var speedUnitView: TextView
     private lateinit var linkValueView: TextView
     private lateinit var carTitleView: TextView
     private lateinit var carSubView: TextView
     private lateinit var carImageView: ImageView
+
+    private lateinit var weatherIconView: TextView
+    private lateinit var weatherTempView: TextView
+    private lateinit var weatherDescView: TextView
+
+    private lateinit var mediaTitleView: TextView
+    private lateinit var mediaSubView: TextView
     private lateinit var audioPillView: TextView
     private lateinit var playPauseView: TextView
+
+    private var launcherScrollView: ScrollView? = null
 
     private val refreshTick = object : Runnable {
         override fun run() {
@@ -70,35 +101,60 @@ class CarCockpitPresentation(
         super.onCreate(savedInstanceState)
         CarAudioRouter.startMonitoring(context)
         telemetryMonitor.start()
+        CarWeatherRepository.refreshIfNeeded(context)
+        CarMediaSessionStore.refreshPermission(context)
 
         val metrics = context.resources.displayMetrics
         val portrait = metrics.heightPixels > metrics.widthPixels
 
         val root = LinearLayout(context).apply {
-            orientation = if (portrait) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            setBackgroundColor(BACKGROUND)
-            setPadding(dp(20), dp(16), dp(20), dp(16))
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(BG_TOP, BG_MIDNIGHT),
+            )
+            setPadding(dp(14), dp(14), dp(14), dp(14))
         }
 
-        val leftPane = buildVehicleTelemetryPane()
-        val rightPane = buildLauncherPane()
+        // 1. Persistent Left Dock (76dp)
+        val dock = buildLeftDock()
+        root.addView(
+            dock,
+            LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                rightMargin = dp(14)
+            },
+        )
+
+        // 2. Main Split-Screen Area (65% Left Launcher / 35% Right Bento Column)
+        val launcherPanel = buildLauncherPanel()
+        val bentoColumn = buildBentoColumn()
 
         if (portrait) {
             val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
-            val container = LinearLayout(context).apply {
+            val stack = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(leftPane, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                addView(rightPane, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(16)
-                })
+                addView(launcherPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(
+                    bentoColumn,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = dp(12)
+                    },
+                )
             }
-            scroll.addView(container)
-            root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            scroll.addView(stack)
+            root.addView(scroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         } else {
-            root.addView(leftPane, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.43f).apply {
-                rightMargin = dp(16)
-            })
-            root.addView(rightPane, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.57f))
+            val splitRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(
+                    launcherPanel,
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.65f).apply {
+                        rightMargin = dp(14)
+                    },
+                )
+                addView(bentoColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.35f))
+            }
+            root.addView(splitRow, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }
 
         setContentView(root)
@@ -106,75 +162,101 @@ class CarCockpitPresentation(
         main.postDelayed(refreshTick, 1_000L)
     }
 
-    private fun buildVehicleTelemetryPane(): LinearLayout {
-        val card = LinearLayout(context).apply {
+    private fun buildLeftDock(): LinearLayout {
+        val dock = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = cardDrawable(SURFACE, BORDER, dp(20))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+            background = bentoDrawable(CARD_SURFACE, BORDER_HAIRLINE, dp(22))
         }
 
-        // Vehicle header + thumbnail
-        val heroRow = LinearLayout(context).apply {
+        // Home / Launcher reset button
+        dock.addView(
+            dockIconButton(
+                iconRes = R.drawable.ic_home,
+                bgColor = ACCENT_SOFT,
+                strokeColor = ACCENT,
+                tintColor = ACCENT_LIGHT,
+            ) {
+                launcherScrollView?.smoothScrollTo(0, 0)
+                CarWeatherRepository.refreshIfNeeded(context, force = true)
+                refreshUi()
+            },
+        )
+
+        // Outfit Digital Clock
+        dockClockView = TextView(context).apply {
+            textSize = 16f
+            typeface = outfitTypeface
+            setTextColor(TEXT_PRIMARY)
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }
+        dock.addView(
+            dockClockView,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(10)
+            },
+        )
+
+        // Connection & Battery status pill
+        val statusPill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            background = bentoDrawable(TILE_ELEVATED, BORDER_HAIRLINE, dp(10))
         }
+        dockLinkDot = View(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(EMERALD)
+            }
+        }
+        dockBatteryView = TextView(context).apply {
+            textSize = 10f
+            typeface = outfitTypeface
+            setTextColor(TEXT_MUTED)
+            maxLines = 1
+        }
+        statusPill.addView(dockLinkDot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { rightMargin = dp(4) })
+        statusPill.addView(dockBatteryView)
+        dock.addView(
+            statusPill,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(6)
+            },
+        )
 
-        carImageView = ImageView(context).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            background = cardDrawable(TRACK, BORDER, dp(16))
-            clipToOutline = true
-        }
-        heroRow.addView(carImageView, LinearLayout.LayoutParams(dp(96), dp(96)).apply { rightMargin = dp(14) })
+        dock.addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
 
-        val titleCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        carTitleView = TextView(context).apply {
-            textSize = 20f
-            setTextColor(TEXT)
-            typeface = Typeface.DEFAULT_BOLD
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        carSubView = TextView(context).apply {
-            textSize = 13f
-            setTextColor(TEAL)
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        titleCol.addView(carTitleView)
-        titleCol.addView(carSubView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(4)
-        })
-        heroRow.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        card.addView(heroRow)
+        // Voice Command trigger
+        dock.addView(
+            dockIconButton(
+                iconRes = R.drawable.ic_mic,
+                bgColor = ACCENT,
+                strokeColor = ACCENT_LIGHT,
+                tintColor = Color.WHITE,
+            ) {
+                triggerVoiceAssistant()
+            },
+        )
 
-        // Metrics grid (2x2)
-        val metricsRow1 = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        speedValueView = addMetricTile(metricsRow1, context.getString(R.string.cockpit_speed_unit), TEAL, rightMarginDp = 8)
-        clockValueView = addMetricTile(metricsRow1, context.getString(R.string.cockpit_clock_label), TEXT, rightMarginDp = 0)
-        card.addView(metricsRow1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(14)
-        })
+        // 3 Quick Shortcuts: Android Auto, Audio Route Toggle, Navigate Home
+        dock.addView(
+            dockIconButton(
+                iconRes = R.drawable.ic_car,
+                bgColor = TILE_ELEVATED,
+                strokeColor = BORDER_HAIRLINE,
+                tintColor = ACCENT_LIGHT,
+            ) {
+                onOpenAa()
+            },
+            dockButtonMargin(),
+        )
 
-        val metricsRow2 = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        batteryValueView = addMetricTile(metricsRow2, context.getString(R.string.cockpit_battery_label), EMERALD, rightMarginDp = 8)
-        linkValueView = addMetricTile(metricsRow2, context.getString(R.string.tile_link), CYAN, rightMarginDp = 0)
-        card.addView(metricsRow2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(8)
-        })
-
-        // Interactive Bluetooth Audio pill
-        audioPillView = TextView(context).apply {
-            textSize = 14f
-            setTextColor(TEXT)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER_VERTICAL
-            minHeight = dp(52)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = cardDrawable(Color.parseColor("#18294F"), TEAL, dp(14))
+        val audioBtn = LinearLayout(context).apply {
+            gravity = Gravity.CENTER
+            background = bentoDrawable(TILE_ELEVATED, BORDER_HAIRLINE, dp(16))
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -182,52 +264,62 @@ class CarCockpitPresentation(
                 refreshUi()
             }
         }
-        card.addView(audioPillView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(12)
-        })
+        dockAudioIcon = ImageView(context).apply {
+            setImageResource(R.drawable.ic_headphones)
+            setColorFilter(EMERALD)
+        }
+        audioBtn.addView(dockAudioIcon, LinearLayout.LayoutParams(dp(22), dp(22)))
+        dock.addView(audioBtn, LinearLayout.LayoutParams(dp(52), dp(52)).apply { topMargin = dp(8) })
 
-        return card
+        dock.addView(
+            dockIconButton(
+                iconRes = R.drawable.ic_play_circle,
+                bgColor = TILE_ELEVATED,
+                strokeColor = BORDER_HAIRLINE,
+                tintColor = Color.parseColor("#EF4444"),
+            ) {
+                onOpenWeb("https://m.youtube.com")
+            },
+            dockButtonMargin(),
+        )
+
+        return dock
     }
 
-    private fun addMetricTile(
-        parent: LinearLayout,
-        label: String,
-        valueColor: Int,
-        rightMarginDp: Int,
-    ): TextView {
-        val box = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = cardDrawable(TRACK, BORDER, dp(14))
-        }
-        val valView = TextView(context).apply {
-            textSize = 20f
-            setTextColor(valueColor)
-            typeface = Typeface.DEFAULT_BOLD
-            maxLines = 1
-        }
-        val lblView = TextView(context).apply {
-            text = label
-            textSize = 11f
-            setTextColor(MUTED)
-            maxLines = 1
-        }
-        box.addView(valView)
-        box.addView(lblView)
-        parent.addView(box, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            rightMargin = dp(rightMarginDp)
-        })
-        return valView
+    private fun dockButtonMargin() = LinearLayout.LayoutParams(dp(52), dp(52)).apply {
+        topMargin = dp(8)
     }
 
-    private fun buildLauncherPane(): LinearLayout {
-        val pane = LinearLayout(context).apply {
+    private fun dockIconButton(
+        iconRes: Int,
+        bgColor: Int,
+        strokeColor: Int,
+        tintColor: Int,
+        onClick: () -> Unit,
+    ): LinearLayout = LinearLayout(context).apply {
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+        background = bentoDrawable(bgColor, strokeColor, dp(16))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+        addView(
+            ImageView(context).apply {
+                setImageResource(iconRes)
+                setColorFilter(tintColor)
+            },
+            LinearLayout.LayoutParams(dp(22), dp(22)),
+        )
+    }
+
+    private fun buildLauncherPanel(): LinearLayout {
+        val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = cardDrawable(SURFACE, BORDER, dp(20))
+            setPadding(dp(20), dp(18), dp(20), dp(16))
+            background = bentoDrawable(CARD_SURFACE, BORDER_HAIRLINE, dp(22))
         }
 
-        // Top action header: Title + Android Auto button
+        // Header row
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -235,143 +327,442 @@ class CarCockpitPresentation(
         val titleCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         titleCol.addView(TextView(context).apply {
             text = context.getString(R.string.cockpit_car_title)
-            textSize = 18f
-            setTextColor(TEXT)
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 20f
+            typeface = outfitTypeface
+            setTextColor(TEXT_PRIMARY)
         })
         titleCol.addView(TextView(context).apply {
             text = context.getString(R.string.streaming_subtitle)
             textSize = 12f
-            setTextColor(MUTED)
+            typeface = jakartaTypeface
+            setTextColor(TEXT_MUTED)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })
         header.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        val aaBtn = TextView(context).apply {
+        val aaPill = TextView(context).apply {
             text = context.getString(R.string.car_open_aa)
-            textSize = 14f
-            setTextColor(ON_TEAL)
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 13f
+            typeface = outfitTypeface
+            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            minHeight = dp(52)
+            minHeight = dp(48)
             setPadding(dp(18), dp(10), dp(18), dp(10))
-            background = cardDrawable(TEAL, TEAL, dp(14))
+            background = bentoDrawable(ACCENT, ACCENT_LIGHT, dp(16))
             isClickable = true
             isFocusable = true
             setOnClickListener { onOpenAa() }
         }
-        header.addView(aaBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            leftMargin = dp(10)
-        })
-        pane.addView(header)
+        header.addView(
+            aaPill,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(10)
+            },
+        )
+        panel.addView(header)
 
-        // Media transport controls bar
-        val mediaBar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        // 4x2 Squircle Launcher Grid
+        val tiles = buildLauncherTiles()
+        val gridScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
         }
-        val prevBtn = mediaButton("⏮", TRACK, TEXT) {
-            CarAudioRouter.dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
-        }
-        playPauseView = mediaButton("▶ / ⏸", Color.parseColor("#18294F"), TEAL) {
-            CarAudioRouter.dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-            refreshUi()
-        }
-        val nextBtn = mediaButton("⏭", TRACK, TEXT) {
-            CarAudioRouter.dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
-        }
-        mediaBar.addView(prevBtn, LinearLayout.LayoutParams(0, dp(52), 1f).apply { rightMargin = dp(8) })
-        mediaBar.addView(playPauseView, LinearLayout.LayoutParams(0, dp(52), 1.4f).apply { rightMargin = dp(8) })
-        mediaBar.addView(nextBtn, LinearLayout.LayoutParams(0, dp(52), 1f))
-        pane.addView(mediaBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(12)
-        })
+        launcherScrollView = gridScroll
 
-        // Streaming & custom web shortcuts grid
-        val webApps = buildList {
-            add(Triple("YouTube", "https://m.youtube.com", Color.parseColor("#FF4B5C")))
-            add(Triple("YT Music", "https://music.youtube.com", Color.parseColor("#FF6B4A")))
-            add(Triple("Twitch", "https://m.twitch.tv", Color.parseColor("#A78BFA")))
-            add(Triple("Plex", "https://app.plex.tv", Color.parseColor("#FFB038")))
-            val custom = DashboardConfig.load(context).customShortcuts.filter { it.type == ShortcutType.WEB }
-            for (s in custom.take(2)) {
-                add(Triple(s.label, s.target, CYAN))
-            }
+        val gridContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
         }
 
-        val gridScroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
-        val gridCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        for (pair in webApps.chunked(2)) {
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            for ((idx, item) in pair.withIndex()) {
-                val (label, url, accent) = item
-                val tile = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    minimumHeight = dp(68)
-                    setPadding(dp(14), dp(12), dp(14), dp(12))
-                    background = cardDrawable(TRACK, accent, dp(16))
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { onOpenWeb(url) }
-                    addView(TextView(context).apply {
-                        text = label
-                        textSize = 16f
-                        setTextColor(TEXT)
-                        typeface = Typeface.DEFAULT_BOLD
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                    })
-                    addView(TextView(context).apply {
-                        text = context.getString(R.string.streaming_watch_in_car)
-                        textSize = 12f
-                        setTextColor(accent)
-                        maxLines = 1
-                    })
-                }
-                row.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (idx == 0 && pair.size > 1) rightMargin = dp(10)
-                })
+        for (rowItems in tiles.chunked(4)) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
             }
-            if (pair.size == 1) {
-                row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(10) })
+            for ((idx, item) in rowItems.withIndex()) {
+                val cell = buildSquircleLauncherCell(item)
+                row.addView(
+                    cell,
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (idx < 3) rightMargin = dp(10)
+                    },
+                )
             }
-            gridCol.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(10)
-            })
+            repeat(4 - rowItems.size) {
+                row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            gridContainer.addView(
+                row,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(12)
+                },
+            )
         }
-        gridScroll.addView(gridCol)
-        pane.addView(gridScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-            topMargin = dp(4)
-        })
+        gridScroll.addView(gridContainer)
+        panel.addView(
+            gridScroll,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                topMargin = dp(6)
+            },
+        )
 
         // Parked notice footer
-        pane.addView(
+        panel.addView(
             TextView(context).apply {
                 text = context.getString(R.string.streaming_parked_notice)
                 textSize = 11f
+                typeface = jakartaTypeface
                 setTextColor(AMBER)
                 maxLines = 2
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(10)
+            },
+        )
+
+        return panel
+    }
+
+    private data class LauncherTile(
+        val label: String,
+        val badgeText: String,
+        val iconRes: Int? = null,
+        val accentColor: Int,
+        val onClick: () -> Unit,
+    )
+
+    private fun buildLauncherTiles(): List<LauncherTile> {
+        val customWeb = DashboardConfig.load(context).customShortcuts.filter { it.type == ShortcutType.WEB }
+        val slot6 = customWeb.getOrNull(0)?.let { s ->
+            LauncherTile(s.label, s.label.take(2).uppercase(), null, ACCENT_LIGHT) { onOpenWeb(s.target) }
+        } ?: LauncherTile(
+            context.getString(R.string.cockpit_nav_home),
+            "H",
+            R.drawable.ic_home,
+            EMERALD,
+        ) { CarNavigationHelper.navigate(context, NavShortcutKind.HOME) }
+
+        val slot7 = customWeb.getOrNull(1)?.let { s ->
+            LauncherTile(s.label, s.label.take(2).uppercase(), null, ACCENT_LIGHT) { onOpenWeb(s.target) }
+        } ?: LauncherTile(
+            context.getString(R.string.cockpit_nav_work),
+            "W",
+            R.drawable.ic_car,
+            Color.parseColor("#38BDF8"),
+        ) { CarNavigationHelper.navigate(context, NavShortcutKind.WORK) }
+
+        return listOf(
+            LauncherTile("Android Auto", "AA", R.drawable.ic_car, ACCENT) { onOpenAa() },
+            LauncherTile("YouTube", "YT", null, Color.parseColor("#EF4444")) { onOpenWeb("https://m.youtube.com") },
+            LauncherTile("YT Music", "YM", null, Color.parseColor("#F97316")) { onOpenWeb("https://music.youtube.com") },
+            LauncherTile("Twitch", "TW", null, Color.parseColor("#8B5CF6")) { onOpenWeb("https://m.twitch.tv") },
+            LauncherTile("Plex", "PX", null, Color.parseColor("#D97706")) { onOpenWeb("https://app.plex.tv") },
+            slot6,
+            slot7,
+            LauncherTile(
+                context.getString(R.string.quick_audio),
+                "BT",
+                R.drawable.ic_headphones,
+                EMERALD,
+            ) {
+                CarAudioRouter.toggleQuickBluetoothRoute(context)
+                refreshUi()
+            },
+        )
+    }
+
+    private fun buildSquircleLauncherCell(item: LauncherTile): LinearLayout {
+        val cell = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(8), dp(12), dp(8), dp(10))
+            background = bentoDrawable(TILE_ELEVATED, BORDER_HAIRLINE, dp(20))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { item.onClick() }
+        }
+
+        // Squircle 64dp+ touch-friendly icon badge
+        val squircle = LinearLayout(context).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.argb(46, Color.red(item.accentColor), Color.green(item.accentColor), Color.blue(item.accentColor)))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.argb(115, Color.red(item.accentColor), Color.green(item.accentColor), Color.blue(item.accentColor)))
+            }
+        }
+        if (item.iconRes != null) {
+            squircle.addView(
+                ImageView(context).apply {
+                    setImageResource(item.iconRes)
+                    setColorFilter(item.accentColor)
+                },
+                LinearLayout.LayoutParams(dp(28), dp(28)),
+            )
+        } else {
+            squircle.addView(TextView(context).apply {
+                text = item.badgeText
+                textSize = 20f
+                typeface = outfitTypeface
+                setTextColor(item.accentColor)
+                gravity = Gravity.CENTER
+            })
+        }
+        cell.addView(squircle, LinearLayout.LayoutParams(dp(64), dp(64)))
+
+        cell.addView(
+            TextView(context).apply {
+                text = item.label
+                textSize = 13f
+                typeface = outfitTypeface
+                setTextColor(TEXT_PRIMARY)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(8)
             },
         )
+        return cell
+    }
 
-        return pane
+    private fun buildBentoColumn(): LinearLayout {
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        // Card 1: Vehicle & Live Speed Telemetry Bento
+        val telemetryCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = bentoDrawable(CARD_SURFACE, BORDER_HAIRLINE, dp(22))
+        }
+
+        val carRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        carImageView = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = bentoDrawable(TILE_ELEVATED, BORDER_HAIRLINE, dp(14))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            clipToOutline = true
+        }
+        carRow.addView(carImageView, LinearLayout.LayoutParams(dp(86), dp(56)).apply { rightMargin = dp(12) })
+
+        val carTitleCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        carTitleView = TextView(context).apply {
+            textSize = 16f
+            typeface = outfitTypeface
+            setTextColor(TEXT_PRIMARY)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        carSubView = TextView(context).apply {
+            textSize = 12f
+            typeface = jakartaTypeface
+            setTextColor(ACCENT_LIGHT)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        carTitleCol.addView(carTitleView)
+        carTitleCol.addView(carSubView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(2)
+        })
+        carRow.addView(carTitleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        telemetryCard.addView(carRow)
+
+        // Speed + Link row
+        val metricRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+        }
+        speedValueView = TextView(context).apply {
+            textSize = 34f
+            typeface = outfitTypeface
+            setTextColor(TEXT_PRIMARY)
+            maxLines = 1
+        }
+        speedUnitView = TextView(context).apply {
+            textSize = 12f
+            typeface = jakartaTypeface
+            setTextColor(TEXT_MUTED)
+            maxLines = 1
+        }
+        linkValueView = TextView(context).apply {
+            textSize = 12f
+            typeface = outfitTypeface
+            setTextColor(EMERALD)
+            gravity = Gravity.END
+            maxLines = 1
+        }
+        metricRow.addView(speedValueView)
+        metricRow.addView(speedUnitView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(6)
+            bottomMargin = dp(6)
+        })
+        metricRow.addView(linkValueView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            bottomMargin = dp(6)
+        })
+        telemetryCard.addView(metricRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10)
+        })
+
+        col.addView(telemetryCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Card 2: Weather Bento (CarWeatherRepository)
+        val weatherCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = bentoDrawable(CARD_SURFACE, BORDER_HAIRLINE, dp(22))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                CarWeatherRepository.refreshIfNeeded(context, force = true)
+                refreshUi()
+            }
+        }
+        weatherIconView = TextView(context).apply {
+            textSize = 26f
+            gravity = Gravity.CENTER
+        }
+        weatherCard.addView(weatherIconView, LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(10) })
+        val weatherTextCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        weatherTempView = TextView(context).apply {
+            textSize = 22f
+            typeface = outfitTypeface
+            setTextColor(TEXT_PRIMARY)
+            maxLines = 1
+        }
+        weatherDescView = TextView(context).apply {
+            textSize = 12f
+            typeface = jakartaTypeface
+            setTextColor(TEXT_MUTED)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        weatherTextCol.addView(weatherTempView)
+        weatherTextCol.addView(weatherDescView)
+        weatherCard.addView(weatherTextCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        col.addView(
+            weatherCard,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12)
+            },
+        )
+
+        // Card 3: Media & Audio Bento (CarMediaBridge + CarMediaSessionStore + CarAudioRouter)
+        val mediaCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = bentoDrawable(CARD_SURFACE, BORDER_HAIRLINE, dp(22))
+        }
+        mediaTitleView = TextView(context).apply {
+            textSize = 15f
+            typeface = outfitTypeface
+            setTextColor(TEXT_PRIMARY)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        mediaSubView = TextView(context).apply {
+            textSize = 12f
+            typeface = jakartaTypeface
+            setTextColor(TEXT_MUTED)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        mediaCard.addView(mediaTitleView)
+        mediaCard.addView(mediaSubView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(2)
+        })
+
+        val controlsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val prevBtn = mediaButton("⏮", TILE_ELEVATED, TEXT_PRIMARY) {
+            CarAudioRouter.dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+        }
+        playPauseView = mediaButton("▶", ACCENT, Color.WHITE) {
+            val mediaState = CarMediaBridge.state.value
+            if (mediaState.mode == CarDisplay.Mode.MEDIA_WEB) {
+                CarMediaBridge.sendWebCommand(WebMediaCommand.PLAY_PAUSE)
+            } else {
+                CarAudioRouter.dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            }
+            refreshUi()
+        }
+        val nextBtn = mediaButton("⏭", TILE_ELEVATED, TEXT_PRIMARY) {
+            CarAudioRouter.dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
+        }
+        controlsRow.addView(prevBtn, LinearLayout.LayoutParams(0, dp(52), 1f).apply { rightMargin = dp(8) })
+        controlsRow.addView(playPauseView, LinearLayout.LayoutParams(0, dp(52), 1.3f).apply { rightMargin = dp(8) })
+        controlsRow.addView(nextBtn, LinearLayout.LayoutParams(0, dp(52), 1f))
+        mediaCard.addView(
+            controlsRow,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12)
+            },
+        )
+
+        audioPillView = TextView(context).apply {
+            textSize = 12f
+            typeface = jakartaTypeface
+            setTextColor(TEXT_PRIMARY)
+            gravity = Gravity.CENTER_VERTICAL
+            minHeight = dp(48)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = bentoDrawable(TILE_ELEVATED, BORDER_HAIRLINE, dp(14))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                CarAudioRouter.toggleQuickBluetoothRoute(context)
+                refreshUi()
+            }
+        }
+        mediaCard.addView(
+            audioPillView,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(10)
+            },
+        )
+
+        col.addView(
+            mediaCard,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                topMargin = dp(12)
+            },
+        )
+
+        return col
     }
 
     private fun mediaButton(label: String, bg: Int, fg: Int, onClick: () -> Unit) = TextView(context).apply {
         text = label
-        textSize = 15f
+        textSize = 16f
         setTextColor(fg)
-        typeface = Typeface.DEFAULT_BOLD
+        typeface = outfitTypeface
         gravity = Gravity.CENTER
-        background = cardDrawable(bg, BORDER, dp(14))
+        background = bentoDrawable(bg, BORDER_HAIRLINE, dp(14))
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
+    }
+
+    private fun triggerVoiceAssistant() {
+        val voiceIntent = Intent(Intent.ACTION_VOICE_COMMAND).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launched = runCatching { context.startActivity(voiceIntent) }.isSuccess
+        if (!launched) {
+            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(speechIntent) }.isFailure) {
+                onOpenAa()
+            }
+        }
     }
 
     private fun refreshUi() {
@@ -380,37 +771,85 @@ class CarCockpitPresentation(
         val visual = CarImageStore.resolve(context, activeProfile, snap)
         val telemetry = telemetryMonitor.state.value
         val audioRoute = CarAudioRouter.state.value
+        val speedUnit = AppSettings.speedUnit(context)
+        val weather = CarWeatherRepository.state.value
+        val mediaMeta = CarMediaSessionStore.state.value
+        val bridgeState = CarMediaBridge.state.value
 
+        // Dock updates
+        dockClockView.text = telemetry.clockText.ifBlank { "--:--" }
+        dockBatteryView.text = buildString {
+            append("${telemetry.batteryPercent}%")
+            if (telemetry.isCharging) append("⚡")
+        }
+        val dotColor = if (snap.phase.isCarConnected()) EMERALD else AMBER
+        (dockLinkDot.background as? GradientDrawable)?.setColor(dotColor)
+
+        val btActive = audioRoute.activeTarget == AudioOutputTarget.BLUETOOTH_A2DP ||
+            audioRoute.activeTarget == AudioOutputTarget.BLUETOOTH_BLE
+        dockAudioIcon.setImageResource(if (btActive) R.drawable.ic_headphones else R.drawable.ic_volume_up)
+        dockAudioIcon.setColorFilter(if (btActive) EMERALD else TEXT_MUTED)
+
+        // Vehicle & Telemetry Bento
         carTitleView.text = visual.detected.displayName ?: snap.carName ?: context.getString(R.string.nearby_your_car)
         val styleLabel = context.getString(visual.style.labelRes)
         val profileLabel = activeProfile.ifBlank { context.getString(R.string.profiles_default) }
         carSubView.text = "$styleLabel · $profileLabel"
 
         val customFile = visual.customImagePath?.let { java.io.File(it) }?.takeIf { it.exists() }
-        if (customFile != null) {
-            runCatching { BitmapFactory.decodeFile(customFile.absolutePath) }.getOrNull()?.let {
-                carImageView.setImageBitmap(it)
-            } ?: carImageView.setImageResource(visual.style.drawableRes)
+        val customLoaded = customFile?.let { file ->
+            runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        }
+        if (customLoaded != null) {
+            carImageView.scaleType = ImageView.ScaleType.CENTER_CROP
+            carImageView.setPadding(0, 0, 0, 0)
+            carImageView.setImageBitmap(customLoaded)
         } else {
+            carImageView.scaleType = ImageView.ScaleType.FIT_CENTER
+            carImageView.setPadding(dp(4), dp(4), dp(4), dp(4))
             carImageView.setImageResource(visual.style.drawableRes)
         }
 
-        speedValueView.text = telemetry.speedKmh?.let { "$it" } ?: "--"
-        clockValueView.text = telemetry.clockText.ifBlank { "--:--" }
-        batteryValueView.text = buildString {
-            append("${telemetry.batteryPercent}%")
-            if (telemetry.isCharging) append(" ⚡")
+        val speedDisplay = telemetry.speedKmh?.let { kmh ->
+            if (speedUnit == AppSettings.SpeedUnit.MPH) (kmh * 0.621371).toInt() else kmh
         }
+        speedValueView.text = speedDisplay?.toString() ?: "--"
+        speedUnitView.text = context.getString(
+            if (speedUnit == AppSettings.SpeedUnit.MPH) R.string.cockpit_speed_unit_mph else R.string.cockpit_speed_unit,
+        )
 
         val fps = maxOf(PerfStats.aaFps().toInt(), PerfStats.mirrorFps().toInt())
         linkValueView.text = when {
-            snap.phase.isCarConnected() && fps > 0 -> "${if (snap.link == CarLink.CABLE) "USB" else "Wi-Fi"} ${fps}fps"
+            snap.phase.isCarConnected() && fps > 0 -> "${if (snap.link == CarLink.CABLE) "USB" else "Wi-Fi"} · ${fps}fps"
             snap.phase.isCarConnected() -> if (snap.link == CarLink.CABLE) "USB" else "Wi-Fi"
             else -> context.getString(R.string.telemetry_idle)
         }
 
-        val btActive = audioRoute.activeTarget == AudioOutputTarget.BLUETOOTH_A2DP ||
-            audioRoute.activeTarget == AudioOutputTarget.BLUETOOTH_BLE
+        // Weather Bento
+        val tempText = weather.formatTemperature(speedUnit)
+        weatherIconView.text = weather.condition?.symbol ?: "⛅"
+        weatherTempView.text = tempText ?: "--°"
+        weatherDescView.text = when {
+            weather.isLoading && tempText == null -> context.getString(R.string.cockpit_weather_loading)
+            weather.condition != null -> context.getString(weather.condition.labelRes)
+            else -> context.getString(R.string.cockpit_weather_unavailable)
+        }
+
+        // Media Bento
+        val musicPlaying = mediaMeta.isPlaying || CarAudioRouter.isSystemMusicActive(context)
+        mediaTitleView.text = when {
+            bridgeState.mode == CarDisplay.Mode.MEDIA_WEB && !bridgeState.activeWebTitle.isNullOrBlank() ->
+                bridgeState.activeWebTitle
+            !mediaMeta.title.isNullOrBlank() -> mediaMeta.title
+            musicPlaying -> context.getString(R.string.cockpit_media_playing)
+            else -> context.getString(R.string.cockpit_media_ready)
+        }
+        mediaSubView.text = when {
+            !mediaMeta.artist.isNullOrBlank() -> mediaMeta.artist
+            else -> context.getString(R.string.cockpit_media_subtitle)
+        }
+        playPauseView.text = if (musicPlaying) "⏸" else "▶"
+
         audioPillView.text = when {
             btActive -> context.getString(
                 R.string.cockpit_audio_bt_active,
@@ -420,11 +859,11 @@ class CarCockpitPresentation(
                 context.getString(R.string.cockpit_audio_forced_phone)
             else -> context.getString(R.string.cockpit_audio_phone_no_bt)
         }
-        val audioStroke = if (btActive) EMERALD else AMBER
-        audioPillView.background = cardDrawable(Color.parseColor("#18294F"), audioStroke, dp(14))
-
-        val musicPlaying = CarAudioRouter.isSystemMusicActive(context)
-        playPauseView.text = if (musicPlaying) "⏸" else "▶"
+        audioPillView.background = bentoDrawable(
+            TILE_ELEVATED,
+            if (btActive) Color.argb(120, 52, 211, 153) else BORDER_HAIRLINE,
+            dp(14),
+        )
     }
 
     override fun dismiss() {
@@ -433,7 +872,7 @@ class CarCockpitPresentation(
         super.dismiss()
     }
 
-    private fun cardDrawable(bgColor: Int, strokeColor: Int, radiusPx: Int) =
+    private fun bentoDrawable(bgColor: Int, strokeColor: Int, radiusPx: Int) =
         GradientDrawable().apply {
             setColor(bgColor)
             cornerRadius = radiusPx.toFloat()
@@ -445,16 +884,17 @@ class CarCockpitPresentation(
     ).toInt()
 
     private companion object {
-        val BACKGROUND = Color.parseColor("#0A0C15")
-        val SURFACE = Color.parseColor("#161B2E")
-        val TRACK = Color.parseColor("#222942")
-        val BORDER = Color.parseColor("#2D3759")
-        val TEAL = Color.parseColor("#5EA8FF")
-        val ON_TEAL = Color.parseColor("#07132B")
-        val CYAN = Color.parseColor("#A78BFA")
-        val EMERALD = Color.parseColor("#38E8A2")
-        val TEXT = Color.parseColor("#F4F6FC")
-        val MUTED = Color.parseColor("#98A4C7")
-        val AMBER = Color.parseColor("#FF8A4C")
+        val BG_TOP = Color.parseColor("#14213D")
+        val BG_MIDNIGHT = Color.parseColor("#0B1120")
+        val CARD_SURFACE = Color.parseColor("#162032")
+        val TILE_ELEVATED = Color.parseColor("#1E293B")
+        val BORDER_HAIRLINE = Color.argb(20, 255, 255, 255)
+        val ACCENT = Color.parseColor("#3B82F6")
+        val ACCENT_LIGHT = Color.parseColor("#60A5FA")
+        val ACCENT_SOFT = Color.parseColor("#1D3557")
+        val EMERALD = Color.parseColor("#34D399")
+        val TEXT_PRIMARY = Color.parseColor("#F8FAFC")
+        val TEXT_MUTED = Color.parseColor("#94A3B8")
+        val AMBER = Color.parseColor("#FBBF24")
     }
 }
