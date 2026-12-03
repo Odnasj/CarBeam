@@ -65,7 +65,7 @@ fun UsbConnectSheet(
     val accessory = portStatus.firstAccessory
     val accent = when {
         accessory != null -> colors.success
-        portStatus.usbDevicesCount > 0 -> colors.warning
+        portStatus.isLikelyChargeOnlyOrBadCable || portStatus.usbDevicesCount > 0 || portStatus.conflictingApps.isNotEmpty() -> colors.warning
         else -> colors.accent
     }
 
@@ -140,6 +140,8 @@ fun UsbConnectSheet(
                                 R.string.usb_sheet_detected,
                                 listOfNotNull(accessory.manufacturer, accessory.model).joinToString(" / "),
                             )
+                            portStatus.isLikelyChargeOnlyOrBadCable ->
+                                stringResource(R.string.usb_charge_only_title)
                             portStatus.usbDevicesCount > 0 -> stringResource(
                                 R.string.usb_sheet_host_device_detected,
                                 portStatus.usbDevicesCount,
@@ -157,6 +159,8 @@ fun UsbConnectSheet(
                             stringResource(R.string.usb_sheet_ready_hint)
                         accessory != null ->
                             stringResource(R.string.usb_sheet_permission_hint)
+                        portStatus.isLikelyChargeOnlyOrBadCable ->
+                            stringResource(R.string.usb_charge_only_body)
                         portStatus.usbDevicesCount > 0 ->
                             stringResource(R.string.usb_sheet_host_hint)
                         else ->
@@ -165,6 +169,46 @@ fun UsbConnectSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
                 )
+                if (portStatus.usbDropCount > 0) {
+                    Text(
+                        stringResource(R.string.usb_drops_warning, portStatus.usbDropCount),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.warning,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+
+            if (portStatus.conflictingApps.isNotEmpty()) {
+                val rivalNames = portStatus.conflictingApps.joinToString(", ") { it.label }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.warningContainer.copy(alpha = 0.55f))
+                        .border(1.dp, colors.warning.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.usb_conflict_detected_title, rivalNames),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.warning,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        stringResource(R.string.usb_conflict_detected_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textPrimary,
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = {
+                            UsbAccessoryHelper.openAppDetails(context, portStatus.conflictingApps.first().packageName)
+                        }) {
+                            Text(stringResource(R.string.usb_conflict_open_settings), color = colors.accent, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
 
             Column(

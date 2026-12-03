@@ -1,5 +1,6 @@
 package dev.caraalink
 
+import android.Manifest
 import android.content.Intent
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
@@ -8,12 +9,24 @@ import android.util.Log
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.caraalink.aa.AaSessionProbe
 import dev.caraalink.aa.AaTlsReceiver
 import dev.caraalink.aa.AaVersionProbe
@@ -25,17 +38,27 @@ import dev.caraalink.ui.BugReportScreen
 import dev.caraalink.ui.HelpScreen
 import dev.caraalink.ui.HomeScreen
 import dev.caraalink.ui.LanguageScreen
+import dev.caraalink.ui.LocalVoiceUiBridge
+import dev.caraalink.ui.MultimediaScreen
 import dev.caraalink.ui.NearbyCarsScreen
 import dev.caraalink.ui.QuickDiagnosticsScreen
 import dev.caraalink.ui.SettingsScreen
 import dev.caraalink.ui.SetupScreen
 import dev.caraalink.ui.SupportDialog
 import dev.caraalink.ui.TutorialScreen
+import dev.caraalink.ui.VoiceSettingsDialog
+import dev.caraalink.ui.VoiceStatusOverlay
+import dev.caraalink.ui.VoiceUiBridge
 import dev.caraalink.support.SupportAsk
 import dev.caraalink.ui.isCarConnected
-import dev.caraalink.ui.theme.AaBridgeTheme
+import dev.caraalink.ui.theme.CarBeamTheme
+import dev.caraalink.ui.theme.rememberAppSurfaceMode
+import dev.caraalink.ui.theme.rememberCarBeamDarkTheme
+import dev.caraalink.voice.VoiceControlManager
+import dev.caraalink.voice.VoiceExecutionCallbacks
+import dev.caraalink.voice.VoiceUiState
 
-enum class Screen { LANGUAGE, TUTORIAL, SETUP, HOME, SETTINGS, ADVANCED_SETTINGS, HELP, ABOUT, NEARBY, DIAGNOSTICS, BUG_REPORT }
+enum class Screen { LANGUAGE, TUTORIAL, SETUP, HOME, MULTIMEDIA, SETTINGS, ADVANCED_SETTINGS, HELP, ABOUT, NEARBY, DIAGNOSTICS, BUG_REPORT }
 
 /** The phone app: one Compose activity; also where Android sends the car's USB attach. */
 class MainActivity : AppCompatActivity() {
@@ -51,9 +74,18 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val initialDark = when (AppSettings.dayNightMode(this)) {
+            AppSettings.DayNightMode.NIGHT -> true
+            AppSettings.DayNightMode.DAY -> false
+            AppSettings.DayNightMode.AUTO -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
         enableEdgeToEdge(
             androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            if (initialDark) {
+                androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            } else {
+                androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+            },
         )
         Log.i(TAG, "onCreate: launch intent action=${intent?.action} extras=${intent?.extras}")
         dev.caraalink.diagnostics.CrashMarker.consumeLastCrash(this)?.let { summary ->
@@ -62,6 +94,7 @@ class MainActivity : AppCompatActivity() {
         dev.caraalink.update.UpdateChecker.checkIfDue(this)
         maybeAutoStartOnAttach(intent, recreated = savedInstanceState != null)
         maybeStartAaTls(intent)
+        handleBtAutoOpenTarget(intent)
         carLaunchPending = launchedByCar(intent)
         val firstScreen = when {
             !AppSettings.languageSelected(this) -> Screen.LANGUAGE
@@ -69,10 +102,12 @@ class MainActivity : AppCompatActivity() {
             else -> Screen.HOME
         }
         setContent {
-            AaBridgeTheme {
+            val surfaceMode = rememberAppSurfaceMode()
+            val isDarkTheme = rememberCarBeamDarkTheme(surfaceMode)
+            CarBeamTheme(surfaceMode = surfaceMode) {
                 var screen by rememberSaveable { mutableStateOf(firstScreen) }
-                androidx.compose.runtime.LaunchedEffect(screen) {
-                    val statusStyle = if (screen == Screen.HOME) {
+                androidx.compose.runtime.LaunchedEffect(screen, isDarkTheme) {
+                    val statusStyle = if (isDarkTheme || screen == Screen.HOME) {
                         androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                     } else {
                         androidx.activity.SystemBarStyle.light(
@@ -80,23 +115,29 @@ class MainActivity : AppCompatActivity() {
                             android.graphics.Color.TRANSPARENT,
                         )
                     }
-                    enableEdgeToEdge(
-                        statusStyle,
+                    val navStyle = if (isDarkTheme) {
+                        androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
                         androidx.activity.SystemBarStyle.light(
                             android.graphics.Color.TRANSPARENT,
                             android.graphics.Color.TRANSPARENT,
-                        ),
-                    )
+                        )
+                    }
+                    enableEdgeToEdge(statusStyle, navStyle)
                 }
                 var fromSettings by rememberSaveable { mutableStateOf(false) }
                 var nearbyFrom by rememberSaveable { mutableStateOf(Screen.HOME) }
+                var multimediaFrom by rememberSaveable { mutableStateOf(Screen.HOME) }
                 var tutorialReturnTo by rememberSaveable { mutableStateOf<Screen?>(null) }
                 var diagnosticsReturnTo by rememberSaveable { mutableStateOf(Screen.HOME) }
                 var bugReportReturnTo by rememberSaveable { mutableStateOf(Screen.HOME) }
+                var voiceDimTrigger by rememberSaveable { mutableIntStateOf(0) }
+                var showVoiceSettings by rememberSaveable { mutableStateOf(false) }
 
                 val back = {
                     screen = when (screen) {
                         Screen.NEARBY -> nearbyFrom
+                        Screen.MULTIMEDIA -> multimediaFrom
                         Screen.TUTORIAL -> tutorialReturnTo ?: Screen.HOME
                         Screen.DIAGNOSTICS -> diagnosticsReturnTo
                         Screen.BUG_REPORT -> bugReportReturnTo
@@ -107,11 +148,56 @@ class MainActivity : AppCompatActivity() {
                     if (screen == Screen.HOME) fromSettings = false
                 }
                 val openNearby = { from: Screen -> nearbyFrom = from; screen = Screen.NEARBY }
+                val openMultimedia = { from: Screen ->
+                    if (from != Screen.MULTIMEDIA) multimediaFrom = from
+                    screen = Screen.MULTIMEDIA
+                }
                 val openTutorial = { from: Screen -> tutorialReturnTo = from; screen = Screen.TUTORIAL }
                 val openDiagnostics = { from: Screen -> diagnosticsReturnTo = from; screen = Screen.DIAGNOSTICS }
-                val openBugReport = { from: Screen -> bugReportReturnTo = from; screen = Screen.BUG_REPORT }
+                val openBugReport = { from: Screen ->
+                    if (from != Screen.BUG_REPORT) bugReportReturnTo = from
+                    screen = Screen.BUG_REPORT
+                }
+
+                val currentCallbacks by rememberUpdatedState(
+                    VoiceExecutionCallbacks(
+                        onOpenMultimedia = { openMultimedia(screen) },
+                        onOpenDiagnosticReport = { openBugReport(screen) },
+                        onToggleDimScreen = {
+                            screen = Screen.HOME
+                            voiceDimTrigger++
+                        },
+                    ),
+                )
+                val voiceManager = remember {
+                    VoiceControlManager(applicationContext) { currentCallbacks }
+                }
+                DisposableEffect(voiceManager) {
+                    onDispose { voiceManager.destroy() }
+                }
+                val voiceState by voiceManager.state.collectAsStateWithLifecycle()
+                val audioPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                ) { granted ->
+                    if (granted) {
+                        voiceManager.startListening()
+                    } else {
+                        Toast.makeText(this@MainActivity, R.string.voice_permission_needed, Toast.LENGTH_LONG).show()
+                    }
+                }
+                val triggerVoice = {
+                    if (voiceManager.hasRecordAudioPermission()) {
+                        voiceManager.toggleListening()
+                    } else {
+                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
 
                 val onboardingTutorial = screen == Screen.TUTORIAL && tutorialReturnTo == null
+                val isOnboardingScreen = screen == Screen.LANGUAGE && !fromSettings ||
+                    screen == Screen.SETUP ||
+                    onboardingTutorial
+
                 BackHandler(
                     enabled = screen != Screen.HOME &&
                         screen != Screen.SETUP &&
@@ -119,65 +205,104 @@ class MainActivity : AppCompatActivity() {
                         !(screen == Screen.LANGUAGE && !fromSettings),
                 ) { back() }
 
-                when (screen) {
-                    Screen.LANGUAGE -> LanguageScreen(
-                        isOnboarding = !fromSettings,
-                        onBack = if (fromSettings) back else null,
-                        onContinue = {
-                            screen = when {
-                                fromSettings -> Screen.SETTINGS
-                                AppSettings.setupComplete(this@MainActivity) -> Screen.HOME
-                                else -> Screen.SETUP
-                            }
-                            if (screen != Screen.SETTINGS) fromSettings = false
-                        },
+                val bridge = if (isOnboardingScreen) {
+                    null
+                } else {
+                    VoiceUiBridge(
+                        isListening = voiceState is VoiceUiState.Listening,
+                        onTriggerVoice = triggerVoice,
+                        onOpenVoiceSettings = { showVoiceSettings = true },
                     )
-                    Screen.TUTORIAL -> TutorialScreen(
-                        isOnboarding = tutorialReturnTo == null,
-                        onDone = {
-                            screen = tutorialReturnTo ?: Screen.HOME
-                        },
-                        onOpenNearby = { openNearby(Screen.TUTORIAL) },
-                    )
-                    Screen.SETUP -> SetupScreen(
-                        onDone = { screen = Screen.HOME },
-                        onOpenNearby = { openNearby(Screen.SETUP) },
-                        isReviewMode = false,
-                    )
-                    Screen.HOME -> HomeScreen(
-                        onOpenSettings = { screen = Screen.SETTINGS },
-                        onOpenNearby = { openNearby(Screen.HOME) },
-                        showSupportBanner = supportBanner,
-                        onOpenSupport = { supportPopup = true },
-                        onOpenTutorial = { openTutorial(Screen.HOME) },
-                        onOpenDiagnostics = { openDiagnostics(Screen.HOME) },
-                        onOpenBugReport = { openBugReport(Screen.HOME) },
-                    )
-                    Screen.SETTINGS -> SettingsScreen(
-                        onBack = back,
-                        onLanguage = { fromSettings = true; screen = Screen.LANGUAGE },
-                        onHelp = { fromSettings = true; screen = Screen.HELP },
-                        onAbout = { fromSettings = true; screen = Screen.ABOUT },
-                        onSupport = { supportPopup = true },
-                        onOpenTutorial = { openTutorial(Screen.SETTINGS) },
-                        onOpenDiagnostics = { openDiagnostics(Screen.SETTINGS) },
-                        onOpenBugReport = { openBugReport(Screen.SETTINGS) },
-                        onOpenAdvanced = { screen = Screen.ADVANCED_SETTINGS },
-                    )
-                    Screen.ADVANCED_SETTINGS -> AdvancedSettingsScreen(onBack = back)
-                    Screen.HELP -> HelpScreen(
-                        onBack = back,
-                        onRunSetup = { fromSettings = false; screen = Screen.SETUP },
-                        onOpenTutorial = { openTutorial(Screen.HELP) },
-                    )
-                    Screen.ABOUT -> AboutScreen(onBack = back)
-                    Screen.NEARBY -> NearbyCarsScreen(onBack = back, onConnecting = { screen = Screen.HOME })
-                    Screen.DIAGNOSTICS -> QuickDiagnosticsScreen(
-                        onBack = back,
-                        onOpenBugReport = { openBugReport(Screen.DIAGNOSTICS) },
-                    )
-                    Screen.BUG_REPORT -> BugReportScreen(onBack = back)
                 }
+
+                CompositionLocalProvider(LocalVoiceUiBridge provides bridge) {
+                    Box(Modifier.fillMaxSize()) {
+                        when (screen) {
+                            Screen.LANGUAGE -> LanguageScreen(
+                                isOnboarding = !fromSettings,
+                                onBack = if (fromSettings) back else null,
+                                onContinue = {
+                                    screen = when {
+                                        fromSettings -> Screen.SETTINGS
+                                        AppSettings.setupComplete(this@MainActivity) -> Screen.HOME
+                                        else -> Screen.SETUP
+                                    }
+                                    if (screen != Screen.SETTINGS) fromSettings = false
+                                },
+                            )
+                            Screen.TUTORIAL -> TutorialScreen(
+                                isOnboarding = tutorialReturnTo == null,
+                                onDone = {
+                                    screen = tutorialReturnTo ?: Screen.HOME
+                                },
+                                onOpenNearby = { openNearby(Screen.TUTORIAL) },
+                            )
+                            Screen.SETUP -> SetupScreen(
+                                onDone = { screen = Screen.HOME },
+                                onOpenNearby = { openNearby(Screen.SETUP) },
+                                isReviewMode = false,
+                            )
+                            Screen.HOME -> HomeScreen(
+                                onOpenSettings = { screen = Screen.SETTINGS },
+                                onOpenNearby = { openNearby(Screen.HOME) },
+                                showSupportBanner = supportBanner,
+                                onOpenSupport = { supportPopup = true },
+                                onOpenTutorial = { openTutorial(Screen.HOME) },
+                                onOpenDiagnostics = { openDiagnostics(Screen.HOME) },
+                                onOpenBugReport = { openBugReport(Screen.HOME) },
+                                onVoiceClick = triggerVoice,
+                                isVoiceListening = voiceState is VoiceUiState.Listening,
+                                voiceDimTrigger = voiceDimTrigger,
+                            )
+                            Screen.MULTIMEDIA -> MultimediaScreen(onBack = back)
+                            Screen.SETTINGS -> SettingsScreen(
+                                onBack = back,
+                                onLanguage = { fromSettings = true; screen = Screen.LANGUAGE },
+                                onHelp = { fromSettings = true; screen = Screen.HELP },
+                                onAbout = { fromSettings = true; screen = Screen.ABOUT },
+                                onSupport = { supportPopup = true },
+                                onOpenTutorial = { openTutorial(Screen.SETTINGS) },
+                                onOpenDiagnostics = { openDiagnostics(Screen.SETTINGS) },
+                                onOpenBugReport = { openBugReport(Screen.SETTINGS) },
+                                onOpenAdvanced = { screen = Screen.ADVANCED_SETTINGS },
+                            )
+                            Screen.ADVANCED_SETTINGS -> AdvancedSettingsScreen(onBack = back)
+                            Screen.HELP -> HelpScreen(
+                                onBack = back,
+                                onRunSetup = { fromSettings = false; screen = Screen.SETUP },
+                                onOpenTutorial = { openTutorial(Screen.HELP) },
+                            )
+                            Screen.ABOUT -> AboutScreen(onBack = back)
+                            Screen.NEARBY -> NearbyCarsScreen(onBack = back, onConnecting = { screen = Screen.HOME })
+                            Screen.DIAGNOSTICS -> QuickDiagnosticsScreen(
+                                onBack = back,
+                                onOpenBugReport = { openBugReport(Screen.DIAGNOSTICS) },
+                            )
+                            Screen.BUG_REPORT -> BugReportScreen(onBack = back)
+                        }
+
+                        if (!isOnboardingScreen) {
+                            VoiceStatusOverlay(
+                                state = voiceState,
+                                onStopListening = { voiceManager.cancelListening() },
+                                onOpenSettings = {
+                                    voiceManager.cancelListening()
+                                    showVoiceSettings = true
+                                },
+                                onDismiss = { voiceManager.dismissBanner() },
+                                modifier = Modifier.align(Alignment.TopCenter),
+                            )
+                        }
+                    }
+                }
+
+                if (showVoiceSettings) {
+                    VoiceSettingsDialog(
+                        onDismiss = { showVoiceSettings = false },
+                        onTryVoice = triggerVoice,
+                    )
+                }
+
                 if (supportPopup) SupportDialog(
                     onDismiss = { supportPopup = false },
                     onSupported = { markSupported() },
@@ -322,6 +447,19 @@ class MainActivity : AppCompatActivity() {
         carLaunchPending = launchedByCar(intent)
         maybeAutoStartOnAttach(intent)
         maybeStartAaTls(intent)
+        handleBtAutoOpenTarget(intent)
+    }
+
+    private fun handleBtAutoOpenTarget(intent: Intent?) {
+        val raw = intent?.getStringExtra(dev.caraalink.bluetooth.BluetoothAutoConnectReceiver.EXTRA_BT_AUTO_OPEN_TARGET)
+            ?: return
+        val target = runCatching { AppSettings.AutoLaunchTarget.valueOf(raw) }.getOrNull() ?: return
+        if (!dev.caraalink.video.CarMediaBridge.hasActiveCarDisplay()) return
+        when (target) {
+            AppSettings.AutoLaunchTarget.COCKPIT -> dev.caraalink.video.CarMediaBridge.openCockpit()
+            AppSettings.AutoLaunchTarget.ANDROID_AUTO -> dev.caraalink.video.CarMediaBridge.returnToAndroidAuto()
+            AppSettings.AutoLaunchTarget.PHONE_STAY -> Unit
+        }
     }
 
 }

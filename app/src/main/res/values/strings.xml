@@ -242,11 +242,6 @@
     <string name="bug_report_title">Bug report center</string>
     <string name="bug_report_subtitle">Save a structured fault report with diagnostic log excerpt locally or share full .zip logs.</string>
     <string name="bug_report_local_notice">Reports are stored locally on your device. Use the button below to share the full diagnostic .zip log archive.</string>
-    <string name="bug_report_signin_title">Sign in with Google to send reports</string>
-    <string name="bug_report_signin_body">Your Google account keeps your submitted reports private and lets you track your report history.</string>
-    <string name="bug_report_signin_btn">Sign in with Google</string>
-    <string name="bug_report_signout">Sign out</string>
-    <string name="bug_report_signed_in_as">Signed in as %1$s</string>
     <string name="bug_report_category">Issue category</string>
     <string name="bug_report_cat_connection">Connection</string>
     <string name="bug_report_cat_video">Video / Audio</string>
@@ -375,13 +370,15 @@
     <string name="car_image_custom_label">Custom photo</string>
     <string name="car_image_clear_photo">Reset to auto</string>
     <string name="car_image_tap_hint">Tap vehicle to customize image</string>
+    <string name="car_image_upload_cta">Upload custom car image</string>
+    <string name="car_image_change_btn">Change image</string>
+    <string name="car_image_default_label">My vehicle</string>
 
     <string name="cockpit_speed_unit">km/h</string>
     <string name="cockpit_tap_gps">Tap for GPS</string>
     <string name="cockpit_gps_off">GPS off</string>
     <string name="cockpit_gps_live">GPS live</string>
     <string name="cockpit_clock_label">Time</string>
-    <string name="cockpit_battery_label">Battery</string>
     <string name="cockpit_audio_switched_phone">Audio forced to phone speaker</string>
     <string name="cockpit_audio_switched_bt">Audio routed to Bluetooth: %1$s</string>
     <string name="cockpit_audio_bt_generic">Car Bluetooth</string>
@@ -456,6 +453,8 @@
     <string name="voice_fb_audio_phone">Audio switched to phone speaker</string>
     <string name="voice_fb_day">Day mode enabled</string>
     <string name="voice_fb_night">Night mode enabled</string>
+    <string name="voice_fb_open_multimedia">Opening multimedia screen</string>
+    <string name="voice_fb_diagnostic_report">Diagnostic report saved and opened</string>
     <string name="voice_fb_dim">Screen dimmed</string>
     <string name="voice_fb_disconnect">Disconnecting car link</string>
 
@@ -466,7 +465,7 @@
     <string name="voice_tts_feedback">Spoken voice confirmation</string>
     <string name="voice_tts_feedback_desc">Read back short confirmation after executing a command</string>
     <string name="voice_presets_title">Built-in commands</string>
-    <string name="voice_presets_list">Go home · Go to work · Open YouTube / YT Music / Twitch / Plex · Open Android Auto · Open Cockpit · Play / Pause · Next · Previous · Mute · Switch audio · Day mode · Night mode · Dim screen · Disconnect</string>
+    <string name="voice_presets_list">Toggle dark mode · Open multimedia · Diagnostic report · Go home · Go to work · Open YouTube / YT Music / Twitch / Plex · Open Android Auto · Open Cockpit · Play / Pause · Next · Previous · Mute · Switch audio · Day mode · Night mode · Dim screen · Disconnect</string>
     <string name="voice_custom_title">Custom voice commands</string>
     <string name="voice_custom_empty">No custom phrases yet. Add one below.</string>
     <string name="voice_custom_phrase_hint">Spoken phrase (e.g. open anime)</string>
@@ -478,6 +477,8 @@
     <string name="voice_act_nav_work">Navigate Work</string>
     <string name="voice_act_open_aa">Open Android Auto</string>
     <string name="voice_act_open_cockpit">Open Car Cockpit</string>
+    <string name="voice_act_open_multimedia">Open Multimedia Screen</string>
+    <string name="voice_act_diagnostic_report">Trigger Diagnostic Report</string>
     <string name="voice_act_open_web">Open Web URL</string>
     <string name="voice_act_open_app">Open App</string>
     <string name="voice_act_play_pause">Play / Pause</string>
@@ -485,10 +486,16 @@
     <string name="voice_act_prev">Previous Track</string>
     <string name="voice_act_mute">Mute / Unmute</string>
     <string name="voice_act_toggle_audio">Toggle BT / Speaker</string>
+    <string name="voice_act_toggle_dark">Toggle Dark Mode</string>
     <string name="voice_act_day">Day Mode</string>
     <string name="voice_act_night">Night Mode</string>
     <string name="voice_act_dim">Dim Phone Screen</string>
     <string name="voice_act_disconnect">Disconnect Car</string>
+    <string name="voice_stop_listening">Stop listening</string>
+    <string name="voice_diag_report_title">Voice Diagnostic Report · %1$s</string>
+    <string name="voice_diag_report_desc">Triggered hands-free via voice command (“%1$s”). Audio route: %2$s.</string>
+    <string name="multimedia_title">Multimedia</string>
+    <string name="multimedia_subtitle">Streaming apps, car web theater &amp; playback controls</string>
 
     <string name="cockpit_speed_unit_mph">mph</string>
     <string name="cockpit_speed_limit_over">Over %1$d %2$s</string>
@@ -550,6 +557,9 @@
     <string name="settings_speed_alert_off">Off</string>
     <string name="settings_speed_alert_val">%1$d %2$s</string>
     <string name="settings_day_night_title">Day / Night appearance</string>
+    <string name="settings_theme_auto">Automatic (system)</string>
+    <string name="settings_theme_day">Light mode</string>
+    <string name="settings_theme_night">Dark mode</string>
     <string name="settings_home_work_title">Home &amp; Work navigation</string>
     <string name="settings_home_work_desc">Home: %1$s · Work: %2$s</string>
     <string name="settings_home_work_unset">Set addresses &amp; Maps or Waze</string>
@@ -577,4 +587,31 @@
     <string name="car_3d_auto_spin">Auto-spin</string>
     <string name="car_3d_lights">LED Lights</string>
     <string name="car_3d_paint_label">Finish</string>
+
+    <string name="profiles_geely_presets_title">Geely Screen Presets (1-Tap)</string>
+    <string name="profiles_geely_presets_subtitle">Tap your model to apply optimal resolution, orientation &amp; DPI</string>
+    <string name="usb_charge_only_title">Charge-only port or cable detected</string>
+    <string name="usb_charge_only_body">USB power is active without data. Use the car\'s data USB port (console/USB icon) and a certified USB-A/C data cable.</string>
+    <string name="usb_charge_only_short">Power only (no data)</string>
+    <string name="usb_drops_warning">Recent cable micro-drops detected (%1$d) — check cable or port</string>
+    <string name="usb_conflict_detected_title">USB app conflict: %1$s</string>
+    <string name="usb_conflict_detected_body">Another mirroring app may hijack the USB cable when plugged in. Clear its defaults so CarBeam launches automatically.</string>
+    <string name="usb_conflict_open_settings">App settings</string>
+    <string name="adv_car_bt_mic_title">Use car Bluetooth microphone</string>
+    <string name="adv_car_bt_mic_desc">Route voice commands &amp; Assistant through your car\'s cabin mic when BT is connected</string>
+    <string name="adv_bt_low_latency_title">Low-latency Bluetooth audio</string>
+    <string name="adv_bt_low_latency_desc">Shrinks audio buffer to tighten lipsync over car Bluetooth (disable if choppy)</string>
+    <string name="diagnostics_oem_xiaomi_detail">%1$s (MIUI/HyperOS): enable Autostart and set Battery saver to "No restrictions" to stop mid-drive disconnects.</string>
+    <string name="diagnostics_oem_huawei_detail">%1$s (EMUI/MagicOS): turn off Manage automatically in App Launch so background USB &amp; Wi-Fi stay alive.</string>
+    <string name="diagnostics_oem_oppo_detail">%1$s (ColorOS/OxygenOS): allow Background running &amp; Auto-launch in battery settings.</string>
+    <string name="diagnostics_oem_vivo_detail">%1$s (Funtouch/OriginOS): allow High background power usage and Autostart.</string>
+    <string name="diagnostics_oem_autostart_btn">Open %1$s background settings</string>
+    <string name="diagnostics_bt_mic_ready">Car BT mic ready (%1$s)</string>
+    <string name="diagnostics_bt_mic_phone">Phone mic active (connect car BT for cabin mic)</string>
+    <string name="diagnostics_steering_title">Steering wheel &amp; BT mic</string>
+    <string name="diagnostics_steering_none">None yet</string>
+    <string name="diagnostics_steering_last">Last steering key: %1$s</string>
+    <string name="diagnostics_steering_test_btn">Test Play/Pause</string>
+    <string name="cockpit_split_mode">Split Web</string>
+    <string name="cockpit_split_grid">Grid</string>
 </resources>

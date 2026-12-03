@@ -282,6 +282,12 @@ object AppSettings {
     fun setUseCarBluetoothMic(context: Context, enabled: Boolean) =
         prefs(context).edit().putBoolean("use_car_bluetooth_mic", enabled).apply()
 
+    fun btAudioLowLatency(context: Context): Boolean =
+        prefs(context).getBoolean("aa_audio_low_latency", false)
+
+    fun setBtAudioLowLatency(context: Context, enabled: Boolean) =
+        prefs(context).edit().putBoolean("aa_audio_low_latency", enabled).apply()
+
     fun voiceFeedbackTts(context: Context): Boolean =
         prefs(context).getBoolean("voice_feedback_tts", true)
 

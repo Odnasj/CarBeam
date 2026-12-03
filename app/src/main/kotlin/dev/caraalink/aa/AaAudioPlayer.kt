@@ -99,7 +99,9 @@ class AaAudioPlayer(
 
         val channelMask = if (channelCount >= 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
         val minBuf = AudioTrack.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT)
-        val t = AudioTrack.Builder()
+        val lowLatency = dev.caraalink.settings.AppSettings.btAudioLowLatency(context)
+        val bufSize = if (lowLatency) minBuf.coerceAtLeast(2048) else minBuf.coerceAtLeast(4096) * 2
+        val builder = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -113,9 +115,12 @@ class AaAudioPlayer(
                     .setChannelMask(channelMask)
                     .build(),
             )
-            .setBufferSizeInBytes(minBuf.coerceAtLeast(4096) * 2)
+            .setBufferSizeInBytes(bufSize)
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
+        if (lowLatency && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+        }
+        val t = builder.build()
 
         codec = c
         track = t

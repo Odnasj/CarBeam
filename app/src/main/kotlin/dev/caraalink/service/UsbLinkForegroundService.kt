@@ -20,6 +20,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import dev.caraalink.MainActivity
 import dev.caraalink.connection.ConnectionPhase
 import dev.caraalink.connection.ConnectionSnapshot
@@ -90,15 +91,21 @@ class UsbLinkForegroundService : Service() {
     private var wirelessTimeout: Runnable? = null
     private var reconnectUntil = 0L
 
-    private val stateListener: (ConnectionSnapshot) -> Unit = {
-        updateNotification(it)
-        // A reconnect that streams again refills the budget; a dead link never streams, so it still gives up.
-        if (it.phase == ConnectionPhase.STREAMING && it.link == CarLink.WIRELESS && it.wireless != WirelessPhase.IDLE) {
-            handler.post { onWirelessStreaming() }
-        }
-        if (it.phase == ConnectionPhase.STREAMING) {
-            handler.post { transportReconnectAttempts = 0 }
-            AppSettings.setCarConnectedOnce(this)
+    private var destroyed = false
+
+    private val stateListener: (ConnectionSnapshot) -> Unit = { snapshot ->
+        handler.post {
+            if (destroyed) return@post
+            updateNotification(snapshot)
+            // A reconnect that streams again refills the budget; a dead link never streams, so it still gives up.
+            if (snapshot.phase == ConnectionPhase.STREAMING && snapshot.link == CarLink.WIRELESS && snapshot.wireless != WirelessPhase.IDLE) {
+                onWirelessStreaming()
+            }
+            if (snapshot.phase == ConnectionPhase.STREAMING) {
+                transportReconnectAttempts = 0
+                if (snapshot.link == CarLink.CABLE) dev.caraalink.usb.UsbAccessoryHelper.clearUsbDrops()
+                AppSettings.setCarConnectedOnce(this)
+            }
         }
     }
 
@@ -109,6 +116,7 @@ class UsbLinkForegroundService : Service() {
     private val detachReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             Log.i(TAG, "USB_ACCESSORY_DETACHED -- stopping in 30s unless reattached")
+            dev.caraalink.usb.UsbAccessoryHelper.recordUsbDrop()
             detachStopRunnable?.let { handler.removeCallbacks(it) }
             val runnable = Runnable {
                 Log.i(TAG, "detachStopRunnable: still unplugged after 30s, stopping")
@@ -129,18 +137,14 @@ class UsbLinkForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        registerReceiver(screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+        val screenFilter = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
-        })
-        ConnectionStateHolder.addListener(stateListener)
-        val filter = IntentFilter(UsbManager.ACTION_USB_ACCESSORY_DETACHED)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(detachReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            registerReceiver(detachReceiver, filter)
         }
+        ContextCompat.registerReceiver(this, screenReceiver, screenFilter, ContextCompat.RECEIVER_EXPORTED)
+        ConnectionStateHolder.addListener(stateListener)
+        val detachFilter = IntentFilter(UsbManager.ACTION_USB_ACCESSORY_DETACHED)
+        ContextCompat.registerReceiver(this, detachReceiver, detachFilter, ContextCompat.RECEIVER_EXPORTED)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -248,6 +252,7 @@ class UsbLinkForegroundService : Service() {
                 if (session !== s) return@post
                 session = null
                 if (!stopping && isTransportIoFailure(reason) && pendingAccessory != null) {
+                    dev.caraalink.usb.UsbAccessoryHelper.recordUsbDrop()
                     scheduleTransportReconnect()
                 } else {
                     stopSelfCleanly()
@@ -277,11 +282,12 @@ class UsbLinkForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        destroyed = true
+        handler.removeCallbacksAndMessages(null)
         closeWireless(disconnect = true)
         session?.stop()
         session = null
         ConnectionStateHolder.removeListener(stateListener)
-        detachStopRunnable?.let { handler.removeCallbacks(it) }
         detachStopRunnable = null
         runCatching { unregisterReceiver(detachReceiver) }
         runCatching { unregisterReceiver(screenReceiver) }
@@ -346,7 +352,25 @@ class UsbLinkForegroundService : Service() {
 
     private fun beginWireless(target: RememberedCar?) {
         // startForegroundService needs startForeground even when there turns out to be nothing to do.
-        startForegroundWithMic(wireless = true)
+        val started = try {
+            startForegroundWithMic(wireless = true)
+            true
+        } catch (e: SecurityException) {
+            Log.w(TAG, "startForeground(wireless) refused", e)
+            ConnectionStateHolder.update {
+                it.copy(phase = ConnectionPhase.ERROR, wireless = WirelessPhase.FAILED, lastError = e.message ?: "Foreground permission denied")
+            }
+            stopSelf()
+            false
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "startForeground(wireless) not allowed from current app state", e)
+            ConnectionStateHolder.update {
+                it.copy(phase = ConnectionPhase.ERROR, wireless = WirelessPhase.FAILED, lastError = e.message ?: "Background foreground start blocked")
+            }
+            stopSelf()
+            false
+        }
+        if (!started) return
         if (target == null || ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
             wirelessLog.log("start wireless ignored: ${if (target == null) "no car" else "cable session active"}")
             if (session == null) stopSelfCleanly()

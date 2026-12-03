@@ -1,6 +1,8 @@
 package dev.caraalink.ui.theme
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -9,9 +11,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -22,31 +28,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.preference.PreferenceManager
 import dev.caraalink.R
 import dev.caraalink.aa.NightMode
-
-/**
- * Legacy dark palette retained temporarily for backward compatibility with unmigrated
- * Phase 2/3 screens. Will be superseded by [CarBeamThemeTokens] across Phase 2 & Phase 3.
- */
-object Dash {
-    val Background = Color(0xFF0A0C15)
-    val BackgroundBottom = Color(0xFF121629)
-    val Tile = Color(0xFF161B2E)
-    val TileElevated = Color(0xFF1E253D)
-    val TileBorder = Color(0xFF2D3759)
-    val Track = Color(0xFF222942)
-    val Teal = Color(0xFF5EA8FF)
-    val Cyan = Color(0xFFA78BFA)
-    val Blue = Color(0xFF38E8A2)
-    val Amber = Color(0xFFFF8A4C)
-    val Orange = Color(0xFFFF5E6C)
-    val Text = Color(0xFFF4F6FC)
-    val Muted = Color(0xFF98A4C7)
-    val GlowTeal = Color(0xFF18294F)
-    val GlowAmber = Color(0xFF3A1B16)
-    val GlowIdle = Color(0xFF141936)
-}
+import dev.caraalink.settings.AppSettings
 
 /**
  * Display font family backed by bundled `res/font/outfit.ttf`.
@@ -101,11 +86,14 @@ data class CarBeamColors(
     val success: Color,
     val successContainer: Color,
     val warning: Color,
+    val onWarning: Color,
     val warningContainer: Color,
     val danger: Color,
     val dangerContainer: Color,
     val info: Color,
     val infoContainer: Color,
+    val scrimBadge: Color,
+    val scrimOverlay: Color,
 ) {
     /** Top atmospheric header gradient fading smoothly into the main canvas. */
     val heroVerticalBrush: Brush
@@ -140,11 +128,14 @@ val CarBeamLightColors = CarBeamColors(
     success = Color(0xFF10B981),
     successContainer = Color(0xFFD1FAE5),
     warning = Color(0xFFF59E0B),
+    onWarning = Color(0xFF1F1300),
     warningContainer = Color(0xFFFEF3C7),
     danger = Color(0xFFEF4444),
     dangerContainer = Color(0xFFFEE2E2),
     info = Color(0xFF2563EB),
     infoContainer = Color(0xFFDBEAFE),
+    scrimBadge = Color(0xB30F172A),
+    scrimOverlay = Color(0xF504060D),
 )
 
 /** Car Display / Night automotive dark tokens: deep midnight canvas, dark Bento surfaces, hairline glass border. */
@@ -169,11 +160,14 @@ val CarBeamDarkColors = CarBeamColors(
     success = Color(0xFF34D399),
     successContainer = Color(0xFF064E3B),
     warning = Color(0xFFFBBF24),
+    onWarning = Color(0xFF1F1300),
     warningContainer = Color(0xFF451A03),
     danger = Color(0xFFF87171),
     dangerContainer = Color(0xFF450A0A),
     info = Color(0xFF60A5FA),
     infoContainer = Color(0xFF1E3A5F),
+    scrimBadge = Color(0xB30F172A),
+    scrimOverlay = Color(0xF504060D),
 )
 
 /** Material 3 Light ColorScheme for CarBeam Mobile (EV Day aesthetic). */
@@ -370,16 +364,45 @@ enum class CarBeamSurfaceMode {
     AUTO_NIGHT_MODE,
 }
 
-/** Resolves whether dark mode should be active for the given [surfaceMode], backed by [NightMode]. */
+fun AppSettings.DayNightMode.toSurfaceMode(): CarBeamSurfaceMode = when (this) {
+    AppSettings.DayNightMode.AUTO -> CarBeamSurfaceMode.AUTO_NIGHT_MODE
+    AppSettings.DayNightMode.DAY -> CarBeamSurfaceMode.PHONE_LIGHT
+    AppSettings.DayNightMode.NIGHT -> CarBeamSurfaceMode.CAR_DARK
+}
+
+/** Observes `day_night_mode` in SharedPreferences and immediately emits updated [CarBeamSurfaceMode]. */
+@Composable
+fun rememberAppSurfaceMode(
+    context: Context = LocalContext.current,
+): CarBeamSurfaceMode {
+    val prefs = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    var mode by remember(prefs) { mutableStateOf(AppSettings.dayNightMode(context)) }
+    DisposableEffect(prefs, context) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == "day_night_mode") {
+                mode = AppSettings.dayNightMode(context)
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        mode = AppSettings.dayNightMode(context)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return mode.toSurfaceMode()
+}
+
+/** Resolves whether dark mode should be active for the given [surfaceMode], respecting system dark mode and [NightMode]. */
 @Composable
 fun rememberCarBeamDarkTheme(
     surfaceMode: CarBeamSurfaceMode,
     context: Context = LocalContext.current,
-): Boolean = remember(surfaceMode, context) {
-    when (surfaceMode) {
-        CarBeamSurfaceMode.PHONE_LIGHT -> false
-        CarBeamSurfaceMode.CAR_DARK -> true
-        CarBeamSurfaceMode.AUTO_NIGHT_MODE -> NightMode.current(context) ?: true
+): Boolean {
+    val systemDark = isSystemInDarkTheme()
+    return remember(surfaceMode, systemDark, context) {
+        when (surfaceMode) {
+            CarBeamSurfaceMode.PHONE_LIGHT -> false
+            CarBeamSurfaceMode.CAR_DARK -> true
+            CarBeamSurfaceMode.AUTO_NIGHT_MODE -> systemDark || (NightMode.current(context) == true)
+        }
     }
 }
 
@@ -400,16 +423,4 @@ fun CarBeamTheme(
             content = content,
         )
     }
-}
-
-/**
- * Compatibility wrapper preserving existing [AaBridgeTheme] call sites while Phase 2 migrates
- * mobile screens from [Dash] to [CarBeamTheme].
- */
-@Composable
-fun AaBridgeTheme(
-    surfaceMode: CarBeamSurfaceMode = CarBeamSurfaceMode.PHONE_LIGHT,
-    content: @Composable () -> Unit,
-) {
-    CarBeamTheme(surfaceMode = surfaceMode, content = content)
 }

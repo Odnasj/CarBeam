@@ -519,7 +519,14 @@ class CarSession(
                 dev.caraalink.settings.AppSettings.setSupportCarPageShownAt(context, System.currentTimeMillis())
                 display.showStatus(CarScreen.SUPPORT)
             } else {
-                openAndroidAuto()
+                when (dev.caraalink.settings.AppSettings.autoLaunchTarget(context)) {
+                    dev.caraalink.settings.AppSettings.AutoLaunchTarget.ANDROID_AUTO -> openAndroidAuto()
+                    dev.caraalink.settings.AppSettings.AutoLaunchTarget.COCKPIT -> openCockpit()
+                    dev.caraalink.settings.AppSettings.AutoLaunchTarget.PHONE_STAY -> {
+                        logger.log("autoLaunchTarget=PHONE_STAY: leaving car display in standby")
+                        display.showStatus(CarScreen.CLOSED)
+                    }
+                }
             }
         }
     }
@@ -542,7 +549,43 @@ class CarSession(
 
     override fun onKey(key: Int) {
         logger.log("car key $key")
-        if (key == MirrorControlChannel.KEY_HOME || key == MirrorControlChannel.KEY_BACK) closeAa()
+        when (key) {
+            MirrorControlChannel.KEY_HOME, MirrorControlChannel.KEY_BACK -> {
+                dev.caraalink.audio.CarAudioRouter.recordSteeringKey(
+                    if (key == MirrorControlChannel.KEY_HOME) "HOME" else "BACK",
+                )
+                closeAa()
+            }
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY,
+            android.view.KeyEvent.KEYCODE_MEDIA_PAUSE,
+            android.view.KeyEvent.KEYCODE_HEADSETHOOK -> {
+                dev.caraalink.audio.CarAudioRouter.recordSteeringKey("PLAY_PAUSE ($key)")
+                if (!dev.caraalink.video.CarMediaBridge.sendWebCommand(dev.caraalink.video.WebMediaCommand.PLAY_PAUSE)) {
+                    dev.caraalink.audio.CarAudioRouter.dispatchMediaKey(context, key)
+                }
+            }
+            android.view.KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                dev.caraalink.audio.CarAudioRouter.recordSteeringKey("NEXT")
+                dev.caraalink.audio.CarAudioRouter.dispatchMediaKey(context, key)
+            }
+            android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                dev.caraalink.audio.CarAudioRouter.recordSteeringKey("PREV")
+                dev.caraalink.audio.CarAudioRouter.dispatchMediaKey(context, key)
+            }
+            android.view.KeyEvent.KEYCODE_VOICE_ASSIST,
+            android.view.KeyEvent.KEYCODE_ASSIST,
+            android.view.KeyEvent.KEYCODE_SEARCH -> {
+                dev.caraalink.audio.CarAudioRouter.recordSteeringKey("VOICE ($key)")
+                dev.caraalink.audio.CarAudioRouter.triggerVoiceAssistant(context)
+            }
+            android.view.KeyEvent.KEYCODE_CALL,
+            android.view.KeyEvent.KEYCODE_ENDCALL -> {
+                dev.caraalink.audio.CarAudioRouter.recordSteeringKey("CALL ($key)")
+                dev.caraalink.audio.CarAudioRouter.dispatchMediaKey(context, key)
+            }
+            else -> dev.caraalink.audio.CarAudioRouter.recordSteeringKey("KEY_$key")
+        }
     }
 
     override fun onDataStreamOpen(stream: MirrorStream) {

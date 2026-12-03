@@ -84,9 +84,10 @@ class CarAALinkApplication : Application() {
      */
     private fun startSelfLogcatCapture() {
         Thread({
+            var process: java.lang.Process? = null
             try {
                 val pid = Process.myPid().toString()
-                val process = ProcessBuilder("logcat", "-v", "threadtime", "--pid", pid)
+                process = ProcessBuilder("logcat", "-v", "threadtime", "--pid", pid)
                     .redirectErrorStream(true)
                     .start()
                 BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
@@ -97,6 +98,8 @@ class CarAALinkApplication : Application() {
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Self-logcat capture failed to start", e)
+            } finally {
+                runCatching { process?.destroy() }
             }
         }, "SelfLogcatCapture").apply { isDaemon = true }.start()
     }

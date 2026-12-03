@@ -66,25 +66,43 @@ import dev.caraalink.ui.theme.CarBeamThemeTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+data class LoadedCarBitmap(
+    val bitmap: ImageBitmap,
+    val hasTransparentBackground: Boolean,
+)
+
 @Composable
-fun rememberCarBitmap(path: String?): ImageBitmap? {
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = path) {
+fun rememberLoadedCarBitmap(path: String?): LoadedCarBitmap? {
+    val loaded by produceState<LoadedCarBitmap?>(initialValue = null, key1 = path) {
         value = if (path.isNullOrBlank()) {
             null
         } else {
             withContext(Dispatchers.IO) {
-                runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+                runCatching {
+                    val bmp = BitmapFactory.decodeFile(path) ?: return@runCatching null
+                    val hasAlpha = bmp.hasAlpha() && (
+                        android.graphics.Color.alpha(bmp.getPixel(0, 0)) < 245 ||
+                            android.graphics.Color.alpha(bmp.getPixel((bmp.width - 1).coerceAtLeast(0), 0)) < 245 ||
+                            android.graphics.Color.alpha(bmp.getPixel(0, (bmp.height - 1).coerceAtLeast(0))) < 245 ||
+                            android.graphics.Color.alpha(bmp.getPixel((bmp.width - 1).coerceAtLeast(0), (bmp.height - 1).coerceAtLeast(0))) < 245
+                        )
+                    LoadedCarBitmap(bmp.asImageBitmap(), hasAlpha)
+                }.getOrNull()
             }
         }
     }
-    return bitmap
+    return loaded
 }
 
+@Composable
+fun rememberCarBitmap(path: String?): ImageBitmap? = rememberLoadedCarBitmap(path)?.bitmap
+
 /**
- * Renders the user's vehicle visual (custom photo or transparent 3D body-style render).
- * Custom gallery photos keep [ContentScale.Crop] and optional [featherEdges] blending,
- * while built-in transparent 3D renders use [ContentScale.Fit] so the entire vehicle stays sharp
- * and unclipped above an optional soft ground contact shadow ([showGroundShadow]).
+ * Renders the user's vehicle visual:
+ * - Custom uploaded image (transparent PNG 3D cutouts use [ContentScale.Fit] cleanly without cropping;
+ *   opaque photos use [ContentScale.Crop] and optional soft [featherEdges]).
+ * - Default auto mode renders a clean car icon ([R.drawable.ic_car]).
+ * - Explicit body-style mode renders the matching vehicle illustration.
  */
 @Composable
 fun CarAvatarImage(
@@ -94,8 +112,10 @@ fun CarAvatarImage(
     featherEdges: Boolean = false,
     showGroundShadow: Boolean = false,
 ) {
-    val customBitmap = rememberCarBitmap(if (visual.hasCustomPhoto) visual.customImagePath else null)
-    val shouldFeather = featherEdges && customBitmap != null
+    val colors = CarBeamThemeTokens.colors
+    val customLoaded = rememberLoadedCarBitmap(if (visual.hasCustomPhoto) visual.customImagePath else null)
+    val isOpaquePhoto = customLoaded != null && !customLoaded.hasTransparentBackground
+    val shouldFeather = featherEdges && isOpaquePhoto
     val imageModifier = if (shouldFeather) {
         Modifier
             .fillMaxSize()
@@ -132,8 +152,8 @@ fun CarAvatarImage(
         Modifier.fillMaxSize()
     }
 
-    Box(modifier, contentAlignment = Alignment.BottomCenter) {
-        if (showGroundShadow) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (showGroundShadow && customLoaded != null) {
             Canvas(
                 Modifier
                     .fillMaxWidth(0.84f)
@@ -144,8 +164,8 @@ fun CarAvatarImage(
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                Color(0x400F172A),
-                                Color(0x180F172A),
+                                colors.scrimBadge.copy(alpha = 0.25f),
+                                colors.scrimBadge.copy(alpha = 0.09f),
                                 Color.Transparent,
                             ),
                             center = Offset(size.width / 2f, size.height * 0.58f),
@@ -157,20 +177,31 @@ fun CarAvatarImage(
                 }
             }
         }
-        if (customBitmap != null) {
-            Image(
-                bitmap = customBitmap,
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
-                modifier = imageModifier,
-            )
-        } else {
-            Image(
-                painter = painterResource(visual.style.drawableRes),
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Fit,
-                modifier = imageModifier,
-            )
+        when {
+            customLoaded != null -> {
+                Image(
+                    bitmap = customLoaded.bitmap,
+                    contentDescription = contentDescription,
+                    contentScale = if (customLoaded.hasTransparentBackground) ContentScale.Fit else ContentScale.Crop,
+                    modifier = imageModifier,
+                )
+            }
+            visual.isAutoMode -> {
+                Icon(
+                    painter = painterResource(R.drawable.ic_car),
+                    contentDescription = contentDescription,
+                    tint = colors.accent,
+                    modifier = Modifier.fillMaxSize(0.56f),
+                )
+            }
+            else -> {
+                Image(
+                    painter = painterResource(visual.style.drawableRes),
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Fit,
+                    modifier = imageModifier,
+                )
+            }
         }
     }
 }
@@ -230,25 +261,12 @@ fun CarImagePickerCard(
                     .border(1.dp, colors.accent.copy(alpha = 0.35f), previewShape)
                     .padding(if (visual.hasCustomPhoto) 0.dp else 4.dp),
             ) {
-                if (visual.hasCustomPhoto) {
-                    CarAvatarImage(
-                        visual = visual,
-                        contentDescription = visual.detected.displayName ?: stringResource(visual.style.labelRes),
-                        modifier = Modifier.fillMaxSize(),
-                        showGroundShadow = false,
-                    )
-                } else {
-                    dev.caraalink.ui.car3d.InteractiveCar3DStage(
-                        style = visual.style,
-                        modifier = Modifier.fillMaxSize(),
-                        autoRotate = true,
-                        allowFreePitch = false,
-                        allowPinchZoom = false,
-                        showOrbitRing = false,
-                        show360Badge = false,
-                        initialPitchDeg = 16f,
-                    )
-                }
+                CarAvatarImage(
+                    visual = visual,
+                    contentDescription = visual.detected.displayName ?: stringResource(visual.style.labelRes),
+                    modifier = Modifier.fillMaxSize(),
+                    showGroundShadow = false,
+                )
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

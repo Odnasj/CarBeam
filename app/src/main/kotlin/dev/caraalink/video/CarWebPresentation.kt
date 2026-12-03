@@ -87,7 +87,7 @@ class CarWebPresentation(
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val cockpitBtn = pillButton(context.getString(R.string.cockpit_car_short), PRESET_BG, CYAN, bold = true) {
+        val cockpitBtn = pillButton(context.getString(R.string.cockpit_split_mode), PRESET_BG, CYAN, bold = true) {
             onOpenCockpit()
         }
         val backBtn = pillButton(context.getString(R.string.action_back), TRACK, TEXT) {
@@ -255,7 +255,12 @@ class CarWebPresentation(
         muted = !muted
         applyMuteState()
         muteButton.text = context.getString(if (muted) R.string.action_unmute else R.string.action_mute)
-        CarMediaBridge.updateWebStatus(webView?.title, playing = true, muted = muted)
+        CarMediaBridge.updateWebStatus(
+            title = webView?.title,
+            playing = CarMediaBridge.state.value.webPlaying,
+            muted = muted,
+        )
+        syncWebMediaStatus()
     }
 
     private fun applyMuteState() {
@@ -332,6 +337,8 @@ class CarWebPresentation(
         val QUICK_WEB_PRESETS = listOf(
             "YouTube" to "https://m.youtube.com",
             "YT Music" to "https://music.youtube.com",
+            "Maps" to "https://maps.google.com",
+            "Waze" to "https://www.waze.com/live-map",
             "Twitch" to "https://m.twitch.tv",
             "Plex" to "https://app.plex.tv",
         )

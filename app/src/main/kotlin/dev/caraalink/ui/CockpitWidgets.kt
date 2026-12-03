@@ -74,7 +74,7 @@ import dev.caraalink.video.WebMediaCommand
 import kotlinx.coroutines.delay
 
 /**
- * EV Bento telemetry card: live GPS speed, digital clock, phone battery,
+ * EV Bento telemetry card: live GPS speed, digital clock, link & FPS status,
  * and interactive Bluetooth audio route selector bar.
  */
 @Composable
@@ -221,7 +221,7 @@ fun CockpitTelemetryRibbon(
                 )
             }
 
-            // Battery & FPS link tile
+            // Link & FPS tile
             Column(
                 Modifier
                     .weight(1f)
@@ -230,25 +230,22 @@ fun CockpitTelemetryRibbon(
                     .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
+                val linkTitle = if (connection.phase.isCarConnected()) {
+                    if (connection.link == CarLink.CABLE) "USB" else "Wi-Fi"
+                } else {
+                    "--"
+                }
                 Text(
-                    buildString {
-                        append("${telemetry.batteryPercent}%")
-                        if (telemetry.isCharging) append(" ⚡")
-                    },
+                    linkTitle,
                     fontFamily = OutfitFontFamily,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
-                    color = when {
-                        telemetry.isCharging -> colors.success
-                        telemetry.batteryPercent <= 20 -> colors.warning
-                        else -> colors.textPrimary
-                    },
+                    color = if (connection.phase.isCarConnected()) colors.accent else colors.textPrimary,
+                    maxLines = 1,
                 )
                 val linkBadge = when {
-                    connection.phase.isCarConnected() && activeFps > 0 ->
-                        "${if (connection.link == CarLink.CABLE) "USB" else "Wi-Fi"} · ${activeFps}fps"
-                    connection.phase.isCarConnected() ->
-                        if (connection.link == CarLink.CABLE) "USB" else "Wi-Fi"
+                    connection.phase.isCarConnected() && activeFps > 0 -> "${activeFps} fps"
+                    connection.phase.isCarConnected() -> stringResource(R.string.state_connected)
                     else -> stringResource(R.string.telemetry_idle)
                 }
                 Text(

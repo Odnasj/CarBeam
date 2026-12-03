@@ -276,7 +276,7 @@ object CarDetector {
 object CarImageStore {
 
     private const val DIR_NAME = "car_images"
-    private const val MAX_DIM_PX = 720
+    private const val MAX_DIM_PX = 960
 
     fun resolve(
         context: Context,
@@ -325,7 +325,7 @@ object CarImageStore {
         }
     }
 
-    /** Copies the user-picked gallery photo into app-private storage so permissions never expire. */
+    /** Copies the user-picked gallery photo/3D render into app-private PNG storage so permissions and alpha transparency are preserved. */
     fun importPhotoFromUri(context: Context, uri: Uri, keyHint: String): String? = runCatching {
         val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val source = ImageDecoder.createSource(context.contentResolver, uri)
@@ -349,9 +349,9 @@ object CarImageStore {
         val safeName = keyHint.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9_-]"), "_")
             .ifBlank { "default" }
-        val outFile = File(dir, "car_${safeName}_${System.currentTimeMillis()}.jpg")
+        val outFile = File(dir, "car_${safeName}_${System.currentTimeMillis()}.png")
         FileOutputStream(outFile).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
         outFile.absolutePath
     }.getOrNull()

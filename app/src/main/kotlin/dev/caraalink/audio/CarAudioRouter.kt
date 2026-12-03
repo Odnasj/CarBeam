@@ -36,6 +36,8 @@ data class AudioRouteSnapshot(
     val bluetoothDeviceName: String? = null,
     val activeTarget: AudioOutputTarget = AudioOutputTarget.PHONE_SPEAKER,
     val bluetoothMicAvailable: Boolean = false,
+    val lastSteeringKey: String? = null,
+    val lastSteeringKeyAt: Long = 0L,
 )
 
 /**
@@ -56,6 +58,12 @@ object CarAudioRouter {
 
     @Volatile
     private var appContext: Context? = null
+
+    @Volatile
+    private var lastSteeringKeyLabel: String? = null
+
+    @Volatile
+    private var lastSteeringKeyTimestamp: Long = 0L
 
     fun startMonitoring(context: Context) {
         val ctx = context.applicationContext
@@ -119,6 +127,8 @@ object CarAudioRouter {
             bluetoothDeviceName = btName,
             activeTarget = activeTarget,
             bluetoothMicAvailable = hasBtMic,
+            lastSteeringKey = lastSteeringKeyLabel,
+            lastSteeringKeyAt = lastSteeringKeyTimestamp,
         )
     }
 
@@ -260,6 +270,26 @@ object CarAudioRouter {
             am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
             am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
         }
+    }
+
+    fun recordSteeringKey(label: String) {
+        lastSteeringKeyLabel = label
+        lastSteeringKeyTimestamp = System.currentTimeMillis()
+        _state.value = _state.value.copy(
+            lastSteeringKey = label,
+            lastSteeringKeyAt = lastSteeringKeyTimestamp,
+        )
+    }
+
+    fun triggerVoiceAssistant(context: Context): Boolean {
+        val voiceIntent = android.content.Intent(android.content.Intent.ACTION_VOICE_COMMAND)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(voiceIntent) }.isSuccess) return true
+        val speechIntent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(speechIntent) }.isSuccess
     }
 
     fun isSystemMusicActive(context: Context): Boolean {

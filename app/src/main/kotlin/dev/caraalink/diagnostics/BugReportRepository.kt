@@ -51,8 +51,11 @@ class BugReportRepository(
             status = "saved_locally",
             createdAtMillis = System.currentTimeMillis(),
         )
-        val updated = listOf(report) + reportsFlow.value
-        reportsFlow.value = updated
+        var updated: List<BugReport> = emptyList()
+        reportsFlow.update { current ->
+            updated = (listOf(report) + current).take(MAX_STORED_REPORTS)
+            updated
+        }
         persistToDisk(updated)
         logger?.log("Saved local bug report id=${report.id} category=${report.category}")
         return Result.success(Unit)

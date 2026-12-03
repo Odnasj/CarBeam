@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,9 +30,12 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -101,7 +105,15 @@ fun SubScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScop
                         fontFamily = OutfitFontFamily,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
                     )
+                    LocalVoiceUiBridge.current?.let { voice ->
+                        Spacer(Modifier.width(8.dp))
+                        VoiceHeaderButton(
+                            isListening = voice.isListening,
+                            onClick = voice.onTriggerVoice,
+                        )
+                    }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), content = content)
             }
@@ -124,7 +136,14 @@ fun SettingsScreen(
     val context = LocalContext.current
     val colors = CarBeamThemeTokens.colors
     val currentLanguage = remember { AppLanguage.activeLanguage(context) }
+    var dayNightMode by remember { mutableStateOf(AppSettings.dayNightMode(context)) }
+    var showThemeDialog by remember { mutableStateOf(false) }
     val configuredPaypal = dev.caraalink.support.SupportAsk.DEFAULT_PAYPAL_URL
+    val themeLabel = when (dayNightMode) {
+        AppSettings.DayNightMode.AUTO -> stringResource(R.string.settings_theme_auto)
+        AppSettings.DayNightMode.DAY -> stringResource(R.string.settings_theme_day)
+        AppSettings.DayNightMode.NIGHT -> stringResource(R.string.settings_theme_night)
+    }
     SubScreen(stringResource(R.string.settings), onBack) {
         WirelessCarRow()
         DashGroup {
@@ -147,6 +166,24 @@ fun SettingsScreen(
                 modifier = Modifier.testTag("settings_language_row"),
                 onClick = onLanguage,
             )
+            DashDivider()
+            SettingsRow(
+                icon = painterResource(R.drawable.ic_dim_mode),
+                label = stringResource(R.string.settings_day_night_title),
+                supporting = themeLabel,
+                modifier = Modifier.testTag("settings_theme_row"),
+                onClick = { showThemeDialog = true },
+            )
+            LocalVoiceUiBridge.current?.let { voice ->
+                DashDivider()
+                SettingsRow(
+                    icon = painterResource(R.drawable.ic_mic),
+                    label = stringResource(R.string.voice_dialog_title),
+                    supporting = stringResource(R.string.voice_dialog_subtitle),
+                    modifier = Modifier.testTag("settings_voice_row"),
+                    onClick = voice.onOpenVoiceSettings,
+                )
+            }
             DashDivider()
             SettingsRow(
                 icon = painterResource(R.drawable.ic_school),
@@ -191,6 +228,68 @@ fun SettingsScreen(
             SettingsRow(painterResource(R.drawable.ic_tune), stringResource(R.string.settings_advanced), onClick = onOpenAdvanced)
         }
         Byline(Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
+    }
+
+    if (showThemeDialog) {
+        val options = listOf(
+            AppSettings.DayNightMode.AUTO to stringResource(R.string.settings_theme_auto),
+            AppSettings.DayNightMode.DAY to stringResource(R.string.settings_theme_day),
+            AppSettings.DayNightMode.NIGHT to stringResource(R.string.settings_theme_night),
+        )
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            containerColor = colors.cardSurface,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textPrimary,
+            title = {
+                Text(
+                    stringResource(R.string.settings_day_night_title),
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column {
+                    options.forEach { (mode, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    AppSettings.setDayNightMode(context, mode)
+                                    dayNightMode = mode
+                                    showThemeDialog = false
+                                }
+                                .padding(vertical = 4.dp)
+                                .testTag("theme_option_${mode.name.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = dayNightMode == mode,
+                                onClick = {
+                                    AppSettings.setDayNightMode(context, mode)
+                                    dayNightMode = mode
+                                    showThemeDialog = false
+                                },
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = colors.accent,
+                                    unselectedColor = colors.textSecondary,
+                                ),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showThemeDialog = false }) {
+                    Text(stringResource(R.string.action_cancel), color = colors.textSecondary)
+                }
+            },
+        )
     }
 }
 

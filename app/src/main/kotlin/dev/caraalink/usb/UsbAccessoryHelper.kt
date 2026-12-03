@@ -7,21 +7,35 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
+import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
 import dev.caraalink.connection.ConnectionPhase
 import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.service.UsbLinkForegroundService
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+data class ConflictingUsbApp(
+    val packageName: String,
+    val label: String,
+)
 
 data class UsbPortStatus(
     val accessories: List<UsbAccessory>,
     val usbDevicesCount: Int,
     val hasPermissionForFirst: Boolean,
+    val isUsbPowerConnected: Boolean = false,
+    val usbDropCount: Int = 0,
+    val conflictingApps: List<ConflictingUsbApp> = emptyList(),
 ) {
     val hasAccessory: Boolean get() = accessories.isNotEmpty()
     val firstAccessory: UsbAccessory? get() = accessories.firstOrNull()
+    val isLikelyChargeOnlyOrBadCable: Boolean
+        get() = isUsbPowerConnected && accessories.isEmpty() && usbDevicesCount == 0
 }
 
 sealed interface UsbConnectResult {
@@ -32,15 +46,28 @@ sealed interface UsbConnectResult {
 
 /**
  * Active USB AOA helper so CarBeam doesn't rely solely on Android's passive plug-in chooser.
- * Inspects [UsbManager.getAccessoryList], requests USB accessory permission when needed, and
- * starts [UsbLinkForegroundService] with [UsbLinkForegroundService.ACTION_START_SESSION].
+ * Inspects [UsbManager.getAccessoryList], detects USB power-only ports/cables and rival
+ * mirroring apps (CarbitLink/QDLink/EasyConnection), requests USB accessory permission when
+ * needed, and starts [UsbLinkForegroundService] with [UsbLinkForegroundService.ACTION_START_SESSION].
  */
 object UsbAccessoryHelper {
 
     private const val TAG = "UsbAccessoryHelper"
     private const val ACTION_USB_PERMISSION = "dev.caraalink.usb.ACTION_USB_PERMISSION"
 
+    private val RIVAL_USB_PACKAGES = listOf(
+        "com.carbit.carlink",
+        "com.carbit.carbitlink",
+        "net.easyconn",
+        "net.easyconn.carman",
+        "com.qdlink.qdlink",
+        "cn.manstep.phonemirrorBox",
+        "com.suding.speedplay",
+        "com.zjinnova.zlink",
+    )
+
     private val receiverRegistered = AtomicBoolean(false)
+    private val usbDrops = AtomicInteger(0)
 
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -60,6 +87,41 @@ object UsbAccessoryHelper {
         }
     }
 
+    fun recordUsbDrop() {
+        usbDrops.incrementAndGet()
+    }
+
+    fun clearUsbDrops() {
+        usbDrops.set(0)
+    }
+
+    fun isUsbPowerConnected(context: Context): Boolean = runCatching {
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val plugged = battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        (plugged and BatteryManager.BATTERY_PLUGGED_USB) != 0
+    }.getOrDefault(false)
+
+    fun findConflictingUsbApps(context: Context): List<ConflictingUsbApp> {
+        val pm = context.packageManager
+        return RIVAL_USB_PACKAGES.mapNotNull { pkg ->
+            if (pkg == context.packageName) return@mapNotNull null
+            runCatching {
+                val appInfo = pm.getApplicationInfo(pkg, 0)
+                val label = pm.getApplicationLabel(appInfo).toString().ifBlank { pkg }
+                ConflictingUsbApp(pkg, label)
+            }.getOrNull()
+        }
+    }
+
+    fun openAppDetails(context: Context, packageName: String) {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
     fun inspectPort(context: Context): UsbPortStatus {
         val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager
         val accessories = runCatching { usbManager?.accessoryList?.toList().orEmpty() }.getOrDefault(emptyList())
@@ -71,6 +133,9 @@ object UsbAccessoryHelper {
             accessories = accessories,
             usbDevicesCount = devicesCount,
             hasPermissionForFirst = hasPerm,
+            isUsbPowerConnected = isUsbPowerConnected(context),
+            usbDropCount = usbDrops.get(),
+            conflictingApps = findConflictingUsbApps(context),
         )
     }
 

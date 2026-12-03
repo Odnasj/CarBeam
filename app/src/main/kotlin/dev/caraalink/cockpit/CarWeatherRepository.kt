@@ -67,6 +67,7 @@ object CarWeatherRepository {
 
         _state.value = current.copy(isLoading = true)
         Thread({
+            var conn: HttpURLConnection? = null
             try {
                 val urlStr = String.format(
                     java.util.Locale.US,
@@ -74,7 +75,7 @@ object CarWeatherRepository {
                     loc.latitude,
                     loc.longitude,
                 )
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 6_000
                     readTimeout = 6_000
                     requestMethod = "GET"
@@ -100,6 +101,7 @@ object CarWeatherRepository {
             } catch (_: Throwable) {
                 _state.value = _state.value.copy(isLoading = false)
             } finally {
+                runCatching { conn?.disconnect() }
                 inFlight.set(false)
             }
         }, "CarWeatherFetch").start()

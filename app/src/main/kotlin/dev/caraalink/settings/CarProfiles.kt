@@ -41,7 +41,103 @@ object CarProfiles {
         "car_overscan_bottom",
         "car_overscan_left",
         "car_overscan_right",
+        "aa_audio_low_latency",
     )
+
+    data class GeelyScreenPreset(
+        val id: String,
+        val profileName: String,
+        val subtitle: String,
+        val orientation: String,
+        val resolutionMode: String,
+        val customWidth: String = "",
+        val customHeight: String = "",
+        val downscale720p: Boolean = true,
+        val frameRate: String = "30",
+        val dpiAuto: Boolean = false,
+        val dpiManual: String = "180",
+        val fillMode: String = "fit",
+        val autoCrop: Boolean = true,
+    )
+
+    val GEELY_PRESETS = listOf(
+        GeelyScreenPreset(
+            id = "coolray",
+            profileName = "Geely Coolray / Emgrand",
+            subtitle = "720p · 30fps · 180 dpi · Fit",
+            orientation = "landscape",
+            resolutionMode = "auto",
+            downscale720p = true,
+            frameRate = "30",
+            dpiAuto = false,
+            dpiManual = "180",
+            fillMode = "fit",
+            autoCrop = true,
+        ),
+        GeelyScreenPreset(
+            id = "starray",
+            profileName = "Geely Starray (Vertical)",
+            subtitle = "1080×1920 · 30fps · 220 dpi",
+            orientation = "portrait",
+            resolutionMode = "custom",
+            customWidth = "1080",
+            customHeight = "1920",
+            downscale720p = false,
+            frameRate = "30",
+            dpiAuto = false,
+            dpiManual = "220",
+            fillMode = "fit",
+            autoCrop = true,
+        ),
+        GeelyScreenPreset(
+            id = "ex5",
+            profileName = "Geely EX5 / Geometry",
+            subtitle = "1080p · 60fps · 200 dpi · Fill",
+            orientation = "landscape",
+            resolutionMode = "custom",
+            customWidth = "1920",
+            customHeight = "1080",
+            downscale720p = false,
+            frameRate = "60",
+            dpiAuto = false,
+            dpiManual = "200",
+            fillMode = "fill",
+            autoCrop = false,
+        ),
+        GeelyScreenPreset(
+            id = "gx3",
+            profileName = "Geely GX3 Pro / Compact",
+            subtitle = "720p · 30fps · 160 dpi · Fill",
+            orientation = "landscape",
+            resolutionMode = "auto",
+            downscale720p = true,
+            frameRate = "30",
+            dpiAuto = false,
+            dpiManual = "160",
+            fillMode = "fill",
+            autoCrop = true,
+        ),
+    )
+
+    fun applyPreset(context: Context, preset: GeelyScreenPreset): String {
+        val defaults = PreferenceManagerCompat.default(context)
+        defaults.edit()
+            .putString("car_orientation", preset.orientation)
+            .putString("video_resolution_mode", preset.resolutionMode)
+            .putString("video_resolution_custom_width", preset.customWidth)
+            .putString("video_resolution_custom_height", preset.customHeight)
+            .putBoolean("video_downscale_720p", preset.downscale720p)
+            .putString("video_frame_rate", preset.frameRate)
+            .putBoolean("video_dpi_auto", preset.dpiAuto)
+            .putString("video_dpi_manual", preset.dpiManual)
+            .putString("aa_fill_mode", preset.fillMode)
+            .putBoolean("aa_auto_crop", preset.autoCrop)
+            .putString("aa_audio_route", "bt_preferred")
+            .apply()
+        saveProfile(context, preset.profileName)
+        logger(context).log("applied Geely preset '${preset.id}' -> profile '${preset.profileName}'")
+        return preset.profileName
+    }
 
     private fun store(context: Context) = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
     private fun logger(context: Context) = dev.caraalink.diagnostics.DiagnosticLogger(context, "car-profiles")

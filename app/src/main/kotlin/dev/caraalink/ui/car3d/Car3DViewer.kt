@@ -585,12 +585,13 @@ fun InteractiveCar3DStage(
         }
 
         if (show360Badge && onOpenShowroom != null) {
+            val badgeColors = dev.caraalink.ui.theme.CarBeamThemeTokens.colors
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 6.dp, bottom = 6.dp)
                     .clip(CircleShape)
-                    .background(Color(0xB30F172A))
+                    .background(badgeColors.scrimBadge)
                     .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
                     .clickable(onClick = onOpenShowroom)
                     .padding(horizontal = 11.dp, vertical = 6.dp)
@@ -601,7 +602,7 @@ fun InteractiveCar3DStage(
                 Icon(
                     painter = painterResource(R.drawable.ic_3d_rotation),
                     contentDescription = stringResource(R.string.car_3d_open_showroom),
-                    tint = Color(0xFF93C5FD),
+                    tint = badgeColors.info,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(5.dp))

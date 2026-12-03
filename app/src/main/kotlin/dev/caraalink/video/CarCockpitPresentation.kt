@@ -1,16 +1,18 @@
 package dev.caraalink.video
 
+import android.annotation.SuppressLint
 import android.app.Presentation
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.speech.RecognizerIntent
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Display
@@ -18,8 +20,16 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
@@ -44,7 +54,7 @@ import dev.caraalink.ui.isCarConnected
  * Full-screen EV Automotive Infotainment Cockpit rendered on the car's display.
  *
  * Layout:
- * - Persistent Left Dock (76dp): Home/Launcher button, Outfit digital clock, link & battery badge,
+ * - Persistent Left Dock (76dp): Home/Launcher button, Outfit digital clock, link status badge,
  *   Voice button, and 3 quick shortcuts (Android Auto, BT/Phone Audio toggle, Home Navigation).
  * - Horizontal Split-Screen (65% / 35%):
  *   - Left Panel (65%): Clean 4x2 squircle app & streaming launcher grid (64dp+ touch targets).
@@ -69,7 +79,7 @@ class CarCockpitPresentation(
 
     private lateinit var dockClockView: TextView
     private lateinit var dockLinkDot: View
-    private lateinit var dockBatteryView: TextView
+    private lateinit var dockLinkBadgeView: TextView
     private lateinit var dockAudioIcon: ImageView
 
     private lateinit var speedValueView: TextView
@@ -89,6 +99,12 @@ class CarCockpitPresentation(
     private lateinit var playPauseView: TextView
 
     private var launcherScrollView: ScrollView? = null
+    private var splitWebContainer: LinearLayout? = null
+    private var splitWebView: WebView? = null
+    private var splitProgressBar: ProgressBar? = null
+    private lateinit var splitToggleBtn: TextView
+    private var splitActive = false
+    private var currentSplitUrl = "https://m.youtube.com"
 
     private val refreshTick = object : Runnable {
         override fun run() {
@@ -178,6 +194,7 @@ class CarCockpitPresentation(
                 strokeColor = ACCENT,
                 tintColor = ACCENT_LIGHT,
             ) {
+                exitSplitMode()
                 launcherScrollView?.smoothScrollTo(0, 0)
                 CarWeatherRepository.refreshIfNeeded(context, force = true)
                 refreshUi()
@@ -199,7 +216,7 @@ class CarCockpitPresentation(
             },
         )
 
-        // Connection & Battery status pill
+        // Connection link status pill
         val statusPill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -212,14 +229,14 @@ class CarCockpitPresentation(
                 setColor(EMERALD)
             }
         }
-        dockBatteryView = TextView(context).apply {
+        dockLinkBadgeView = TextView(context).apply {
             textSize = 10f
             typeface = outfitTypeface
             setTextColor(TEXT_MUTED)
             maxLines = 1
         }
         statusPill.addView(dockLinkDot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { rightMargin = dp(4) })
-        statusPill.addView(dockBatteryView)
+        statusPill.addView(dockLinkBadgeView)
         dock.addView(
             statusPill,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -278,7 +295,7 @@ class CarCockpitPresentation(
                 strokeColor = BORDER_HAIRLINE,
                 tintColor = Color.parseColor("#EF4444"),
             ) {
-                onOpenWeb("https://m.youtube.com")
+                openSplitWeb("https://m.youtube.com")
             },
             dockButtonMargin(),
         )
@@ -341,6 +358,28 @@ class CarCockpitPresentation(
         })
         header.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
+        splitToggleBtn = TextView(context).apply {
+            text = context.getString(R.string.cockpit_split_mode)
+            textSize = 12f
+            typeface = outfitTypeface
+            setTextColor(ACCENT_LIGHT)
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = bentoDrawable(TILE_ELEVATED, BORDER_HAIRLINE, dp(16))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (splitActive) exitSplitMode() else openSplitWeb(currentSplitUrl)
+            }
+        }
+        header.addView(
+            splitToggleBtn,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(8)
+            },
+        )
+
         val aaPill = TextView(context).apply {
             text = context.getString(R.string.car_open_aa)
             textSize = 13f
@@ -357,12 +396,14 @@ class CarCockpitPresentation(
         header.addView(
             aaPill,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                leftMargin = dp(10)
+                leftMargin = dp(8)
             },
         )
         panel.addView(header)
 
-        // 4x2 Squircle Launcher Grid
+        // Content host swapping between 4x2 Launcher Grid and Split-Screen HTTPS WebView
+        val contentHost = FrameLayout(context)
+
         val tiles = buildLauncherTiles()
         val gridScroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
@@ -397,10 +438,22 @@ class CarCockpitPresentation(
             )
         }
         gridScroll.addView(gridContainer)
-        panel.addView(
+        contentHost.addView(
             gridScroll,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+
+        val splitBox = buildSplitWebContainer()
+        splitWebContainer = splitBox
+        contentHost.addView(
+            splitBox,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+
+        panel.addView(
+            contentHost,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                topMargin = dp(6)
+                topMargin = dp(8)
             },
         )
 
@@ -432,7 +485,7 @@ class CarCockpitPresentation(
     private fun buildLauncherTiles(): List<LauncherTile> {
         val customWeb = DashboardConfig.load(context).customShortcuts.filter { it.type == ShortcutType.WEB }
         val slot6 = customWeb.getOrNull(0)?.let { s ->
-            LauncherTile(s.label, s.label.take(2).uppercase(), null, ACCENT_LIGHT) { onOpenWeb(s.target) }
+            LauncherTile(s.label, s.label.take(2).uppercase(), null, ACCENT_LIGHT) { openSplitWeb(s.target) }
         } ?: LauncherTile(
             context.getString(R.string.cockpit_nav_home),
             "H",
@@ -441,7 +494,7 @@ class CarCockpitPresentation(
         ) { CarNavigationHelper.navigate(context, NavShortcutKind.HOME) }
 
         val slot7 = customWeb.getOrNull(1)?.let { s ->
-            LauncherTile(s.label, s.label.take(2).uppercase(), null, ACCENT_LIGHT) { onOpenWeb(s.target) }
+            LauncherTile(s.label, s.label.take(2).uppercase(), null, ACCENT_LIGHT) { openSplitWeb(s.target) }
         } ?: LauncherTile(
             context.getString(R.string.cockpit_nav_work),
             "W",
@@ -451,10 +504,10 @@ class CarCockpitPresentation(
 
         return listOf(
             LauncherTile("Android Auto", "AA", R.drawable.ic_car, ACCENT) { onOpenAa() },
-            LauncherTile("YouTube", "YT", null, Color.parseColor("#EF4444")) { onOpenWeb("https://m.youtube.com") },
-            LauncherTile("YT Music", "YM", null, Color.parseColor("#F97316")) { onOpenWeb("https://music.youtube.com") },
-            LauncherTile("Twitch", "TW", null, Color.parseColor("#8B5CF6")) { onOpenWeb("https://m.twitch.tv") },
-            LauncherTile("Plex", "PX", null, Color.parseColor("#D97706")) { onOpenWeb("https://app.plex.tv") },
+            LauncherTile("YouTube", "YT", null, Color.parseColor("#EF4444")) { openSplitWeb("https://m.youtube.com") },
+            LauncherTile("YT Music", "YM", null, Color.parseColor("#F97316")) { openSplitWeb("https://music.youtube.com") },
+            LauncherTile("Twitch", "TW", null, Color.parseColor("#8B5CF6")) { openSplitWeb("https://m.twitch.tv") },
+            LauncherTile("Plex", "PX", null, Color.parseColor("#D97706")) { openSplitWeb("https://app.plex.tv") },
             slot6,
             slot7,
             LauncherTile(
@@ -466,6 +519,162 @@ class CarCockpitPresentation(
                 CarAudioRouter.toggleQuickBluetoothRoute(context)
                 refreshUi()
             },
+        )
+    }
+
+    private fun buildSplitWebContainer(): LinearLayout {
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            background = bentoDrawable(TILE_ELEVATED, BORDER_HAIRLINE, dp(16))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+
+        val barScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        fun toolbarPill(label: String, bg: Int, fg: Int, onClick: () -> Unit) = TextView(context).apply {
+            text = label
+            textSize = 12f
+            typeface = outfitTypeface
+            setTextColor(fg)
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = bentoDrawable(bg, BORDER_HAIRLINE, dp(12))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+
+        val pillParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { rightMargin = dp(6) }
+
+        bar.addView(toolbarPill("✕", CARD_SURFACE, TEXT_PRIMARY) { exitSplitMode() }, pillParams)
+        bar.addView(
+            toolbarPill("◀", CARD_SURFACE, TEXT_PRIMARY) {
+                val wv = splitWebView
+                if (wv != null && wv.canGoBack()) wv.goBack() else exitSplitMode()
+            },
+            pillParams,
+        )
+        bar.addView(
+            toolbarPill("⏯", ACCENT, Color.WHITE) { toggleSplitPlayPause() },
+            pillParams,
+        )
+        for ((label, url) in SPLIT_PRESETS) {
+            bar.addView(toolbarPill(label, ACCENT_SOFT, ACCENT_LIGHT) { openSplitWeb(url) }, pillParams)
+        }
+        bar.addView(
+            toolbarPill(context.getString(R.string.web_remote_fullscreen), CARD_SURFACE, EMERALD) {
+                val target = currentSplitUrl
+                exitSplitMode()
+                onOpenWeb(target)
+            },
+        )
+        barScroll.addView(bar)
+
+        val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            visibility = View.GONE
+            progressTintList = ColorStateList.valueOf(ACCENT)
+            progressBackgroundTintList = ColorStateList.valueOf(CARD_SURFACE)
+        }
+        splitProgressBar = progress
+
+        container.addView(barScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        container.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(4)
+        })
+        return container
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun ensureSplitWebView(): WebView {
+        splitWebView?.let { return it }
+        val wv = WebView(context).apply {
+            setBackgroundColor(BG_MIDNIGHT)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    splitProgressBar?.progress = newProgress
+                    splitProgressBar?.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+                }
+            }
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val scheme = request?.url?.scheme?.lowercase()
+                    return scheme != "https"
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    splitProgressBar?.visibility = View.GONE
+                    url?.let { currentSplitUrl = it }
+                }
+            }
+        }
+        splitWebContainer?.addView(wv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        splitWebView = wv
+        return wv
+    }
+
+    private fun openSplitWeb(rawUrl: String) {
+        val safeUrl = CarMediaBridge.normalizeHttpsUrl(rawUrl) ?: return
+        currentSplitUrl = safeUrl
+        splitActive = true
+        launcherScrollView?.visibility = View.GONE
+        splitWebContainer?.visibility = View.VISIBLE
+        splitToggleBtn.text = context.getString(R.string.cockpit_split_grid)
+        splitToggleBtn.background = bentoDrawable(ACCENT_SOFT, ACCENT, dp(16))
+        val wv = ensureSplitWebView()
+        wv.loadUrl(safeUrl)
+        CarMediaBridge.bindWebController { cmd ->
+            main.post {
+                when (cmd) {
+                    WebMediaCommand.PLAY_PAUSE -> toggleSplitPlayPause()
+                    WebMediaCommand.TOGGLE_MUTE -> splitWebView?.evaluateJavascript(
+                        "document.querySelectorAll('video,audio').forEach(function(m){m.muted=!m.muted;});",
+                        null,
+                    )
+                    WebMediaCommand.RELOAD -> splitWebView?.reload()
+                    WebMediaCommand.BACK -> {
+                        val activeWv = splitWebView
+                        if (activeWv != null && activeWv.canGoBack()) activeWv.goBack() else exitSplitMode()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun exitSplitMode() {
+        if (!splitActive) return
+        splitActive = false
+        CarMediaBridge.unbindWebController()
+        splitWebContainer?.visibility = View.GONE
+        launcherScrollView?.visibility = View.VISIBLE
+        splitToggleBtn.text = context.getString(R.string.cockpit_split_mode)
+        splitToggleBtn.background = bentoDrawable(TILE_ELEVATED, BORDER_HAIRLINE, dp(16))
+    }
+
+    private fun toggleSplitPlayPause() {
+        splitWebView?.evaluateJavascript(
+            "(function(){var m=document.querySelector('video,audio');if(m){if(m.paused){m.play();}else{m.pause();}return !m.paused;}return false;})();",
+            null,
         )
     }
 
@@ -752,16 +961,8 @@ class CarCockpitPresentation(
     }
 
     private fun triggerVoiceAssistant() {
-        val voiceIntent = Intent(Intent.ACTION_VOICE_COMMAND).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val launched = runCatching { context.startActivity(voiceIntent) }.isSuccess
-        if (!launched) {
-            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (runCatching { context.startActivity(speechIntent) }.isFailure) {
-                onOpenAa()
-            }
+        if (!CarAudioRouter.triggerVoiceAssistant(context)) {
+            onOpenAa()
         }
     }
 
@@ -778,9 +979,10 @@ class CarCockpitPresentation(
 
         // Dock updates
         dockClockView.text = telemetry.clockText.ifBlank { "--:--" }
-        dockBatteryView.text = buildString {
-            append("${telemetry.batteryPercent}%")
-            if (telemetry.isCharging) append("⚡")
+        dockLinkBadgeView.text = if (snap.phase.isCarConnected()) {
+            if (snap.link == CarLink.CABLE) "USB" else "Wi-Fi"
+        } else {
+            "--"
         }
         val dotColor = if (snap.phase.isCarConnected()) EMERALD else AMBER
         (dockLinkDot.background as? GradientDrawable)?.setColor(dotColor)
@@ -801,10 +1003,19 @@ class CarCockpitPresentation(
             runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
         }
         if (customLoaded != null) {
-            carImageView.scaleType = ImageView.ScaleType.CENTER_CROP
+            carImageView.clearColorFilter()
+            val hasAlphaBg = customLoaded.hasAlpha() &&
+                Color.alpha(customLoaded.getPixel(0, 0)) < 245
+            carImageView.scaleType = if (hasAlphaBg) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
             carImageView.setPadding(0, 0, 0, 0)
             carImageView.setImageBitmap(customLoaded)
+        } else if (visual.isAutoMode) {
+            carImageView.scaleType = ImageView.ScaleType.FIT_CENTER
+            carImageView.setPadding(dp(12), dp(12), dp(12), dp(12))
+            carImageView.setImageResource(R.drawable.ic_car)
+            carImageView.setColorFilter(ACCENT_LIGHT)
         } else {
+            carImageView.clearColorFilter()
             carImageView.scaleType = ImageView.ScaleType.FIT_CENTER
             carImageView.setPadding(dp(4), dp(4), dp(4), dp(4))
             carImageView.setImageResource(visual.style.drawableRes)
@@ -868,6 +1079,13 @@ class CarCockpitPresentation(
 
     override fun dismiss() {
         main.removeCallbacks(refreshTick)
+        CarMediaBridge.unbindWebController()
+        splitWebView?.let { wv ->
+            wv.stopLoading()
+            wv.loadUrl("about:blank")
+            wv.destroy()
+        }
+        splitWebView = null
         telemetryMonitor.stop()
         super.dismiss()
     }
@@ -884,6 +1102,14 @@ class CarCockpitPresentation(
     ).toInt()
 
     private companion object {
+        val SPLIT_PRESETS = listOf(
+            "YouTube" to "https://m.youtube.com",
+            "YT Music" to "https://music.youtube.com",
+            "Maps" to "https://maps.google.com",
+            "Waze" to "https://www.waze.com/live-map",
+            "Twitch" to "https://m.twitch.tv",
+            "Plex" to "https://app.plex.tv",
+        )
         val BG_TOP = Color.parseColor("#14213D")
         val BG_MIDNIGHT = Color.parseColor("#0B1120")
         val CARD_SURFACE = Color.parseColor("#162032")

@@ -24,13 +24,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- Installing the downloaded update APK ourselves (instead of just
-         opening the release page and making the user do it) needs this on
-         API 26+, same as any app distributed outside the Play Store. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Package visibility (API 30+): Android Auto + curated streaming apps (least-privilege, no QUERY_ALL_PACKAGES). -->
+    <!-- Package visibility (API 30+): Android Auto + curated streaming apps + Speech Recognition (least-privilege, no QUERY_ALL_PACKAGES). -->
     <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <package android:name="com.google.android.projection.gearhead" />
         <package android:name="com.google.android.youtube" />
         <package android:name="com.spotify.music" />
@@ -44,6 +43,14 @@
         <package android:name="org.videolan.vlc" />
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.waze" />
+        <package android:name="com.carbit.carlink" />
+        <package android:name="com.carbit.carbitlink" />
+        <package android:name="net.easyconn" />
+        <package android:name="net.easyconn.carman" />
+        <package android:name="com.qdlink.qdlink" />
+        <package android:name="cn.manstep.phonemirrorBox" />
+        <package android:name="com.suding.speedplay" />
+        <package android:name="com.zjinnova.zlink" />
     </queries>
 
     <application

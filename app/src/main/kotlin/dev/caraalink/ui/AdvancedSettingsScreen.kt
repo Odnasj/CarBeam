@@ -125,11 +125,14 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
 
     val sampleRate = remember(version) { prefs.getString("audio_sample_rate", "48000") ?: "48000" }
     val stereo = remember(version) { prefs.getBoolean("audio_stereo", true) }
+    val carBtMic = remember(version) { prefs.getBoolean("use_car_bluetooth_mic", true) }
+    val btLowLatency = remember(version) { prefs.getBoolean("aa_audio_low_latency", false) }
 
     val downscale720 = remember(version) { prefs.getBoolean("video_downscale_720p", true) }
     val fillMode = remember(version) { prefs.getString("aa_fill_mode", "fit") ?: "fit" }
     val audioRoute = remember(version) { prefs.getString("aa_audio_route", "bt_preferred") ?: "bt_preferred" }
     val autoCrop = remember(version) { prefs.getBoolean("aa_auto_crop", true) }
+    val dayNight = remember(version) { prefs.getString("day_night_mode", "auto") ?: "auto" }
 
     val autoReconnect = remember(version) { prefs.getBoolean("auto_reconnect_usb", true) }
     val drivingDimAuto = remember(version) { prefs.getBoolean("driving_dim_auto", false) }
@@ -171,6 +174,11 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
         ChoiceOption("auto", stringResource(R.string.adv_usb_auto)),
         ChoiceOption("accessory", stringResource(R.string.adv_usb_accessory)),
         ChoiceOption("host", stringResource(R.string.adv_usb_host)),
+    )
+    val themeOpts = listOf(
+        ChoiceOption("auto", stringResource(R.string.settings_theme_auto)),
+        ChoiceOption("day", stringResource(R.string.settings_theme_day)),
+        ChoiceOption("night", stringResource(R.string.settings_theme_night)),
     )
 
     SubScreen(stringResource(R.string.settings_advanced), onBack) {
@@ -239,6 +247,14 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
 
         SectionLabel(stringResource(R.string.adv_cat_aa))
         DashGroup {
+            val themeTitle = stringResource(R.string.settings_day_night_title)
+            ChoiceRow(
+                title = themeTitle,
+                valueLabel = themeOpts.firstOrNull { it.value == dayNight }?.label ?: dayNight,
+                onClick = { picker = ActivePicker.Choice("day_night_mode", themeTitle, themeOpts, dayNight, false) },
+                modifier = Modifier.testTag("adv_theme_row"),
+            )
+            DashDivider()
             ChoiceRow(
                 title = stringResource(R.string.profiles_title),
                 valueLabel = activeProfile.ifBlank { stringResource(R.string.profiles_default) },
@@ -288,6 +304,23 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
                 subtitle = null,
                 checked = stereo,
                 onCheckedChange = { putBool("audio_stereo", it, false) },
+            )
+            DashDivider()
+            SwitchRow(
+                title = stringResource(R.string.adv_car_bt_mic_title),
+                subtitle = stringResource(R.string.adv_car_bt_mic_desc),
+                checked = carBtMic,
+                onCheckedChange = {
+                    putBool("use_car_bluetooth_mic", it, false)
+                    dev.caraalink.audio.CarAudioRouter.refresh(context)
+                },
+            )
+            DashDivider()
+            SwitchRow(
+                title = stringResource(R.string.adv_bt_low_latency_title),
+                subtitle = stringResource(R.string.adv_bt_low_latency_desc),
+                checked = btLowLatency,
+                onCheckedChange = { putBool("aa_audio_low_latency", it, true) },
             )
         }
 

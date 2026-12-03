@@ -96,9 +96,14 @@ fun QuickDiagnosticsScreen(
     val nearbyOk = remember(checkNonce) { context.checkSelfPermission(NEARBY_PERMISSION) == PackageManager.PERMISSION_GRANTED }
     val wifiOk = remember(checkNonce) { isWifiEnabled(context) }
     val btState = remember(checkNonce) { readBluetoothStatus(context) }
-    val batteryOk = remember(checkNonce) { isBatteryUnrestricted(context) }
+    val keepAlive = remember(checkNonce) { dev.caraalink.diagnostics.BackgroundKeepAliveHelper.inspect(context) }
+    val batteryOk = keepAlive.batteryUnrestricted
     val aaInstalled = remember(checkNonce) { isAndroidAutoInstalled(context) }
     val usbPort = remember(checkNonce) { dev.caraalink.usb.UsbAccessoryHelper.inspectPort(context) }
+    val audioRoute = remember(checkNonce) {
+        dev.caraalink.audio.CarAudioRouter.refresh(context)
+        dev.caraalink.audio.CarAudioRouter.state.value
+    }
     var showUsbSheet by remember { mutableStateOf(false) }
     val linkActive = snapshot.phase == ConnectionPhase.STREAMING || snapshot.phase == ConnectionPhase.ATTACHED
 
@@ -208,25 +213,49 @@ fun QuickDiagnosticsScreen(
                 },
             )
 
+            val oemKeepAliveDetail = when (keepAlive.oem) {
+                dev.caraalink.diagnostics.AggressiveOem.XIAOMI ->
+                    stringResource(R.string.diagnostics_oem_xiaomi_detail, keepAlive.manufacturerLabel)
+                dev.caraalink.diagnostics.AggressiveOem.HUAWEI ->
+                    stringResource(R.string.diagnostics_oem_huawei_detail, keepAlive.manufacturerLabel)
+                dev.caraalink.diagnostics.AggressiveOem.OPPO ->
+                    stringResource(R.string.diagnostics_oem_oppo_detail, keepAlive.manufacturerLabel)
+                dev.caraalink.diagnostics.AggressiveOem.VIVO ->
+                    stringResource(R.string.diagnostics_oem_vivo_detail, keepAlive.manufacturerLabel)
+                dev.caraalink.diagnostics.AggressiveOem.SAMSUNG,
+                dev.caraalink.diagnostics.AggressiveOem.GENERIC ->
+                    stringResource(R.string.diagnostics_battery_detail)
+            }
+            val oemNeedsAction = !batteryOk || keepAlive.hasOemAutostartActivity
             DiagnosticCheckCard(
-                ok = batteryOk,
+                ok = batteryOk && keepAlive.oem == dev.caraalink.diagnostics.AggressiveOem.GENERIC,
                 title = stringResource(if (batteryOk) R.string.diagnostics_battery_ok else R.string.diagnostics_battery_restricted),
-                detail = stringResource(R.string.diagnostics_battery_detail),
-                actionLabel = if (!batteryOk) stringResource(R.string.diagnostics_fix_battery) else null,
+                detail = oemKeepAliveDetail,
+                actionLabel = when {
+                    keepAlive.hasOemAutostartActivity -> stringResource(R.string.diagnostics_oem_autostart_btn, keepAlive.manufacturerLabel)
+                    oemNeedsAction -> stringResource(R.string.diagnostics_fix_battery)
+                    else -> null
+                },
                 onAction = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }.onFailure {
-                        context.startActivity(
-                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }
+                    dev.caraalink.diagnostics.BackgroundKeepAliveHelper.openOemBackgroundSettings(context)
                 },
             )
+
+            if (usbPort.conflictingApps.isNotEmpty()) {
+                val rivalNames = usbPort.conflictingApps.joinToString(", ") { it.label }
+                DiagnosticCheckCard(
+                    ok = false,
+                    title = stringResource(R.string.usb_conflict_detected_title, rivalNames),
+                    detail = stringResource(R.string.usb_conflict_detected_body),
+                    actionLabel = stringResource(R.string.usb_conflict_open_settings),
+                    onAction = {
+                        dev.caraalink.usb.UsbAccessoryHelper.openAppDetails(
+                            context,
+                            usbPort.conflictingApps.first().packageName,
+                        )
+                    },
+                )
+            }
 
             val linkDetail = buildString {
                 append(snapshot.phase.name)
@@ -235,8 +264,15 @@ fun QuickDiagnosticsScreen(
                 if (!linkActive && usbPort.hasAccessory) {
                     val acc = usbPort.firstAccessory
                     append(" · USB: ${acc?.manufacturer}/${acc?.model}")
+                } else if (usbPort.isLikelyChargeOnlyOrBadCable) {
+                    append(" · ")
+                    append(context.getString(R.string.usb_charge_only_body))
                 } else if (!linkActive && usbPort.usbDevicesCount > 0) {
                     append(" · USB host: ${usbPort.usbDevicesCount}")
+                }
+                if (usbPort.usbDropCount > 0) {
+                    append(" · ")
+                    append(context.getString(R.string.usb_drops_warning, usbPort.usbDropCount))
                 }
             }
             val linkTypeLabel = when (snapshot.link) {
@@ -245,13 +281,12 @@ fun QuickDiagnosticsScreen(
                 CarLink.NONE -> snapshot.phase.name
             }
             DiagnosticCheckCard(
-                ok = linkActive || usbPort.hasAccessory,
-                title = if (linkActive) {
-                    stringResource(R.string.diagnostics_usb_ok, linkTypeLabel)
-                } else if (usbPort.hasAccessory) {
-                    stringResource(R.string.usb_sheet_detected, listOfNotNull(usbPort.firstAccessory?.manufacturer, usbPort.firstAccessory?.model).joinToString(" / "))
-                } else {
-                    stringResource(R.string.diagnostics_usb_idle)
+                ok = (linkActive || usbPort.hasAccessory) && usbPort.usbDropCount == 0,
+                title = when {
+                    linkActive -> stringResource(R.string.diagnostics_usb_ok, linkTypeLabel)
+                    usbPort.hasAccessory -> stringResource(R.string.usb_sheet_detected, listOfNotNull(usbPort.firstAccessory?.manufacturer, usbPort.firstAccessory?.model).joinToString(" / "))
+                    usbPort.isLikelyChargeOnlyOrBadCable -> stringResource(R.string.usb_charge_only_title)
+                    else -> stringResource(R.string.diagnostics_usb_idle)
                 },
                 detail = linkDetail,
                 actionLabel = if (!linkActive) stringResource(R.string.diagnostics_check_usb) else null,
@@ -261,6 +296,33 @@ fun QuickDiagnosticsScreen(
                         is dev.caraalink.usb.UsbConnectResult.PermissionRequested -> checkNonce++
                         is dev.caraalink.usb.UsbConnectResult.NoAccessory -> showUsbSheet = true
                     }
+                },
+            )
+
+            val steeringDetail = buildString {
+                append(
+                    if (audioRoute.bluetoothMicAvailable) {
+                        context.getString(R.string.diagnostics_bt_mic_ready, audioRoute.bluetoothDeviceName ?: "Bluetooth")
+                    } else {
+                        context.getString(R.string.diagnostics_bt_mic_phone)
+                    },
+                )
+                append(" · ")
+                val keyText = audioRoute.lastSteeringKey ?: context.getString(R.string.diagnostics_steering_none)
+                append(context.getString(R.string.diagnostics_steering_last, keyText))
+            }
+            DiagnosticCheckCard(
+                ok = audioRoute.bluetoothMicAvailable || audioRoute.lastSteeringKey != null,
+                title = stringResource(R.string.diagnostics_steering_title),
+                detail = steeringDetail,
+                actionLabel = stringResource(R.string.diagnostics_steering_test_btn),
+                onAction = {
+                    dev.caraalink.audio.CarAudioRouter.recordSteeringKey("TEST_PLAY_PAUSE")
+                    dev.caraalink.audio.CarAudioRouter.dispatchMediaKey(
+                        context,
+                        android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                    )
+                    checkNonce++
                 },
             )
 

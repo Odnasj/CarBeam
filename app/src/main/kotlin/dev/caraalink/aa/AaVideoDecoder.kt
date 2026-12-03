@@ -23,71 +23,86 @@ import java.util.concurrent.TimeUnit
  */
 class AaVideoDecoder(private val width: Int, private val height: Int) {
 
+    private val codecLock = Any()
     private var codec: MediaCodec? = null
     private var thread: HandlerThread? = null
     private var freeInputs = LinkedBlockingQueue<Int>()
 
-    @Synchronized
     fun start(surface: Surface) {
-        stop()
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
-        val c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-            c.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
-                .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)
-        ) {
-            format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+        synchronized(codecLock) {
+            stopLocked()
+            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
+            val c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                c.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                    .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)
+            ) {
+                format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+            }
+            val inputs = LinkedBlockingQueue<Int>()
+            val t = HandlerThread("AaVideoDecoder", Process.THREAD_PRIORITY_URGENT_DISPLAY).also { it.start() }
+            // Async mode shows each frame as soon as it's decoded, instead of when the next frame is fed in.
+            c.setCallback(object : MediaCodec.Callback() {
+                override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {
+                    inputs.offer(index)
+                }
+
+                override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
+                    runCatching { codec.releaseOutputBuffer(index, true) }
+                }
+
+                override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
+                    Log.w(TAG, "decoder error", e)
+                }
+
+                override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {}
+            }, Handler(t.looper))
+            c.configure(format, surface, null, 0)
+            c.start()
+            codec = c
+            thread = t
+            freeInputs = inputs
         }
-        val inputs = LinkedBlockingQueue<Int>()
-        val t = HandlerThread("AaVideoDecoder", Process.THREAD_PRIORITY_URGENT_DISPLAY).also { it.start() }
-        // Async mode shows each frame as soon as it's decoded, instead of when the next frame is fed in.
-        c.setCallback(object : MediaCodec.Callback() {
-            override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {
-                inputs.offer(index)
-            }
-
-            override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
-                runCatching { codec.releaseOutputBuffer(index, true) }
-            }
-
-            override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
-                Log.w(TAG, "decoder error", e)
-            }
-
-            override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {}
-        }, Handler(t.looper))
-        c.configure(format, surface, null, 0)
-        c.start()
-        codec = c
-        thread = t
-        freeInputs = inputs
     }
 
-    @Synchronized
     fun feed(timestampUs: Long, nal: ByteArray) {
-        val c = codec ?: return
+        val c: MediaCodec
+        val inputs: LinkedBlockingQueue<Int>
+        synchronized(codecLock) {
+            c = codec ?: return
+            inputs = freeInputs
+        }
         dev.caraalink.diagnostics.PerfStats.recordAaFrame(nal.size)
         try {
-            val index = freeInputs.poll(10, TimeUnit.MILLISECONDS) ?: run {
+            val index = inputs.poll(10, TimeUnit.MILLISECONDS) ?: run {
                 dev.caraalink.diagnostics.PerfStats.aaDecoderMisses++
                 return
             }
-            val buffer = c.getInputBuffer(index) ?: return
-            buffer.clear()
-            buffer.put(nal)
-            c.queueInputBuffer(index, 0, nal.size, timestampUs, 0)
+            synchronized(codecLock) {
+                if (codec !== c) return
+                val buffer = c.getInputBuffer(index) ?: return
+                buffer.clear()
+                buffer.put(nal)
+                c.queueInputBuffer(index, 0, nal.size, timestampUs, 0)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "feed failed", e)
         }
     }
 
-    @Synchronized
     fun stop() {
+        synchronized(codecLock) {
+            stopLocked()
+        }
+    }
+
+    private fun stopLocked() {
         codec?.let {
             runCatching { it.stop() }
             runCatching { it.release() }
         }
         codec = null
+        freeInputs.clear()
         thread?.quitSafely()
         thread = null
     }

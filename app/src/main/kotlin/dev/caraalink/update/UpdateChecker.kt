@@ -163,7 +163,8 @@ object UpdateChecker {
      * app declares.
      */
     private fun downloadAndInstall(context: Context, apkUrl: String, title: String) {
-        val dir = File(context.getExternalFilesDir(null), "updates").apply { mkdirs() }
+        val appContext = context.applicationContext
+        val dir = File(appContext.getExternalFilesDir(null), "updates").apply { mkdirs() }
         val dest = File(dir, "update.apk")
         dest.delete()
         val request = DownloadManager.Request(Uri.parse(apkUrl))
@@ -171,21 +172,21 @@ object UpdateChecker {
             .setDescription("Downloading CarBeam update")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationUri(Uri.fromFile(dest))
-        val manager = context.getSystemService(DownloadManager::class.java)
+        val manager = appContext.getSystemService(DownloadManager::class.java)
         val id = manager.enqueue(request)
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) {
                 if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return
-                context.unregisterReceiver(this)
+                runCatching { appContext.unregisterReceiver(this) }
                 if (!dest.exists()) {
-                    toast(context, "Update download failed")
+                    toast(appContext, "Update download failed")
                     return
                 }
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", dest)
+                val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", dest)
                 val install = Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                context.startActivity(install)
+                appContext.startActivity(install)
             }
         }
         // Context.registerReceiver's 3-arg (flags) overload only exists on API
@@ -193,10 +194,10 @@ object UpdateChecker {
         // call at all on older devices (not just a flag value question).
         // ContextCompat backports it correctly across the whole range.
         androidx.core.content.ContextCompat.registerReceiver(
-            context, receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+            appContext, receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
             androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
         )
-        logger(context).log("downloading update APK from $apkUrl")
+        logger(appContext).log("downloading update APK from $apkUrl")
     }
 
     private fun notify(context: Context, info: UpdateInfo) {

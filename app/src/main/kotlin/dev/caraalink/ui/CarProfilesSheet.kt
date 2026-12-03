@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -107,6 +109,64 @@ fun CarProfilesSheet(
                 activeProfileName = activeName,
                 onImageUpdated = { refresh() },
             )
+            Spacer(Modifier.height(14.dp))
+
+            Text(
+                stringResource(R.string.profiles_geely_presets_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.accent,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                stringResource(R.string.profiles_geely_presets_subtitle),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (preset in CarProfiles.GEELY_PRESETS) {
+                    val isSelected = activeName == preset.profileName
+                    val chipShape = RoundedCornerShape(14.dp)
+                    Column(
+                        Modifier
+                            .widthIn(min = 152.dp, max = 196.dp)
+                            .clip(chipShape)
+                            .background(if (isSelected) colors.accentSoft else colors.canvas)
+                            .border(1.dp, if (isSelected) colors.accent else colors.cardBorder, chipShape)
+                            .clickable {
+                                val applied = CarProfiles.applyPreset(context, preset)
+                                refresh()
+                                AaReconnectBus.onVideoSettingsChanged?.invoke()
+                                Toast
+                                    .makeText(context, context.getString(R.string.profiles_applied, applied), Toast.LENGTH_SHORT)
+                                    .show()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("preset_chip_${preset.id}"),
+                    ) {
+                        Text(
+                            preset.profileName,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isSelected) colors.accent else colors.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            preset.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(14.dp))
 
             if (profiles.isEmpty()) {

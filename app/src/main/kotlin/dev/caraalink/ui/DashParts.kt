@@ -152,7 +152,7 @@ fun AmberButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.warning,
-            contentColor = Color(0xFF1F1300),
+            contentColor = colors.onWarning,
         ),
         modifier = modifier
             .fillMaxWidth()
