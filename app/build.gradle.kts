@@ -20,11 +20,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.carbeam"
+        applicationId = "com.aistudio.carbeam.kxmpzq"
         minSdk = 29
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.3.0"
+        versionCode = 8
+        versionName = "1.4.0"
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
     }
 

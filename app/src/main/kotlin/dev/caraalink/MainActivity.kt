@@ -192,6 +192,15 @@ class MainActivity : AppCompatActivity() {
                         audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 }
+                DisposableEffect(voiceManager) {
+                    dev.caraalink.voice.VoiceTriggerBus.register {
+                        triggerVoice()
+                        true
+                    }
+                    onDispose {
+                        dev.caraalink.voice.VoiceTriggerBus.unregister()
+                    }
+                }
 
                 val onboardingTutorial = screen == Screen.TUTORIAL && tutorialReturnTo == null
                 val isOnboardingScreen = screen == Screen.LANGUAGE && !fromSettings ||

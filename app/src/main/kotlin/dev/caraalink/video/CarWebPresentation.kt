@@ -1,6 +1,5 @@
 package dev.caraalink.video
 
-import android.annotation.SuppressLint
 import android.app.Presentation
 import android.content.Context
 import android.content.res.ColorStateList
@@ -16,27 +15,22 @@ import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.content.res.ResourcesCompat
 import dev.caraalink.R
 import dev.caraalink.audio.AudioOutputTarget
 import dev.caraalink.audio.CarAudioRouter
+import dev.caraalink.settings.AppSettings
 
 /**
- * Car-screen Presentation showing an HTTPS-only WebView with an automotive control bar:
- * - Cockpit Home launcher button + Return-to-Android-Auto button
- * - Touch-friendly playback controls (Back, Play/Pause, Reload, Mute)
- * - Live Bluetooth audio output indicator & 1-tap toggle
- * - Quick web-player switcher pills (YouTube, YT Music, Twitch, Plex)
- * - Slim top loading progress bar + error recovery banner + phone Now Playing sync
+ * Full-screen HTTPS-only WebView Presentation with non-overflowing automotive control bar,
+ * hardware-accelerated WebView + transparent video poster via [CarWebHelper], overscan safe edges,
+ * interactive error recovery overlay, and phone Remote & Keyboard command handling.
  */
 class CarWebPresentation(
     context: Context,
@@ -52,7 +46,12 @@ class CarWebPresentation(
     private lateinit var muteButton: TextView
     private lateinit var audioBtn: TextView
     private lateinit var progressBar: ProgressBar
-    private lateinit var errorBanner: TextView
+    private lateinit var errorOverlay: LinearLayout
+    private lateinit var palette: CockpitPalette
+
+    private val outfitTypeface: Typeface by lazy {
+        ResourcesCompat.getFont(context, R.font.outfit) ?: Typeface.DEFAULT_BOLD
+    }
 
     private val statusSyncTick = object : Runnable {
         override fun run() {
@@ -62,21 +61,25 @@ class CarWebPresentation(
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CarAudioRouter.startMonitoring(context)
+        palette = CockpitThemes.resolvePalette(context)
+        val overscan = AppSettings.carOverscan(context)
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(BACKGROUND)
+            setBackgroundColor(palette.bgBottom)
+            if (overscan.hasAny) {
+                setPadding(dp(overscan.left), dp(overscan.top), dp(overscan.right), dp(overscan.bottom))
+            }
         }
 
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(SURFACE)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(palette.headerSurface)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
         }
 
         val controlsScroll = HorizontalScrollView(context).apply {
@@ -87,23 +90,23 @@ class CarWebPresentation(
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val cockpitBtn = pillButton(context.getString(R.string.cockpit_split_mode), PRESET_BG, CYAN, bold = true) {
+        val cockpitBtn = pillButton(context.getString(R.string.cockpit_tab_apps), palette.accentSoft, palette.accent, bold = true) {
             onOpenCockpit()
         }
-        val backBtn = pillButton(context.getString(R.string.action_back), TRACK, TEXT) {
+        val backBtn = pillButton(context.getString(R.string.action_back), palette.cardSurface, palette.textPrimary) {
             goBackOrCockpit()
         }
-        val playPauseBtn = pillButton("⏯", TRACK, TEXT, bold = true) {
+        val playPauseBtn = pillButton("⏯", palette.cardSurface, palette.textPrimary, bold = true) {
             togglePlayPause()
         }
-        val reloadBtn = pillButton(context.getString(R.string.action_reload), TRACK, TEXT) {
-            errorBanner.visibility = View.GONE
+        val reloadBtn = pillButton(context.getString(R.string.action_reload), palette.cardSurface, palette.textPrimary) {
+            errorOverlay.visibility = View.GONE
             webView?.reload()
         }
-        muteButton = pillButton(context.getString(R.string.action_mute), TRACK, TEXT) {
+        muteButton = pillButton(context.getString(R.string.action_mute), palette.cardSurface, palette.textPrimary) {
             toggleMute()
         }
-        audioBtn = pillButton("BT", TRACK, EMERALD, bold = true) {
+        audioBtn = pillButton("BT", palette.cardSurface, palette.success, bold = true) {
             CarAudioRouter.toggleQuickBluetoothRoute(context)
             updateAudioPill()
         }
@@ -116,98 +119,97 @@ class CarWebPresentation(
         controlsRow.addView(audioBtn, spacedMargin(right = dp(10)))
 
         for ((label, url) in QUICK_WEB_PRESETS) {
-            val presetBtn = pillButton(label, PRESET_BG, TEXT) {
+            val presetBtn = pillButton(label, palette.cardElevated, palette.textPrimary) {
                 loadSafeUrl(url)
             }
             controlsRow.addView(presetBtn, spacedMargin(right = dp(6)))
         }
         controlsScroll.addView(controlsRow)
 
-        val noticeView = TextView(context).apply {
-            text = context.getString(R.string.streaming_parked_notice)
-            textSize = 11f
-            setTextColor(AMBER)
-            maxLines = 1
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(10), 0)
-        }
-
-        val returnAaBtn = pillButton(context.getString(R.string.streaming_return_aa), TEAL, ON_TEAL, bold = true) {
+        val returnAaBtn = pillButton(context.getString(R.string.streaming_return_aa), palette.ctaBg, palette.ctaText, bold = true) {
             onReturnAa()
         }
 
-        bar.addView(controlsScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f))
-        bar.addView(noticeView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.55f))
-        bar.addView(returnAaBtn)
+        bar.addView(controlsScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            rightMargin = dp(8)
+        })
+        bar.addView(returnAaBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         progressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progress = 0
             visibility = View.GONE
-            progressTintList = ColorStateList.valueOf(TEAL)
-            progressBackgroundTintList = ColorStateList.valueOf(SURFACE)
+            progressTintList = ColorStateList.valueOf(palette.accent)
+            progressBackgroundTintList = ColorStateList.valueOf(palette.cardSurface)
         }
 
-        errorBanner = TextView(context).apply {
-            text = context.getString(R.string.streaming_web_error)
-            textSize = 13f
-            setTextColor(AMBER)
-            setBackgroundColor(ERROR_BG)
-            setPadding(dp(16), dp(10), dp(16), dp(10))
-            visibility = View.GONE
-            isClickable = true
-            setOnClickListener {
-                visibility = View.GONE
-                webView?.reload()
-            }
-        }
-
-        val wv = WebView(context).apply {
-            setBackgroundColor(BACKGROUND)
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            settings.useWideViewPort = true
-            settings.loadWithOverviewMode = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progressBar.progress = newProgress
-                    progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
-                }
-            }
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    val scheme = request?.url?.scheme?.lowercase()
-                    return scheme != "https"
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    super.onPageFinished(view, url)
-                    progressBar.visibility = View.GONE
-                    if (muted) applyMuteState()
-                    syncWebMediaStatus()
-                }
-
-                override fun onReceivedError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    error: WebResourceError?,
-                ) {
-                    if (request?.isForMainFrame == true) {
-                        errorBanner.visibility = View.VISIBLE
-                    }
-                }
-            }
-        }
+        val webFrame = FrameLayout(context)
+        val wv = WebView(context)
+        CarWebHelper.configure(
+            webView = wv,
+            backgroundColor = palette.bgBottom,
+            onProgress = { newProgress ->
+                progressBar.progress = newProgress
+                progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+            },
+            onPageFinished = {
+                progressBar.visibility = View.GONE
+                if (muted) CarWebHelper.applyMuteState(webView, true)
+                syncWebMediaStatus()
+            },
+            onMainFrameError = {
+                progressBar.visibility = View.GONE
+                errorOverlay.visibility = View.VISIBLE
+            },
+        )
         webView = wv
+
+        errorOverlay = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(palette.bgBottom)
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            visibility = View.GONE
+        }
+        val errTitle = TextView(context).apply {
+            text = context.getString(R.string.cockpit_web_error_title)
+            textSize = 18f
+            typeface = outfitTypeface
+            setTextColor(palette.textPrimary)
+            gravity = Gravity.CENTER
+        }
+        val errHint = TextView(context).apply {
+            text = context.getString(R.string.cockpit_web_error_hint)
+            textSize = 13f
+            setTextColor(palette.textSecondary)
+            gravity = Gravity.CENTER
+        }
+        val errButtons = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val retryBtn = pillButton(context.getString(R.string.cockpit_web_retry), palette.ctaBg, palette.ctaText, bold = true) {
+            errorOverlay.visibility = View.GONE
+            webView?.reload()
+        }
+        val backAppsBtn = pillButton(context.getString(R.string.cockpit_web_back_apps), palette.cardSurface, palette.textPrimary) {
+            onOpenCockpit()
+        }
+        errButtons.addView(retryBtn, spacedMargin(right = dp(10)))
+        errButtons.addView(backAppsBtn)
+        errorOverlay.addView(errTitle)
+        errorOverlay.addView(errHint, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(16)
+        })
+        errorOverlay.addView(errButtons)
+
+        webFrame.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        webFrame.addView(errorOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(progressBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
-        root.addView(errorBanner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(wv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(webFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
 
         CarMediaBridge.bindWebController { cmd ->
@@ -216,10 +218,17 @@ class CarWebPresentation(
                     WebMediaCommand.PLAY_PAUSE -> togglePlayPause()
                     WebMediaCommand.TOGGLE_MUTE -> toggleMute()
                     WebMediaCommand.RELOAD -> {
-                        errorBanner.visibility = View.GONE
+                        errorOverlay.visibility = View.GONE
                         webView?.reload()
                     }
                     WebMediaCommand.BACK -> goBackOrCockpit()
+                }
+            }
+        }
+        CarMediaBridge.bindWebRemoteController { cmd ->
+            main.post {
+                CarWebHelper.dispatchRemoteCommand(webView, cmd) {
+                    onOpenCockpit()
                 }
             }
         }
@@ -237,23 +246,21 @@ class CarWebPresentation(
     private fun loadSafeUrl(raw: String) {
         val safeUri = runCatching { Uri.parse(raw) }.getOrNull()
         if (safeUri?.scheme?.equals("https", ignoreCase = true) == true) {
-            errorBanner.visibility = View.GONE
+            errorOverlay.visibility = View.GONE
             CarMediaBridge.updateMode(CarDisplay.Mode.MEDIA_WEB, safeUri.toString())
             webView?.loadUrl(safeUri.toString())
         }
     }
 
     private fun togglePlayPause() {
-        val js = "(function(){var m=document.querySelector('video,audio');if(m){if(m.paused){m.play();}else{m.pause();}return !m.paused;}return false;})();"
-        webView?.evaluateJavascript(js) { res ->
-            val playing = res == "true"
-            CarMediaBridge.updateWebStatus(webView?.title, playing, muted)
+        CarWebHelper.togglePlayPause(webView, muted) { title, playing ->
+            CarMediaBridge.updateWebStatus(title, playing, muted)
         }
     }
 
     private fun toggleMute() {
         muted = !muted
-        applyMuteState()
+        CarWebHelper.applyMuteState(webView, muted)
         muteButton.text = context.getString(if (muted) R.string.action_unmute else R.string.action_mute)
         CarMediaBridge.updateWebStatus(
             title = webView?.title,
@@ -263,16 +270,8 @@ class CarWebPresentation(
         syncWebMediaStatus()
     }
 
-    private fun applyMuteState() {
-        val js = "document.querySelectorAll('video,audio').forEach(function(m){m.muted=$muted;});"
-        webView?.evaluateJavascript(js, null)
-    }
-
     private fun syncWebMediaStatus() {
-        val wv = webView ?: return
-        val title = wv.title
-        wv.evaluateJavascript("(function(){var m=document.querySelector('video,audio');return m?!m.paused:false;})();") { res ->
-            val playing = res == "true"
+        CarWebHelper.queryPlayingState(webView) { title, playing ->
             CarMediaBridge.updateWebStatus(title, playing, muted)
         }
     }
@@ -286,7 +285,7 @@ class CarWebPresentation(
         } else {
             context.getString(R.string.cockpit_audio_speaker_short)
         }
-        audioBtn.setTextColor(if (btActive) EMERALD else AMBER)
+        audioBtn.setTextColor(if (btActive) palette.success else palette.warning)
     }
 
     override fun dismiss() {
@@ -309,14 +308,15 @@ class CarWebPresentation(
         onClick: () -> Unit,
     ) = TextView(context).apply {
         text = label
-        textSize = 14f
+        textSize = 13f
         setTextColor(fgColor)
-        if (bold) typeface = Typeface.DEFAULT_BOLD
-        setPadding(dp(16), dp(10), dp(16), dp(10))
+        typeface = if (bold) outfitTypeface else Typeface.DEFAULT
+        setPadding(dp(14), dp(8), dp(14), dp(8))
         minHeight = dp(48)
         gravity = Gravity.CENTER
         background = GradientDrawable().apply {
             setColor(bgColor)
+            setStroke(2, palette.cardBorder)
             cornerRadius = dp(12).toFloat()
         }
         isClickable = true
@@ -342,16 +342,5 @@ class CarWebPresentation(
             "Twitch" to "https://m.twitch.tv",
             "Plex" to "https://app.plex.tv",
         )
-        val BACKGROUND = Color.parseColor("#0A0C15")
-        val SURFACE = Color.parseColor("#161B2E")
-        val TRACK = Color.parseColor("#222942")
-        val PRESET_BG = Color.parseColor("#18294F")
-        val TEAL = Color.parseColor("#5EA8FF")
-        val ON_TEAL = Color.parseColor("#07132B")
-        val CYAN = Color.parseColor("#A78BFA")
-        val EMERALD = Color.parseColor("#38E8A2")
-        val TEXT = Color.parseColor("#F4F6FC")
-        val AMBER = Color.parseColor("#FF8A4C")
-        val ERROR_BG = Color.parseColor("#2B1A12")
     }
 }

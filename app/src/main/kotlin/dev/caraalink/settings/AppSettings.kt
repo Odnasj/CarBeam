@@ -361,6 +361,49 @@ object AppSettings {
         prefs(context).edit().putString("nav_preferred_app", raw).apply()
     }
 
+    enum class CockpitTheme(val key: String) {
+        AUTO("auto"),
+        BLUEPRINT("blueprint"),
+        COSMOS("cosmos"),
+        SUNSET("sunset"),
+        AURORA("aurora"),
+        DAYLIGHT("daylight"),
+        ;
+
+        companion object {
+            fun fromKey(raw: String?): CockpitTheme =
+                entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: AUTO
+        }
+    }
+
+    fun cockpitTheme(context: Context): CockpitTheme =
+        CockpitTheme.fromKey(prefs(context).getString("cockpit_theme", "auto"))
+
+    fun setCockpitTheme(context: Context, theme: CockpitTheme) {
+        prefs(context).edit().putString("cockpit_theme", theme.key).apply()
+    }
+
+    fun carPaintColorKey(context: Context): String =
+        prefs(context).getString("car_paint_color", "dark_blue") ?: "dark_blue"
+
+    fun setCarPaintColorKey(context: Context, key: String) {
+        prefs(context).edit().putString("car_paint_color", key).apply()
+    }
+
+    fun geelyModelKey(context: Context): String =
+        prefs(context).getString("geely_model_key", "auto") ?: "auto"
+
+    fun setGeelyModelKey(context: Context, key: String) {
+        prefs(context).edit().putString("geely_model_key", key).apply()
+    }
+
+    fun preferOfficialGeely360(context: Context): Boolean =
+        prefs(context).getBoolean("prefer_official_geely_360", true)
+
+    fun setPreferOfficialGeely360(context: Context, preferOfficial: Boolean) {
+        prefs(context).edit().putBoolean("prefer_official_geely_360", preferOfficial).apply()
+    }
+
     fun carOverscan(context: Context): OverscanInsets {
         val p = prefs(context)
         return OverscanInsets(

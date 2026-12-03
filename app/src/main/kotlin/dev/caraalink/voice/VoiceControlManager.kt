@@ -40,6 +40,21 @@ sealed interface VoiceUiState {
     ) : VoiceUiState
 }
 
+object VoiceTriggerBus {
+    @Volatile
+    private var handler: (() -> Boolean)? = null
+
+    fun register(fn: () -> Boolean) {
+        handler = fn
+    }
+
+    fun unregister() {
+        handler = null
+    }
+
+    fun trigger(): Boolean = handler?.invoke() == true
+}
+
 /**
  * Main-thread on-device [SpeechRecognizer] & [TextToSpeech] controller for hands-free voice control.
  * Supports Car Bluetooth SCO/BLE mic routing via [CarAudioRouter], partial live transcripts,

@@ -228,6 +228,7 @@ fun CarImagePickerCard(
                     modeKey = ResolvedCarVisual.MODE_CUSTOM,
                     customImagePath = savedPath,
                 )
+                dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
                 onImageUpdated()
             }
         }
@@ -314,6 +315,7 @@ fun CarImagePickerCard(
                 selected = visual.isAutoMode,
                 onClick = {
                     CarImageStore.saveSelection(context, activeProfileName, ResolvedCarVisual.MODE_AUTO)
+                    dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
                     onImageUpdated()
                 },
                 leadingIcon = {
@@ -337,6 +339,7 @@ fun CarImagePickerCard(
                     selected = selected,
                     onClick = {
                         CarImageStore.saveSelection(context, activeProfileName, style.key)
+                        dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
                         onImageUpdated()
                     },
                     leadingIcon = if (selected) {
@@ -386,6 +389,7 @@ fun CarImagePickerCard(
                 TextButton(
                     onClick = {
                         CarImageStore.saveSelection(context, activeProfileName, ResolvedCarVisual.MODE_AUTO)
+                        dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
                         onImageUpdated()
                     },
                     modifier = Modifier

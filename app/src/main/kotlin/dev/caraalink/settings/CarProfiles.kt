@@ -42,6 +42,10 @@ object CarProfiles {
         "car_overscan_left",
         "car_overscan_right",
         "aa_audio_low_latency",
+        "cockpit_theme",
+        "car_paint_color",
+        "geely_model_key",
+        "prefer_official_geely_360",
     )
 
     data class GeelyScreenPreset(

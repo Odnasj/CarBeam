@@ -130,6 +130,7 @@ object CarDetector {
         "crosstrek", "vitara", "jimny", "compass", "wrangler", "cherokee", "suv",
         "crossover", "4runner", "prado", "land cruiser", "creta", "venue", "kona",
         "t-roc", "troc", "kodiaq", "karoq", "x1", "x3", "x5", "glc", "gle", "q3", "q5",
+        "sx11", "coolray", "starray", "okavango", "tugella", "monjaro", "gx3", "azkarra", "ex5",
     )
 
     private val HATCHBACK_KEYWORDS = listOf(
@@ -152,7 +153,7 @@ object CarDetector {
         "cerato", "k3", "k5", "optima", "jetta", "virtus", "passat", "vento", "sentra",
         "altima", "versa", "mazda3", "mazda 3", "mazda6", "mazda 6", "cruze", "aveo",
         "sail", "seal", "arrizo", "sedan", "sedán", "sonata", "a4", "a6", "320i", "330i",
-        "c200", "c300",
+        "c200", "c300", "emgrand", "preface", "binray",
     )
 
     private val GENERIC_PREFIXES = listOf(
@@ -178,15 +179,16 @@ object CarDetector {
         accessoryModel: String? = null,
     ): DetectedCarInfo {
         val cleanBrand = carBrand?.trim()?.takeIf { !isGenericIdentifier(it) }
-        val cleanModel = carModel?.trim()?.takeIf { !isGenericIdentifier(it) }
-        val cleanWireless = wirelessName?.trim()?.takeIf { !isGenericIdentifier(it) }
-        val cleanBt = btName?.trim()?.takeIf { !isGenericIdentifier(it) }
-        val cleanHu = headUnitName?.trim()?.takeIf { !isGenericIdentifier(it) }
+        val cleanModel = carModel?.trim()?.takeIf { !isGenericIdentifier(it) }?.let(::dedupeTokens)
+        val cleanWireless = wirelessName?.trim()?.takeIf { !isGenericIdentifier(it) }?.let(::dedupeTokens)
+        val cleanBt = btName?.trim()?.takeIf { !isGenericIdentifier(it) }?.let(::dedupeTokens)
+        val cleanHu = headUnitName?.trim()?.takeIf { !isGenericIdentifier(it) }?.let(::dedupeTokens)
 
         val candidates = listOfNotNull(cleanBrand, cleanModel, cleanWireless, cleanBt, cleanHu)
         val combined = candidates.joinToString(" ").lowercase(Locale.ROOT)
 
-        val matchedBrand = cleanBrand ?: detectBrand(combined)
+        val matchedBrand = cleanBrand?.let { detectBrand(it.lowercase(Locale.ROOT)) ?: dedupeTokens(it) }
+            ?: detectBrand(combined)
         val displayName = buildDisplayName(matchedBrand, cleanBrand, cleanModel, cleanWireless, cleanBt, cleanHu)
         val style = inferBodyStyle(combined)
 
@@ -242,18 +244,35 @@ object CarDetector {
         cleanBt: String?,
         cleanHu: String?,
     ): String? {
-        if (cleanBrand != null && cleanModel != null) {
-            return if (cleanModel.contains(cleanBrand, ignoreCase = true)) cleanModel else "$cleanBrand $cleanModel"
+        val normalizedBrand = matchedBrand ?: cleanBrand?.let(::dedupeTokens)
+        if (normalizedBrand != null && cleanModel != null) {
+            return dedupeTokens("$normalizedBrand $cleanModel")
         }
-        if (cleanBrand != null) return cleanBrand
         if (cleanModel != null) {
-            return if (matchedBrand != null && !cleanModel.contains(matchedBrand, ignoreCase = true)) {
-                "$matchedBrand $cleanModel"
+            return cleanModel
+        }
+        val fallback = cleanWireless ?: cleanBt ?: cleanHu
+        if (normalizedBrand != null && fallback != null) {
+            return if (fallback.contains(normalizedBrand, ignoreCase = true)) {
+                dedupeTokens(fallback)
             } else {
-                cleanModel
+                dedupeTokens("$normalizedBrand $fallback")
             }
         }
-        return cleanWireless ?: cleanBt ?: cleanHu ?: matchedBrand
+        return normalizedBrand ?: fallback
+    }
+
+    private fun dedupeTokens(raw: String): String {
+        val seen = LinkedHashSet<String>()
+        val result = ArrayList<String>()
+        for (token in raw.trim().split(Regex("\\s+"))) {
+            if (token.isEmpty()) continue
+            val key = token.lowercase(Locale.ROOT)
+            if (seen.add(key)) {
+                result.add(token)
+            }
+        }
+        return result.joinToString(" ")
     }
 
     fun inferBodyStyle(textRaw: String): CarBodyStyle {

@@ -26,6 +26,7 @@ data class CarMediaState(
     val activeWebTitle: String? = null,
     val webPlaying: Boolean = false,
     val webMuted: Boolean = false,
+    val displayPrefsVersion: Int = 0,
 )
 
 /**
@@ -148,6 +149,7 @@ object CarMediaBridge {
     }
 
     fun notifyDisplayPrefsChanged() {
+        _state.value = _state.value.copy(displayPrefsVersion = _state.value.displayPrefsVersion + 1)
         displayPrefsHandler?.invoke()
     }
 

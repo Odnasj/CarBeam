@@ -220,8 +220,19 @@ fun HomeScreen(
     var linkedCarName by remember { mutableStateOf(dev.caraalink.settings.CarProfiles.describeProfile(context, activeProfile)?.linkedCarName) }
     var profileCount by remember { mutableStateOf(dev.caraalink.settings.CarProfiles.listProfiles(context).size) }
     var imageVersion by remember { mutableStateOf(0) }
+    var paintVersion by remember { mutableStateOf(0) }
+    var showShowroomDialog by remember { mutableStateOf(false) }
     val carVisual = remember(activeProfile, connection, imageVersion) {
         dev.caraalink.car.CarImageStore.resolve(context, activeProfile, connection)
+    }
+    val activePaint = remember(activeProfile, mediaState.displayPrefsVersion, paintVersion) {
+        dev.caraalink.ui.car3d.CarPaintColor.fromKey(AppSettings.carPaintColorKey(context))
+    }
+    val preferOfficial360 = remember(activeProfile, mediaState.displayPrefsVersion, imageVersion, paintVersion) {
+        AppSettings.preferOfficialGeely360(context)
+    }
+    val activeGeelyModel = remember(carVisual.detected, activeProfile, mediaState.displayPrefsVersion, imageVersion, paintVersion) {
+        dev.caraalink.car.GeelyOfficialModel.resolve(carVisual.detected, AppSettings.geelyModelKey(context))
     }
     var showProfilesSheet by remember { mutableStateOf(false) }
     var showCustomizerSheet by remember { mutableStateOf(false) }
@@ -384,9 +395,13 @@ fun HomeScreen(
                             verticalAlignment = Alignment.Bottom,
                         ) {
                             Column {
+                                val speedUnit = remember(perfTick) { AppSettings.speedUnit(context) }
+                                val displaySpeed = telemetry.speedKmh?.let { kmh ->
+                                    if (speedUnit == AppSettings.SpeedUnit.MPH) (kmh * 0.621371f).toInt() else kmh
+                                }
                                 Row(verticalAlignment = Alignment.Bottom) {
                                     Text(
-                                        text = telemetry.speedKmh?.toString() ?: "--",
+                                        text = displaySpeed?.toString() ?: "--",
                                         fontFamily = OutfitFontFamily,
                                         fontSize = 36.sp,
                                         fontWeight = FontWeight.Bold,
@@ -395,7 +410,9 @@ fun HomeScreen(
                                     )
                                     Spacer(Modifier.width(5.dp))
                                     Text(
-                                        text = stringResource(R.string.cockpit_speed_unit),
+                                        text = stringResource(
+                                            if (speedUnit == AppSettings.SpeedUnit.MPH) R.string.cockpit_speed_unit_mph else R.string.cockpit_speed_unit,
+                                        ),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colors.heroContentMuted,
                                         modifier = Modifier.padding(bottom = 5.dp),
@@ -404,7 +421,9 @@ fun HomeScreen(
                                 Text(
                                     text = carVisual.detected.displayName
                                         ?: carName.takeIf { carConnected }
-                                        ?: if (carVisual.isAutoMode) {
+                                        ?: if (preferOfficial360 && !carVisual.hasCustomPhoto) {
+                                            activeGeelyModel.displayName
+                                        } else if (carVisual.isAutoMode) {
                                             activeProfile.takeIf { it.isNotBlank() } ?: stringResource(R.string.car_image_default_label)
                                         } else {
                                             stringResource(carVisual.style.labelRes)
@@ -445,17 +464,23 @@ fun HomeScreen(
 
                         Spacer(Modifier.height(10.dp))
 
-                        // Central vehicle showcase: user's custom image/3D render, or default car icon with upload action
+                        // Central vehicle showcase: interactive 360° 3D vehicle or user's custom photo
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(196.dp)
                                 .clip(RoundedCornerShape(24.dp))
-                                .clickable {
-                                    carPhotoPicker.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                    )
-                                }
+                                .then(
+                                    if (carVisual.hasCustomPhoto) {
+                                        Modifier.clickable {
+                                            carPhotoPicker.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                            )
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .testTag("home_car_stage"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -484,6 +509,7 @@ fun HomeScreen(
                                                 modeKey = dev.caraalink.car.ResolvedCarVisual.MODE_AUTO,
                                             )
                                             imageVersion++
+                                            dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
                                         }
                                         .padding(horizontal = 10.dp, vertical = 6.dp)
                                         .testTag("home_car_reset_image_btn"),
@@ -491,13 +517,13 @@ fun HomeScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.car_image_clear_photo),
-                                        tint = colors.heroContent,
+                                        painter = painterResource(R.drawable.ic_3d_rotation),
+                                        contentDescription = stringResource(R.string.car_3d_use_3d_btn),
+                                        tint = colors.info,
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Text(
-                                        text = stringResource(R.string.car_image_clear_photo),
+                                        text = stringResource(R.string.car_3d_use_3d_btn),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.heroContent,
                                         fontWeight = FontWeight.SemiBold,
@@ -534,54 +560,77 @@ fun HomeScreen(
                                     )
                                 }
                             } else {
-                                Column(
+                                dev.caraalink.ui.car3d.GeelyOfficial360Stage(
+                                    model = activeGeelyModel,
+                                    paintColor = activePaint,
+                                    fallbackBodyStyle = if (preferOfficial360) activeGeelyModel.preferredBodyStyle else carVisual.style,
+                                    preferOfficial = preferOfficial360,
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .testTag("home_car_default_stage"),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
+                                        .testTag("home_car_3d_stage"),
+                                    lightsOn = true,
+                                    autoRotate = false,
+                                    allowFreePitch = false,
+                                    allowPinchZoom = false,
+                                    showOrbitRing = false,
+                                    show360Badge = true,
+                                    onOpenShowroom = { showShowroomDialog = true },
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(start = 6.dp, bottom = 6.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.scrimBadge.copy(alpha = 0.72f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                                        .clickable {
+                                            carPhotoPicker.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                            )
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .testTag("home_car_upload_photo_btn"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(98.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.14f))
-                                            .border(1.5.dp, Color.White.copy(alpha = 0.28f), CircleShape),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_car),
-                                            contentDescription = carVisual.detected.displayName ?: stringResource(R.string.car_image_default_label),
-                                            tint = colors.heroContent,
-                                            modifier = Modifier.size(52.dp),
-                                        )
-                                    }
-                                    Spacer(Modifier.height(14.dp))
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.18f))
-                                            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = null,
-                                            tint = colors.heroContent,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.car_image_upload_cta),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.heroContent,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = stringResource(R.string.car_image_upload_cta),
+                                        tint = colors.heroContent,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.car_image_upload_cta),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.heroContent,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
                                 }
                             }
                         }
+
+                        Spacer(Modifier.height(6.dp))
+
+                        dev.caraalink.ui.car3d.GeelyColorSelectorBar(
+                            selected = activePaint,
+                            labelColor = colors.heroContent,
+                            ringAccentColor = colors.info,
+                            onSelect = { paint ->
+                                AppSettings.setCarPaintColorKey(context, paint.key)
+                                if (carVisual.hasCustomPhoto) {
+                                    dev.caraalink.car.CarImageStore.saveSelection(
+                                        context = context,
+                                        activeProfileName = activeProfile,
+                                        modeKey = dev.caraalink.car.ResolvedCarVisual.MODE_AUTO,
+                                    )
+                                    imageVersion++
+                                }
+                                paintVersion++
+                                dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            tagPrefix = "home_paint",
+                        )
                     }
                 }
 
@@ -803,6 +852,8 @@ fun HomeScreen(
                 linkedCarName = dev.caraalink.settings.CarProfiles.describeProfile(context, newName)?.linkedCarName
                 profileCount = dev.caraalink.settings.CarProfiles.listProfiles(context).size
                 imageVersion++
+                paintVersion++
+                dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
             },
         )
     }
@@ -819,6 +870,25 @@ fun HomeScreen(
         UsbConnectSheet(
             onDismiss = { showUsbSheet = false },
             onOpenDiagnostics = onOpenDiagnostics,
+        )
+    }
+
+    if (showShowroomDialog) {
+        dev.caraalink.ui.car3d.Car3DShowroomDialog(
+            visual = carVisual,
+            activeProfileName = activeProfile,
+            initialPaint = activePaint,
+            onPaintSelected = { paint ->
+                AppSettings.setCarPaintColorKey(context, paint.key)
+                paintVersion++
+                dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
+            },
+            onStyleUpdated = {
+                imageVersion++
+                dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
+            },
+            onOpenProfiles = { showProfilesSheet = true },
+            onDismiss = { showShowroomDialog = false },
         )
     }
 }

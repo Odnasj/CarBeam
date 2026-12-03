@@ -48,14 +48,33 @@ enum class Car3DMaterial {
 
 enum class CarPaintColor(
     val key: String,
-    val labelResName: String,
+    val labelRes: Int,
+    val cdnSlug: String,
     val argb: Int,
+    val isLightSwatch: Boolean = false,
 ) {
-    GLACIER_SILVER("silver", "Glacier Silver", 0xFFD6DEE8.toInt()),
-    ELECTRIC_BLUE("blue", "Electric Cobalt", 0xFF3B82F6.toInt()),
-    MIDNIGHT_SLATE("slate", "Midnight Slate", 0xFF283548.toInt()),
-    PEARL_WHITE("white", "Pearl White", 0xFFF1F5F9.toInt()),
-    EMERALD_TEAL("teal", "Aurora Teal", 0xFF14B8A6.toInt()),
+    SILVER("silver", dev.caraalink.R.string.car_paint_silver, "plata", 0xFFA7AAAD.toInt(), isLightSwatch = true),
+    LIGHT_GRAY("light_gray", dev.caraalink.R.string.car_paint_light_gray, "gris-claro", 0xFFE8ECEF.toInt(), isLightSwatch = true),
+    DARK_BLUE("dark_blue", dev.caraalink.R.string.car_paint_dark_blue, "azul-oscuro", 0xFF22272B.toInt()),
+    WHITE("white", dev.caraalink.R.string.car_paint_white, "blanco", 0xFFFFFFFF.toInt(), isLightSwatch = true),
+    DARK_GRAY("dark_gray", dev.caraalink.R.string.car_paint_dark_gray, "gris-oscuro", 0xFF3A3D40.toInt()),
+    BLACK("black", dev.caraalink.R.string.car_paint_black, "negro", 0xFF0B0B0C.toInt()),
+    RED("red", dev.caraalink.R.string.car_paint_red, "rojo", 0xFFB3121B.toInt()),
+    BLUE_GRAY("blue_gray", dev.caraalink.R.string.car_paint_blue_gray, "gris-azulado", 0xFF5A6570.toInt()),
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): CarPaintColor {
+            val clean = raw?.trim()?.lowercase() ?: return DARK_BLUE
+            entries.firstOrNull { it.key == clean }?.let { return it }
+            return when (clean) {
+                "blue" -> DARK_BLUE
+                "slate" -> DARK_GRAY
+                "teal" -> BLUE_GRAY
+                else -> DARK_BLUE
+            }
+        }
+    }
 }
 
 /**

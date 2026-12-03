@@ -87,6 +87,9 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     var picker by remember { mutableStateOf<ActivePicker?>(null) }
     var showProfilesSheet by remember { mutableStateOf(false) }
+    var showOverscanDialog by remember { mutableStateOf(false) }
+    var showHomeWorkDialog by remember { mutableStateOf(false) }
+    var showBtAutoDialog by remember { mutableStateOf(false) }
 
     fun notifyVideoChanged() {
         val reconnect = AaReconnectBus.onVideoSettingsChanged
@@ -97,10 +100,18 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
     }
 
     fun putString(key: String, value: String, triggersReconnect: Boolean) {
-        prefs.edit().putString(key, value).apply()
+        if (key == "speed_alert_limit") {
+            val parsed = value.toIntOrNull()?.coerceIn(0, 260) ?: 0
+            prefs.edit().putInt(key, parsed).apply()
+        } else {
+            prefs.edit().putString(key, value).apply()
+        }
         if (key == "aa_audio_route") {
             dev.caraalink.audio.CarAudioRouter.ensureMediaRoutingReady(context)
             dev.caraalink.audio.CarAudioRouter.refresh(context)
+        }
+        if (key == "cockpit_theme" || key == "day_night_mode") {
+            dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
         }
         version++
         if (triggersReconnect) notifyVideoChanged()
@@ -133,6 +144,13 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
     val audioRoute = remember(version) { prefs.getString("aa_audio_route", "bt_preferred") ?: "bt_preferred" }
     val autoCrop = remember(version) { prefs.getBoolean("aa_auto_crop", true) }
     val dayNight = remember(version) { prefs.getString("day_night_mode", "auto") ?: "auto" }
+    val cockpitTheme = remember(version) { AppSettings.cockpitTheme(context) }
+    val speedUnit = remember(version) { AppSettings.speedUnit(context) }
+    val speedAlert = remember(version) { AppSettings.speedAlertLimit(context) }
+    val overscan = remember(version) { AppSettings.carOverscan(context) }
+    val homeDest = remember(version) { AppSettings.homeDestination(context) }
+    val workDest = remember(version) { AppSettings.workDestination(context) }
+    val btAutoName = remember(version) { AppSettings.autoConnectBtName(context) }
 
     val autoReconnect = remember(version) { prefs.getBoolean("auto_reconnect_usb", true) }
     val drivingDimAuto = remember(version) { prefs.getBoolean("driving_dim_auto", false) }
@@ -179,6 +197,18 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
         ChoiceOption("auto", stringResource(R.string.settings_theme_auto)),
         ChoiceOption("day", stringResource(R.string.settings_theme_day)),
         ChoiceOption("night", stringResource(R.string.settings_theme_night)),
+    )
+    val cockpitThemeOpts = listOf(
+        ChoiceOption(AppSettings.CockpitTheme.AUTO.key, stringResource(R.string.cockpit_theme_auto)),
+        ChoiceOption(AppSettings.CockpitTheme.BLUEPRINT.key, stringResource(R.string.cockpit_theme_blueprint)),
+        ChoiceOption(AppSettings.CockpitTheme.COSMOS.key, stringResource(R.string.cockpit_theme_cosmos)),
+        ChoiceOption(AppSettings.CockpitTheme.SUNSET.key, stringResource(R.string.cockpit_theme_sunset)),
+        ChoiceOption(AppSettings.CockpitTheme.AURORA.key, stringResource(R.string.cockpit_theme_aurora)),
+        ChoiceOption(AppSettings.CockpitTheme.DAYLIGHT.key, stringResource(R.string.cockpit_theme_daylight)),
+    )
+    val speedUnitOpts = listOf(
+        ChoiceOption("kmh", stringResource(R.string.cockpit_speed_unit_kmh)),
+        ChoiceOption("mph", stringResource(R.string.cockpit_speed_unit_mph)),
     )
 
     SubScreen(stringResource(R.string.settings_advanced), onBack) {
@@ -253,6 +283,58 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
                 valueLabel = themeOpts.firstOrNull { it.value == dayNight }?.label ?: dayNight,
                 onClick = { picker = ActivePicker.Choice("day_night_mode", themeTitle, themeOpts, dayNight, false) },
                 modifier = Modifier.testTag("adv_theme_row"),
+            )
+            DashDivider()
+            val cockpitThemeTitle = stringResource(R.string.cockpit_theme_title)
+            ChoiceRow(
+                title = cockpitThemeTitle,
+                valueLabel = cockpitThemeOpts.firstOrNull { it.value == cockpitTheme.key }?.label ?: cockpitTheme.key,
+                onClick = { picker = ActivePicker.Choice("cockpit_theme", cockpitThemeTitle, cockpitThemeOpts, cockpitTheme.key, false) },
+                modifier = Modifier.testTag("adv_cockpit_theme_row"),
+            )
+            DashDivider()
+            val unitLabel = stringResource(if (speedUnit == AppSettings.SpeedUnit.MPH) R.string.cockpit_speed_unit_mph else R.string.cockpit_speed_unit_kmh)
+            val speedUnitTitle = stringResource(R.string.settings_speed_unit_title)
+            ChoiceRow(
+                title = speedUnitTitle,
+                valueLabel = unitLabel,
+                onClick = {
+                    val cur = if (speedUnit == AppSettings.SpeedUnit.MPH) "mph" else "kmh"
+                    picker = ActivePicker.Choice("speed_unit", speedUnitTitle, speedUnitOpts, cur, false)
+                },
+            )
+            DashDivider()
+            val speedAlertTitle = stringResource(R.string.settings_speed_alert_title)
+            ChoiceRow(
+                title = speedAlertTitle,
+                valueLabel = if (speedAlert <= 0) stringResource(R.string.settings_speed_alert_off) else stringResource(R.string.settings_speed_alert_val, speedAlert, unitLabel),
+                onClick = { picker = ActivePicker.Number("speed_alert_limit", speedAlertTitle, speedAlert.toString(), false) },
+            )
+            DashDivider()
+            ChoiceRow(
+                title = stringResource(R.string.overscan_open),
+                valueLabel = if (overscan.hasAny) "${overscan.top}/${overscan.right}/${overscan.bottom}/${overscan.left} px" else "0 px",
+                onClick = { showOverscanDialog = true },
+            )
+            DashDivider()
+            ChoiceRow(
+                title = stringResource(R.string.settings_home_work_title),
+                valueLabel = if (homeDest.isNotBlank() || workDest.isNotBlank()) {
+                    stringResource(
+                        R.string.settings_home_work_desc,
+                        homeDest.ifBlank { stringResource(R.string.common_unset) },
+                        workDest.ifBlank { stringResource(R.string.common_unset) },
+                    )
+                } else {
+                    stringResource(R.string.settings_home_work_unset)
+                },
+                onClick = { showHomeWorkDialog = true },
+            )
+            DashDivider()
+            ChoiceRow(
+                title = stringResource(R.string.bt_auto_title),
+                valueLabel = if (btAutoName != null) stringResource(R.string.bt_auto_desc_set, btAutoName) else stringResource(R.string.bt_auto_desc_none),
+                onClick = { showBtAutoDialog = true },
             )
             DashDivider()
             ChoiceRow(
@@ -488,6 +570,24 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
         CarProfilesSheet(
             onDismiss = { showProfilesSheet = false },
             onProfileChanged = { version++ },
+        )
+    }
+    if (showOverscanDialog) {
+        OverscanCalibrationDialog(
+            onDismiss = { showOverscanDialog = false },
+            onSaved = { version++ },
+        )
+    }
+    if (showHomeWorkDialog) {
+        HomeWorkNavDialog(
+            onDismiss = { showHomeWorkDialog = false },
+            onSaved = { version++ },
+        )
+    }
+    if (showBtAutoDialog) {
+        BtAutoConnectDialog(
+            onDismiss = { showBtAutoDialog = false },
+            onSaved = { version++ },
         )
     }
 }

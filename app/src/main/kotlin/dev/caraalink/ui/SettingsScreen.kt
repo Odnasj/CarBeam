@@ -258,6 +258,7 @@ fun SettingsScreen(
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
                                     AppSettings.setDayNightMode(context, mode)
+                                    dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
                                     dayNightMode = mode
                                     showThemeDialog = false
                                 }
@@ -269,6 +270,7 @@ fun SettingsScreen(
                                 selected = dayNightMode == mode,
                                 onClick = {
                                     AppSettings.setDayNightMode(context, mode)
+                                    dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
                                     dayNightMode = mode
                                     showThemeDialog = false
                                 },

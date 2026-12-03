@@ -112,6 +112,7 @@ class CarDisplay(
 
     private fun showCurrent() {
         val display = carDisplay?.display ?: return
+        appliedOverscan = dev.caraalink.settings.AppSettings.carOverscan(context)
         presentation?.dismiss()
         presentation = try {
             when {
@@ -160,8 +161,23 @@ class CarDisplay(
         ev.recycle()
     }
 
+    private var appliedOverscan: dev.caraalink.settings.AppSettings.OverscanInsets? = null
+
     /** Draws the current screen again, so a still picture still gives the encoder a fresh frame. */
     fun redraw() = main.post { presentation?.window?.decorView?.invalidate() }
+
+    /** Refreshes cockpit visual theme and overscan margins live without tearing down the encoder. */
+    fun refreshDisplayPrefs() = main.post {
+        val currentOverscan = dev.caraalink.settings.AppSettings.carOverscan(context)
+        val cur = presentation
+        if (mode == Mode.COCKPIT && cur is CarCockpitPresentation && appliedOverscan == currentOverscan) {
+            cur.applyThemePalette()
+            cur.refreshDynamicValues()
+        } else {
+            appliedOverscan = currentOverscan
+            showCurrent()
+        }
+    }
 
     fun release() = main.post {
         presentation?.dismiss()

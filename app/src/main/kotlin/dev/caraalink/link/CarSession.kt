@@ -507,6 +507,7 @@ class CarSession(
             onOpenWeb = { url -> openWebMedia(url) },
             onReturnAa = { returnFromWebMedia() },
             onOpenCockpit = { openCockpit() },
+            onDisplayPrefsChanged = { display.refreshDisplayPrefs() },
             mode = display.mode,
             webUrl = null,
         )
@@ -577,7 +578,9 @@ class CarSession(
             android.view.KeyEvent.KEYCODE_ASSIST,
             android.view.KeyEvent.KEYCODE_SEARCH -> {
                 dev.caraalink.audio.CarAudioRouter.recordSteeringKey("VOICE ($key)")
-                dev.caraalink.audio.CarAudioRouter.triggerVoiceAssistant(context)
+                if (!dev.caraalink.voice.VoiceTriggerBus.trigger()) {
+                    dev.caraalink.audio.CarAudioRouter.triggerVoiceAssistant(context)
+                }
             }
             android.view.KeyEvent.KEYCODE_CALL,
             android.view.KeyEvent.KEYCODE_ENDCALL -> {

@@ -2,6 +2,7 @@ package dev.caraalink.ui.car3d
 
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -307,7 +308,12 @@ internal object Car3DProjector {
                 val r = ((paintArgb shr 16) and 0xFF) / 255f
                 val g = ((paintArgb shr 8) and 0xFF) / 255f
                 val b = (paintArgb and 0xFF) / 255f
-                MaterialShading(r, g, b, 0.55f, 34f, 0.42f)
+                val lum = 0.2126f * r + 0.7152f * g + 0.0722f * b
+                when {
+                    lum < 0.22f -> MaterialShading(r, g, b, 0.74f, 38f, 0.54f)
+                    lum > 0.72f -> MaterialShading(r * 0.88f, g * 0.88f, b * 0.88f, 0.48f, 34f, 0.34f)
+                    else -> MaterialShading(r, g, b, 0.60f, 34f, 0.44f)
+                }
             }
             Car3DMaterial.ROOF_GLASS -> MaterialShading(0.08f, 0.12f, 0.19f, 0.85f, 48f, 0.55f)
             Car3DMaterial.SIDE_GLASS -> MaterialShading(0.10f, 0.15f, 0.23f, 0.80f, 44f, 0.50f)
@@ -374,7 +380,7 @@ internal object Car3DProjector {
 fun InteractiveCar3DStage(
     style: CarBodyStyle,
     modifier: Modifier = Modifier,
-    paintColor: CarPaintColor = CarPaintColor.GLACIER_SILVER,
+    paintColor: CarPaintColor = CarPaintColor.DARK_BLUE,
     lightsOn: Boolean = true,
     autoRotate: Boolean = false,
     allowFreePitch: Boolean = false,
@@ -403,29 +409,38 @@ fun InteractiveCar3DStage(
     var yawDeg by remember { mutableFloatStateOf(initialYawDeg) }
     var pitchDeg by remember { mutableFloatStateOf(initialPitchDeg) }
     var zoom by remember { mutableFloatStateOf(1f) }
-    var angularVelocity by remember { mutableFloatStateOf(0f) }
+    var angularVelocityDegPerSec by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
+    val velocitySampler = remember { SwipeVelocitySampler() }
 
     val activeYaw = yawOverride ?: yawDeg
     val activePitch = pitchOverride ?: pitchDeg
     val activeZoom = zoomOverride ?: zoom
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
-    // Inertial fling & optional turntable auto-spin loop
-    LaunchedEffect(autoRotate, isDragging, yawOverride) {
+    // Framerate-independent inertial fling & optional turntable auto-spin loop
+    LaunchedEffect(
+        autoRotate,
+        isDragging,
+        yawOverride,
+        abs(angularVelocityDegPerSec) > AngularInertiaPhysics.STOP_VELOCITY_DEG_PER_SEC,
+    ) {
         if (yawOverride != null) return@LaunchedEffect
         var lastNanos = 0L
-        while (!isDragging && (autoRotate || abs(angularVelocity) > 0.08f)) {
+        while (
+            !isDragging &&
+            (autoRotate || abs(angularVelocityDegPerSec) > AngularInertiaPhysics.STOP_VELOCITY_DEG_PER_SEC)
+        ) {
             withFrameNanos { nanos ->
                 val dt = if (lastNanos == 0L) 0.016f else ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
                 lastNanos = nanos
-                if (abs(angularVelocity) > 0.08f) {
-                    yawDeg = (yawDeg + angularVelocity * dt * 60f) % 360f
-                    angularVelocity *= 0.93f
-                    if (abs(angularVelocity) <= 0.08f) angularVelocity = 0f
+                if (abs(angularVelocityDegPerSec) > AngularInertiaPhysics.STOP_VELOCITY_DEG_PER_SEC) {
+                    val step = AngularInertiaPhysics.step(angularVelocityDegPerSec, dt)
+                    yawDeg = AngularInertiaPhysics.normalizeDeg(yawDeg + step.deltaAngleDeg)
+                    angularVelocityDegPerSec = step.nextVelocityDegPerSec
                     onCameraChanged?.invoke(yawDeg, pitchDeg, zoom)
                 } else if (autoRotate) {
-                    yawDeg = (yawDeg + 22f * dt) % 360f
+                    yawDeg = AngularInertiaPhysics.normalizeDeg(yawDeg + 22f * dt)
                     onCameraChanged?.invoke(yawDeg, pitchDeg, zoom)
                 }
                 Unit
@@ -434,28 +449,35 @@ fun InteractiveCar3DStage(
     }
 
     val gestureModifier = if (allowFreePitch || allowPinchZoom) {
-        // Full 3D Showroom mode: free 2-axis orbit + pinch-to-zoom + tap
+        // Full 3D Showroom mode: free 2-axis orbit + pinch-to-zoom + tap + inertial release
         Modifier.pointerInput(allowPinchZoom) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 isDragging = true
-                angularVelocity = 0f
+                angularVelocityDegPerSec = 0f
+                velocitySampler.reset()
                 var moved = false
                 var totalDist = 0f
-                var lastDx = 0f
+                var releaseTimeNs = down.uptimeMillis * 1_000_000L
                 do {
                     val event = awaitPointerEvent(PointerEventPass.Main)
                     val pan = event.calculatePan()
                     val zoomDelta = if (allowPinchZoom) event.calculateZoom() else 1f
+                    val maxUptime = event.changes.maxOfOrNull { it.uptimeMillis }
+                    if (maxUptime != null) releaseTimeNs = maxUptime * 1_000_000L
+
                     if (abs(pan.x) > 0.1f || abs(pan.y) > 0.1f || abs(zoomDelta - 1f) > 0.005f) {
                         totalDist += abs(pan.x) + abs(pan.y)
                         if (totalDist > touchSlop) moved = true
-                        yawDeg = (yawDeg - pan.x * 0.45f) % 360f
+                        val deltaDeg = -pan.x * 0.45f
+                        yawDeg = AngularInertiaPhysics.normalizeDeg(yawDeg + deltaDeg)
                         pitchDeg = (pitchDeg + pan.y * 0.30f).coerceIn(-4f, 42f)
                         if (allowPinchZoom) {
                             zoom = (zoom * zoomDelta).coerceIn(0.75f, 1.65f)
                         }
-                        lastDx = -pan.x * 0.45f
+                        if (event.changes.count { it.pressed } <= 1) {
+                            velocitySampler.addSample(releaseTimeNs, deltaDeg)
+                        }
                         onCameraChanged?.invoke(yawDeg, pitchDeg, zoom)
                         if (moved) onUserRotated?.invoke()
                     }
@@ -463,26 +485,29 @@ fun InteractiveCar3DStage(
                 } while (event.changes.any { it.pressed })
                 isDragging = false
                 if (moved) {
-                    angularVelocity = lastDx.coerceIn(-8f, 8f)
+                    angularVelocityDegPerSec = velocitySampler.computeVelocityDegPerSec(releaseTimeNs)
                 } else {
                     onOpenShowroom?.invoke()
                 }
             }
         }
     } else {
-        // Inline Hero mode: horizontal drag rotates 360° smoothly while vertical swipes pass cleanly to page scroll
+        // Inline Hero mode: horizontal drag rotates 360° smoothly with inertia while vertical swipes pass to scroll
         Modifier.pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                angularVelocityDegPerSec = 0f
+                velocitySampler.reset()
                 var lockedHorizontal = false
                 var totalX = 0f
                 var totalY = 0f
-                var lastDx = 0f
                 var hadDrag = false
+                var releaseTimeNs = SystemClock.uptimeMillis() * 1_000_000L
 
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Main)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    releaseTimeNs = change.uptimeMillis * 1_000_000L
                     if (!change.pressed) break
 
                     val delta = change.positionChange()
@@ -493,7 +518,6 @@ fun InteractiveCar3DStage(
                         if (totalX > touchSlop && totalX >= totalY * 0.85f) {
                             lockedHorizontal = true
                             isDragging = true
-                            angularVelocity = 0f
                             hadDrag = true
                         } else if (totalY > touchSlop * 1.15f && totalY > totalX * 1.25f) {
                             // Vertical scroll intent: abort 3D capture so parent scroll handles smoothly
@@ -502,9 +526,10 @@ fun InteractiveCar3DStage(
                     }
 
                     if (lockedHorizontal) {
-                        yawDeg = (yawDeg - delta.x * 0.48f) % 360f
+                        val deltaDeg = -delta.x * 0.48f
+                        yawDeg = AngularInertiaPhysics.normalizeDeg(yawDeg + deltaDeg)
                         pitchDeg = (pitchDeg + delta.y * 0.16f).coerceIn(2f, 34f)
-                        lastDx = -delta.x * 0.48f
+                        velocitySampler.addSample(releaseTimeNs, deltaDeg)
                         change.consume()
                         onCameraChanged?.invoke(yawDeg, pitchDeg, zoom)
                         onUserRotated?.invoke()
@@ -512,7 +537,7 @@ fun InteractiveCar3DStage(
                 }
                 isDragging = false
                 if (hadDrag) {
-                    angularVelocity = lastDx.coerceIn(-9f, 9f)
+                    angularVelocityDegPerSec = velocitySampler.computeVelocityDegPerSec(releaseTimeNs)
                 } else if (totalX < touchSlop && totalY < touchSlop) {
                     onOpenShowroom?.invoke()
                 }

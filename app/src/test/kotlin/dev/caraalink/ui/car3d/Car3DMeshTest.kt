@@ -46,7 +46,7 @@ class Car3DMeshTest {
                         yawDeg = yaw.toFloat(),
                         pitchDeg = pitch,
                         zoom = 1.0f,
-                        paintArgb = CarPaintColor.GLACIER_SILVER.argb,
+                        paintArgb = CarPaintColor.DARK_BLUE.argb,
                         lightsOn = true,
                     )
                     assertTrue("Visible triangles expected at yaw=$yaw pitch=$pitch for $style", visibleCount > 50)
@@ -63,5 +63,30 @@ class Car3DMeshTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun geelyEightColorPaletteShadesCleanlyAndResolvesLegacyKeys() {
+        assertEquals(8, CarPaintColor.entries.size)
+        val mesh = Car3DMeshFactory.getMesh(CarBodyStyle.SEDAN)
+        val buffers = Car3DRenderBuffers(mesh)
+        for (paint in CarPaintColor.entries) {
+            val count = Car3DProjector.projectAndShade(
+                mesh = mesh,
+                buffers = buffers,
+                width = 800f,
+                height = 480f,
+                yawDeg = 38f,
+                pitchDeg = 13f,
+                zoom = 1.0f,
+                paintArgb = paint.argb,
+                lightsOn = true,
+            )
+            assertTrue("Expected shaded triangles for $paint", count > 100)
+        }
+        assertEquals(CarPaintColor.RED, CarPaintColor.fromKey("red"))
+        assertEquals(CarPaintColor.DARK_BLUE, CarPaintColor.fromKey("blue"))
+        assertEquals(CarPaintColor.DARK_GRAY, CarPaintColor.fromKey("slate"))
+        assertEquals(CarPaintColor.DARK_BLUE, CarPaintColor.fromKey(null))
     }
 }

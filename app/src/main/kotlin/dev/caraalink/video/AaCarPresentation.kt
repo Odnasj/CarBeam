@@ -52,7 +52,13 @@ class AaCarPresentation(
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
+        val overscan = dev.caraalink.settings.AppSettings.carOverscan(context)
+        val root = FrameLayout(context).apply {
+            setBackgroundColor(Color.BLACK)
+            if (overscan.hasAny) {
+                setPadding(dp(overscan.left), dp(overscan.top), dp(overscan.right), dp(overscan.bottom))
+            }
+        }
         val area = FrameLayout(context)
         val texture = TextureView(context)
         // The handshake can take a while; say so until the first frame lands instead of showing black.

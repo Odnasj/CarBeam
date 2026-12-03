@@ -154,6 +154,7 @@ fun StreamingHubCard(
     val colors = CarBeamThemeTokens.colors
     val mediaState by CarMediaBridge.state.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var showRemoteDialog by rememberSaveable { mutableStateOf(false) }
     var selectedCategory by rememberSaveable { mutableStateOf(StreamingCategory.ALL) }
 
     val installedMap = remember(context) {
@@ -294,6 +295,28 @@ fun StreamingHubCard(
                     )
                 }
             }
+            if (mediaState.mode == CarDisplay.Mode.MEDIA_WEB) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showRemoteDialog = true },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colors.accentSoft.copy(alpha = 0.35f),
+                        contentColor = colors.accent,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("streaming_web_remote_button"),
+                ) {
+                    Text(
+                        stringResource(R.string.web_remote_open),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -419,6 +442,13 @@ fun StreamingHubCard(
                 onUpdateConfig(config.addShortcut(label, type, target))
                 showAddDialog = false
             },
+        )
+    }
+    if (showRemoteDialog) {
+        val label = mediaState.activeWebTitle ?: mediaState.activeWebUrl ?: stringResource(R.string.streaming_web_badge)
+        WebRemoteDialog(
+            pageLabel = label,
+            onDismiss = { showRemoteDialog = false },
         )
     }
 }

@@ -55,21 +55,23 @@ import androidx.compose.ui.window.DialogProperties
 import dev.caraalink.R
 import dev.caraalink.car.CarBodyStyle
 import dev.caraalink.car.CarImageStore
+import dev.caraalink.car.GeelyOfficialModel
 import dev.caraalink.car.ResolvedCarVisual
+import dev.caraalink.settings.AppSettings
 import dev.caraalink.ui.theme.CarBeamDarkColors
 import dev.caraalink.ui.theme.OutfitFontFamily
 import kotlin.math.roundToInt
 
 /**
- * Full-screen interactive 360° 3D EV Showroom modal allowing free 2-axis orbit,
- * pinch-to-zoom, turntable auto-rotation, LED lightbars toggle, paint finishes,
- * and instant CarBodyStyle selection synced to the active CarProfile.
+ * Full-screen interactive 360° Showroom modal displaying Geely's official exterior 360°
+ * WebP galleries (or the built-in 3D vehicle fallback) with 8 Geely paint swatches,
+ * model/style chips, and real-time sync with the projected car display.
  */
 @Composable
 fun Car3DShowroomDialog(
     visual: ResolvedCarVisual,
     activeProfileName: String,
-    initialPaint: CarPaintColor = CarPaintColor.GLACIER_SILVER,
+    initialPaint: CarPaintColor = CarPaintColor.DARK_BLUE,
     onPaintSelected: (CarPaintColor) -> Unit = {},
     onStyleUpdated: () -> Unit,
     onOpenProfiles: () -> Unit,
@@ -78,11 +80,16 @@ fun Car3DShowroomDialog(
     val context = LocalContext.current
     val dark = CarBeamDarkColors
 
+    var preferOfficial by remember { mutableStateOf(AppSettings.preferOfficialGeely360(context)) }
+    var selectedModelKey by remember { mutableStateOf(AppSettings.geelyModelKey(context)) }
+    val resolvedModel = remember(visual.detected, selectedModelKey) {
+        GeelyOfficialModel.resolve(visual.detected, selectedModelKey)
+    }
     var selectedStyle by remember(visual.style) { mutableStateOf(visual.style) }
     var selectedPaint by remember(initialPaint) { mutableStateOf(initialPaint) }
     var lightsOn by remember { mutableStateOf(true) }
-    var autoRotate by remember { mutableStateOf(true) }
-    var yawReadout by remember { mutableFloatStateOf(38f) }
+    var autoRotate by remember { mutableStateOf(false) }
+    var yawReadout by remember { mutableFloatStateOf(210f) }
     var zoomReadout by remember { mutableFloatStateOf(1f) }
     var resetSignal by remember { mutableStateOf(0) }
 
@@ -116,7 +123,11 @@ fun Car3DShowroomDialog(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = visual.detected.displayName ?: stringResource(selectedStyle.labelRes),
+                            text = if (preferOfficial) {
+                                visual.detected.displayName ?: resolvedModel.displayName
+                            } else {
+                                visual.detected.displayName ?: stringResource(selectedStyle.labelRes)
+                            },
                             fontFamily = OutfitFontFamily,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
@@ -171,23 +182,22 @@ fun Car3DShowroomDialog(
                         .weight(1f),
                 ) {
                     androidx.compose.runtime.key(resetSignal) {
-                        InteractiveCar3DStage(
-                            style = selectedStyle,
+                        GeelyOfficial360Stage(
+                            model = resolvedModel,
+                            paintColor = selectedPaint,
+                            fallbackBodyStyle = if (preferOfficial) resolvedModel.preferredBodyStyle else selectedStyle,
+                            preferOfficial = preferOfficial,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("showroom_3d_stage"),
-                            paintColor = selectedPaint,
                             lightsOn = lightsOn,
                             autoRotate = autoRotate,
                             allowFreePitch = true,
                             allowPinchZoom = true,
-                            showOrbitRing = true,
+                            showOrbitRing = !preferOfficial,
                             show360Badge = false,
-                            initialYawDeg = 38f,
-                            initialPitchDeg = 15f,
-                            onCameraChanged = { yaw, _, zoom ->
+                            onAngleReadout = { yaw ->
                                 yawReadout = ((yaw % 360f) + 360f) % 360f
-                                zoomReadout = zoom
                             },
                             onUserRotated = {
                                 if (autoRotate) autoRotate = false
@@ -249,6 +259,19 @@ fun Car3DShowroomDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ShowroomTogglePill(
+                            label = stringResource(if (preferOfficial) R.string.car_360_official_btn else R.string.car_3d_use_3d_btn),
+                            painter = painterResource(R.drawable.ic_car),
+                            active = preferOfficial,
+                            onClick = {
+                                preferOfficial = !preferOfficial
+                                AppSettings.setPreferOfficialGeely360(context, preferOfficial)
+                                onStyleUpdated()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("showroom_mode_toggle"),
+                        )
+                        ShowroomTogglePill(
                             label = stringResource(R.string.car_3d_auto_spin),
                             painter = painterResource(R.drawable.ic_3d_rotation),
                             active = autoRotate,
@@ -258,98 +281,56 @@ fun Car3DShowroomDialog(
                                 .testTag("showroom_spin_toggle"),
                         )
                         ShowroomTogglePill(
-                            label = stringResource(R.string.car_3d_lights),
-                            painter = painterResource(R.drawable.ic_lightbulb),
-                            active = lightsOn,
-                            onClick = { lightsOn = !lightsOn },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("showroom_lights_toggle"),
-                        )
-                        ShowroomTogglePill(
-                            label = stringResource(R.string.profiles_title),
-                            painter = painterResource(R.drawable.ic_tune),
-                            active = false,
+                            label = if (preferOfficial) stringResource(R.string.profiles_title) else stringResource(R.string.car_3d_lights),
+                            painter = painterResource(if (preferOfficial) R.drawable.ic_tune else R.drawable.ic_lightbulb),
+                            active = !preferOfficial && lightsOn,
                             onClick = {
-                                onDismiss()
-                                onOpenProfiles()
+                                if (preferOfficial) {
+                                    onDismiss()
+                                    onOpenProfiles()
+                                } else {
+                                    lightsOn = !lightsOn
+                                }
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("showroom_profiles_btn"),
+                                .testTag("showroom_secondary_toggle"),
                         )
                     }
 
-                    // EV Paint Swatches
-                    Row(
+                    // Geely 8-Color Paint Swatches + Active Color Name
+                    GeelyColorSelectorBar(
+                        selected = selectedPaint,
+                        labelColor = dark.textPrimary,
+                        ringAccentColor = dark.info,
+                        onSelect = { paint ->
+                            selectedPaint = paint
+                            onPaintSelected(paint)
+                        },
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.car_3d_paint_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = dark.textSecondary,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            for (paint in CarPaintColor.entries) {
-                                val selected = paint == selectedPaint
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(paint.argb))
-                                        .border(
-                                            width = if (selected) 2.5.dp else 1.dp,
-                                            color = if (selected) dark.info else Color.White.copy(alpha = 0.28f),
-                                            shape = CircleShape,
-                                        )
-                                        .clickable {
-                                            selectedPaint = paint
-                                            onPaintSelected(paint)
-                                        }
-                                        .testTag("showroom_paint_${paint.key}"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (selected) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = paint.labelResName,
-                                            tint = if (paint == CarPaintColor.MIDNIGHT_SLATE) Color.White else Color(0xFF0F172A),
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                        tagPrefix = "showroom_paint",
+                    )
 
-                    // Body Style Selector (persisted to active CarProfile)
+                    // Geely Model Selector (when Official 360° is active) or Body Style Selector (3D fallback)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        for (style in CarBodyStyle.entries) {
-                            val selected = selectedStyle == style
+                        if (preferOfficial) {
+                            val isAutoModel = selectedModelKey.equals("auto", ignoreCase = true)
                             FilterChip(
-                                selected = selected,
+                                selected = isAutoModel,
                                 onClick = {
-                                    selectedStyle = style
-                                    CarImageStore.saveSelection(context, activeProfileName, style.key)
+                                    selectedModelKey = "auto"
+                                    AppSettings.setGeelyModelKey(context, "auto")
                                     onStyleUpdated()
                                 },
-                                leadingIcon = if (selected) {
-                                    {
-                                        Icon(
-                                            Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
+                                leadingIcon = if (isAutoModel) {
+                                    { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                 } else null,
-                                label = { Text(stringResource(style.labelRes)) },
+                                label = { Text(stringResource(R.string.car_360_model_auto)) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = dark.cardElevated,
                                     labelColor = dark.textSecondary,
@@ -359,12 +340,77 @@ fun Car3DShowroomDialog(
                                 ),
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
-                                    selected = selected,
+                                    selected = isAutoModel,
                                     borderColor = dark.cardBorder,
                                     selectedBorderColor = dark.info.copy(alpha = 0.6f),
                                 ),
-                                modifier = Modifier.testTag("showroom_style_${style.key}"),
+                                modifier = Modifier.testTag("showroom_model_auto"),
                             )
+                            for (m in GeelyOfficialModel.entries) {
+                                val selected = !isAutoModel && resolvedModel == m
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        selectedModelKey = m.slug
+                                        AppSettings.setGeelyModelKey(context, m.slug)
+                                        onStyleUpdated()
+                                    },
+                                    leadingIcon = if (selected) {
+                                        { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    label = { Text(m.displayName) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = dark.cardElevated,
+                                        labelColor = dark.textSecondary,
+                                        selectedContainerColor = dark.accentSoft,
+                                        selectedLabelColor = dark.info,
+                                        selectedLeadingIconColor = dark.info,
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = dark.cardBorder,
+                                        selectedBorderColor = dark.info.copy(alpha = 0.6f),
+                                    ),
+                                    modifier = Modifier.testTag("showroom_model_${m.slug}"),
+                                )
+                            }
+                        } else {
+                            for (style in CarBodyStyle.entries) {
+                                val selected = selectedStyle == style
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        selectedStyle = style
+                                        CarImageStore.saveSelection(context, activeProfileName, style.key)
+                                        onStyleUpdated()
+                                    },
+                                    leadingIcon = if (selected) {
+                                        {
+                                            Icon(
+                                                Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else null,
+                                    label = { Text(stringResource(style.labelRes)) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = dark.cardElevated,
+                                        labelColor = dark.textSecondary,
+                                        selectedContainerColor = dark.accentSoft,
+                                        selectedLabelColor = dark.info,
+                                        selectedLeadingIconColor = dark.info,
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = dark.cardBorder,
+                                        selectedBorderColor = dark.info.copy(alpha = 0.6f),
+                                    ),
+                                    modifier = Modifier.testTag("showroom_style_${style.key}"),
+                                )
+                            }
                         }
                     }
                 }

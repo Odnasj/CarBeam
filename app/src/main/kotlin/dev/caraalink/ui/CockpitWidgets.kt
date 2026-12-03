@@ -168,16 +168,22 @@ fun CockpitTelemetryRibbon(
                     .padding(horizontal = 10.dp, vertical = 8.dp)
                     .testTag("cockpit_speed_tile"),
             ) {
+                val speedUnit = remember(perfTick) { AppSettings.speedUnit(context) }
+                val displaySpeed = telemetry.speedKmh?.let { kmh ->
+                    if (speedUnit == AppSettings.SpeedUnit.MPH) (kmh * 0.621371f).toInt() else kmh
+                }
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        telemetry.speedKmh?.toString() ?: "--",
+                        displaySpeed?.toString() ?: "--",
                         fontFamily = OutfitFontFamily,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (telemetry.speedKmh != null) colors.accent else colors.textPrimary,
+                        color = if (displaySpeed != null) colors.accent else colors.textPrimary,
                     )
                     Text(
-                        stringResource(R.string.cockpit_speed_unit),
+                        stringResource(
+                            if (speedUnit == AppSettings.SpeedUnit.MPH) R.string.cockpit_speed_unit_mph else R.string.cockpit_speed_unit,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textSecondary,
                         modifier = Modifier.padding(bottom = 3.dp),
