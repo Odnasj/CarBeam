@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.google.gms.google-services")
 }
 
 /** Release signing comes from the gitignored keystore.properties. Without it, release builds come out unsigned. */
@@ -20,7 +21,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "io.github.alimorgaan.aabridge"
+        applicationId = "com.carbeam"
         minSdk = 29
         targetSdk = 34
         versionCode = 7
@@ -38,13 +39,8 @@ android {
     }
 
     signingConfigs {
-        // Committed on purpose (see .gitignore) so every debug build --
-        // local, CI, anyone's machine -- signs with the same key. Without
-        // this, each environment's auto-generated ~/.android/debug.keystore
-        // differs, so swapping a locally-built APK for a CI-built one (or
-        // vice versa) fails to install with INSTALL_FAILED_UPDATE_INCOMPATIBLE.
-        getByName("debug") {
-            storeFile = file("debug.keystore")
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
@@ -58,6 +54,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debugConfig")
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
@@ -85,8 +84,18 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.activity:activity-compose:1.9.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-auth")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.11.0")
+    testImplementation("org.json:json:20240303")
 }

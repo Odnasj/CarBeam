@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "BugReport": {
+      "title": "Bug Report",
+      "description": "User-submitted diagnostic report with device metadata and bounded diagnostic log excerpt.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who submitted the report."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["CONNECTION", "VIDEO_AUDIO", "USB", "WIRELESS", "STREAMING", "OTHER"],
+          "description": "Issue category selected by the user."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short summary of the issue (3-120 chars)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed user description of what happened (5-1500 chars)."
+        },
+        "deviceModel": {
+          "type": "string",
+          "description": "Phone manufacturer and model."
+        },
+        "androidVersion": {
+          "type": "string",
+          "description": "Android OS release and SDK level."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "CarBeam versionName and git SHA."
+        },
+        "connectionSummary": {
+          "type": "string",
+          "description": "Snapshot summary of connection phase, link type, and last error."
+        },
+        "logExcerpt": {
+          "type": "string",
+          "description": "Tail excerpt of DiagnosticLogger output (up to 64000 chars)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["submitted"],
+          "description": "Initial report status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "category",
+        "title",
+        "description",
+        "deviceModel",
+        "androidVersion",
+        "appVersion",
+        "connectionSummary",
+        "logExcerpt",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/bugReports/{reportId}": {
+      "schema": {
+        "$ref": "#/entities/BugReport"
+      },
+      "description": "Per-user bug reports and diagnostic log excerpts."
+    }
+  }
+}

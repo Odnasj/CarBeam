@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import dev.caraalink.R
+import dev.caraalink.support.SupportAsk
 
 enum class CarScreen { WAITING, STARTING, NOT_RESPONDING, CLOSED, SUPPORT }
 
@@ -27,8 +28,6 @@ class CarStatusPresentation(
     display: Display,
     private val screen: CarScreen,
     private val onOpenAa: () -> Unit,
-    /** Which payment the support page shows; Developer tools overrides it to capture both. */
-    private val egypt: Boolean = dev.caraalink.support.SupportAsk.inEgypt(context),
 ) : Presentation(context, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,7 +48,6 @@ class CarStatusPresentation(
             CarScreen.CLOSED -> R.string.car_closed_title
             CarScreen.SUPPORT -> R.string.support_if_helped
         }
-        // Amber when the driver has to act, as on the phone.
         val needsDriver = screen == CarScreen.WAITING || screen == CarScreen.NOT_RESPONDING
         column.addView(text(title, 30f, if (needsDriver) AMBER else TEXT, bold = true))
         when (screen) {
@@ -111,7 +109,7 @@ class CarStatusPresentation(
         setPadding(dp(12), 0, dp(12), 0)
     }
 
-    /** Monthly support page: Arabic text on the right, the two QR codes on the left. */
+    /** Localized support page displaying user's PayPal handle if configured. */
     private fun supportPage(): View {
         val words = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -120,8 +118,8 @@ class CarStatusPresentation(
             addView(text(R.string.car_support_line, 20f, MUTED))
             addView(openButton(R.string.car_support_open_aa), spaced(top = dp(28)))
         }
-        val codes = if (egypt) instapayCard() else paypalCard()
-        // Portrait car screens are too narrow for text beside the codes, so stack them.
+        val paypalUrl = SupportAsk.effectivePaypalUrl(context)
+        val codes = paypalCard(paypalUrl)
         val portrait = context.resources.displayMetrics.run { heightPixels > widthPixels }
         val row = LinearLayout(context).apply {
             orientation = if (portrait) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -129,53 +127,57 @@ class CarStatusPresentation(
             setPadding(dp(32), dp(24), dp(32), dp(24))
             if (portrait) {
                 addView(words)
-                addView(codes, spaced(top = dp(40)))
+                if (codes != null) addView(codes, spaced(top = dp(32)))
             } else {
                 addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(codes)
+                if (codes != null) addView(codes)
             }
         }
         return FrameLayout(context).apply {
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
             setBackgroundColor(BACKGROUND)
             addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
     }
 
-    /** InstaPay's own QR card for alimorgangranite@instapay: its logo, handle and signed link. */
-    private fun instapayCard() = ImageView(context).apply {
-        setImageResource(R.drawable.instapay_card)
-        adjustViewBounds = true
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(CARD_DP))
-        background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(14).toFloat() }
-        clipToOutline = true
-    }
-
-    /** A white card in the same style: PayPal's logo, the paypal.me QR code and the link. */
-    private fun paypalCard() = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(dp(20), dp(18), dp(20), dp(16))
-        background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(14).toFloat() }
-        addView(ImageView(context).apply { setImageResource(R.drawable.paypal_logo); adjustViewBounds = true },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)))
-        addView(ImageView(context).apply { setImageResource(R.drawable.qr_paypal) },
-            LinearLayout.LayoutParams(dp(QR_DP), dp(QR_DP)).apply { topMargin = dp(10) })
-        addView(TextView(context).apply {
-            text = "paypal.me/alimorgaan"
-            textSize = 15f
-            setTextColor(Color.parseColor("#1E2A3A"))
-            typeface = Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+    private fun paypalCard(paypalUrl: String?): View? {
+        if (paypalUrl.isNullOrBlank()) return null
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(20), dp(24), dp(20))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(16).toFloat()
+            }
+            addView(
+                ImageView(context).apply {
+                    setImageResource(R.drawable.paypal_logo)
+                    adjustViewBounds = true
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)),
+            )
+            addView(
+                TextView(context).apply {
+                    text = SupportAsk.paypalDisplayLabel(paypalUrl)
+                    textSize = 18f
+                    setTextColor(Color.parseColor("#1E2A3A"))
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(12)
+                },
+            )
+        }
     }
 
     private fun openButton(label: Int = R.string.car_open_aa) = TextView(context).apply {
         setText(label)
         textSize = 22f
-        setTextColor(Color.WHITE)
+        setTextColor(Color.parseColor("#07132B"))
         typeface = Typeface.DEFAULT_BOLD
         setPadding(dp(40), dp(18), dp(40), dp(18))
-        background = GradientDrawable().apply { setColor(BRAND); cornerRadius = dp(40).toFloat() }
+        background = GradientDrawable().apply { setColor(ACCENT); cornerRadius = dp(40).toFloat() }
         isClickable = true
         setOnClickListener { onOpenAa() }
     }
@@ -188,17 +190,12 @@ class CarStatusPresentation(
     ).toInt()
 
     private companion object {
-        // The phone's O21 dashboard palette (ui/theme/Theme.kt Dash).
-        val BACKGROUND = Color.parseColor("#0A0E12")
-        val SURFACE = Color.parseColor("#121A20")
-        val HIGHLIGHT = Color.parseColor("#0F2A2E")
-        val ACCENT = Color.parseColor("#5EEAD4")
-        val BRAND = Color.parseColor("#0D9488")
-        val MUTED = Color.parseColor("#8AA3A8")
-        val TEXT = Color.parseColor("#E8F1F2")
-        val AMBER = Color.parseColor("#FBBF24")
-        // About 5 car pixels per QR module, so a phone camera picks it up from the passenger seat.
-        const val QR_DP = 200
-        const val CARD_DP = 360
+        val BACKGROUND = Color.parseColor("#0A0C15")
+        val SURFACE = Color.parseColor("#161B2E")
+        val HIGHLIGHT = Color.parseColor("#18294F")
+        val ACCENT = Color.parseColor("#5EA8FF")
+        val MUTED = Color.parseColor("#98A4C7")
+        val TEXT = Color.parseColor("#F4F6FC")
+        val AMBER = Color.parseColor("#FF8A4C")
     }
 }

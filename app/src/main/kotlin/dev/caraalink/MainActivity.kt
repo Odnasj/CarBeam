@@ -6,7 +6,7 @@ import android.hardware.usb.UsbManager
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -20,19 +20,24 @@ import dev.caraalink.aa.AaVersionProbe
 import dev.caraalink.service.UsbLinkForegroundService
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.ui.AboutScreen
+import dev.caraalink.ui.AdvancedSettingsScreen
+import dev.caraalink.ui.BugReportScreen
 import dev.caraalink.ui.HelpScreen
 import dev.caraalink.ui.HomeScreen
+import dev.caraalink.ui.LanguageScreen
 import dev.caraalink.ui.NearbyCarsScreen
+import dev.caraalink.ui.QuickDiagnosticsScreen
 import dev.caraalink.ui.SettingsScreen
 import dev.caraalink.ui.SetupScreen
 import dev.caraalink.ui.SupportDialog
+import dev.caraalink.ui.TutorialScreen
 import dev.caraalink.support.SupportAsk
 import dev.caraalink.ui.theme.AaBridgeTheme
 
-enum class Screen { SETUP, HOME, SETTINGS, HELP, ABOUT, NEARBY }
+enum class Screen { LANGUAGE, TUTORIAL, SETUP, HOME, SETTINGS, ADVANCED_SETTINGS, HELP, ABOUT, NEARBY, DIAGNOSTICS, BUG_REPORT }
 
 /** The phone app: one Compose activity; also where Android sends the car's USB attach. */
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
@@ -40,6 +45,7 @@ class MainActivity : ComponentActivity() {
 
     private var supportBanner by mutableStateOf(false)
     private var supportPopup by mutableStateOf(false)
+    private var supportEditMode by mutableStateOf(false)
     // Set where the intent arrives (onCreate/onNewIntent), read in onResume: onStart runs before onNewIntent.
     private var carLaunchPending = false
 
@@ -58,43 +64,109 @@ class MainActivity : ComponentActivity() {
         maybeAutoStartOnAttach(intent, recreated = savedInstanceState != null)
         maybeStartAaTls(intent)
         carLaunchPending = launchedByCar(intent)
-        val firstScreen = if (AppSettings.setupComplete(this)) Screen.HOME else Screen.SETUP
+        val firstScreen = when {
+            !AppSettings.languageSelected(this) -> Screen.LANGUAGE
+            !AppSettings.setupComplete(this) -> Screen.SETUP
+            else -> Screen.HOME
+        }
         setContent {
             AaBridgeTheme {
                 var screen by rememberSaveable { mutableStateOf(firstScreen) }
                 var fromSettings by rememberSaveable { mutableStateOf(false) }
                 var nearbyFrom by rememberSaveable { mutableStateOf(Screen.HOME) }
+                var tutorialReturnTo by rememberSaveable { mutableStateOf<Screen?>(null) }
+                var diagnosticsReturnTo by rememberSaveable { mutableStateOf(Screen.HOME) }
+                var bugReportReturnTo by rememberSaveable { mutableStateOf(Screen.HOME) }
+
                 val back = {
-                    screen = when {
-                        screen == Screen.NEARBY -> nearbyFrom
-                        fromSettings && (screen == Screen.HELP || screen == Screen.ABOUT) -> Screen.SETTINGS
+                    screen = when (screen) {
+                        Screen.NEARBY -> nearbyFrom
+                        Screen.TUTORIAL -> tutorialReturnTo ?: Screen.HOME
+                        Screen.DIAGNOSTICS -> diagnosticsReturnTo
+                        Screen.BUG_REPORT -> bugReportReturnTo
+                        Screen.ADVANCED_SETTINGS -> Screen.SETTINGS
+                        Screen.HELP, Screen.ABOUT, Screen.LANGUAGE -> if (fromSettings) Screen.SETTINGS else Screen.HOME
                         else -> Screen.HOME
                     }
                     if (screen == Screen.HOME) fromSettings = false
                 }
                 val openNearby = { from: Screen -> nearbyFrom = from; screen = Screen.NEARBY }
-                BackHandler(enabled = screen != Screen.HOME && screen != Screen.SETUP) { back() }
+                val openTutorial = { from: Screen -> tutorialReturnTo = from; screen = Screen.TUTORIAL }
+                val openDiagnostics = { from: Screen -> diagnosticsReturnTo = from; screen = Screen.DIAGNOSTICS }
+                val openBugReport = { from: Screen -> bugReportReturnTo = from; screen = Screen.BUG_REPORT }
+
+                val onboardingTutorial = screen == Screen.TUTORIAL && tutorialReturnTo == null
+                BackHandler(
+                    enabled = screen != Screen.HOME &&
+                        screen != Screen.SETUP &&
+                        !onboardingTutorial &&
+                        !(screen == Screen.LANGUAGE && !fromSettings),
+                ) { back() }
+
                 when (screen) {
-                    Screen.SETUP -> SetupScreen(onDone = { screen = Screen.HOME }, onOpenNearby = { openNearby(Screen.SETUP) })
+                    Screen.LANGUAGE -> LanguageScreen(
+                        isOnboarding = !fromSettings,
+                        onBack = if (fromSettings) back else null,
+                        onContinue = {
+                            screen = when {
+                                fromSettings -> Screen.SETTINGS
+                                AppSettings.setupComplete(this@MainActivity) -> Screen.HOME
+                                else -> Screen.SETUP
+                            }
+                            if (screen != Screen.SETTINGS) fromSettings = false
+                        },
+                    )
+                    Screen.TUTORIAL -> TutorialScreen(
+                        isOnboarding = tutorialReturnTo == null,
+                        onDone = {
+                            screen = tutorialReturnTo ?: Screen.HOME
+                        },
+                        onOpenNearby = { openNearby(Screen.TUTORIAL) },
+                    )
+                    Screen.SETUP -> SetupScreen(
+                        onDone = { screen = Screen.HOME },
+                        onOpenNearby = { openNearby(Screen.SETUP) },
+                        isReviewMode = false,
+                    )
                     Screen.HOME -> HomeScreen(
                         onOpenSettings = { screen = Screen.SETTINGS },
                         onOpenNearby = { openNearby(Screen.HOME) },
                         showSupportBanner = supportBanner,
-                        onOpenSupport = { supportPopup = true },
+                        onOpenSupport = { supportEditMode = false; supportPopup = true },
+                        onOpenTutorial = { openTutorial(Screen.HOME) },
+                        onOpenDiagnostics = { openDiagnostics(Screen.HOME) },
+                        onOpenBugReport = { openBugReport(Screen.HOME) },
                     )
                     Screen.SETTINGS -> SettingsScreen(
                         onBack = back,
+                        onLanguage = { fromSettings = true; screen = Screen.LANGUAGE },
                         onHelp = { fromSettings = true; screen = Screen.HELP },
                         onAbout = { fromSettings = true; screen = Screen.ABOUT },
-                        onSupport = { supportPopup = true },
+                        onSupport = { supportEditMode = false; supportPopup = true },
+                        onConfigurePaypal = { supportEditMode = true; supportPopup = true },
+                        onOpenTutorial = { openTutorial(Screen.SETTINGS) },
+                        onOpenDiagnostics = { openDiagnostics(Screen.SETTINGS) },
+                        onOpenBugReport = { openBugReport(Screen.SETTINGS) },
+                        onOpenAdvanced = { screen = Screen.ADVANCED_SETTINGS },
                     )
-                    Screen.HELP -> HelpScreen(onBack = back, onRunSetup = { fromSettings = false; screen = Screen.SETUP })
+                    Screen.ADVANCED_SETTINGS -> AdvancedSettingsScreen(onBack = back)
+                    Screen.HELP -> HelpScreen(
+                        onBack = back,
+                        onRunSetup = { fromSettings = false; screen = Screen.SETUP },
+                        onOpenTutorial = { openTutorial(Screen.HELP) },
+                    )
                     Screen.ABOUT -> AboutScreen(onBack = back)
                     Screen.NEARBY -> NearbyCarsScreen(onBack = back, onConnecting = { screen = Screen.HOME })
+                    Screen.DIAGNOSTICS -> QuickDiagnosticsScreen(
+                        onBack = back,
+                        onOpenBugReport = { openBugReport(Screen.DIAGNOSTICS) },
+                    )
+                    Screen.BUG_REPORT -> BugReportScreen(onBack = back)
                 }
                 if (supportPopup) SupportDialog(
-                    onDismiss = { supportPopup = false },
+                    onDismiss = { supportPopup = false; supportEditMode = false },
                     onSupported = { markSupported() },
+                    startInEditMode = supportEditMode,
                 )
             }
         }
@@ -104,11 +176,11 @@ class MainActivity : ComponentActivity() {
      * Debug-build-only headless entry point for the AA TLS receiver, so it can
      * be driven over adb rather than by tapping Developer Tools:
      *
-     *   adb shell am start -n io.github.alimorgaan.aabridge/dev.caraalink.MainActivity --es aa_tls start \
+     *   adb shell am start -n com.carbeam/dev.caraalink.MainActivity --es aa_tls start \
      *       [--es aa_mode dial|listen] [--es aa_role server|client|auto] \
      *       [--ei aa_port 5277] [--es aa_host 127.0.0.1]
      *
-     *   adb shell am start -n io.github.alimorgaan.aabridge/dev.caraalink.MainActivity --es aa_tls stop
+     *   adb shell am start -n com.carbeam/dev.caraalink.MainActivity --es aa_tls stop
      *
      * Refuses to do anything outside a debuggable build, so a release APK
      * can't be poked into opening a listener from the shell.

@@ -1,6 +1,8 @@
 package dev.caraalink.support
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,12 +25,26 @@ class SupportAskTest {
     }
 
     @Test
-    fun egyptComesFromTheSimThenTheNetworkThenTheTimeZone() {
-        assertTrue(SupportAsk.inEgypt(simCountry = "EG", networkCountry = "sa", timeZoneId = "Asia/Riyadh"))
-        assertFalse(SupportAsk.inEgypt(simCountry = "ae", networkCountry = "eg", timeZoneId = "Africa/Cairo"))
-        assertTrue(SupportAsk.inEgypt(simCountry = "", networkCountry = "eg", timeZoneId = "Europe/Paris"))
-        assertTrue(SupportAsk.inEgypt(simCountry = null, networkCountry = null, timeZoneId = "Africa/Cairo"))
-        assertFalse(SupportAsk.inEgypt(simCountry = null, networkCountry = "", timeZoneId = "Africa/Tunis"))
+    fun normalizesValidPaypalLinksAndHandles() {
+        assertEquals("https://paypal.me/carbeam", SupportAsk.normalizePaypalUrl("https://paypal.me/carbeam/"))
+        assertEquals("https://paypal.me/carbeam", SupportAsk.normalizePaypalUrl("http://paypal.me/carbeam"))
+        assertEquals("https://paypal.me/carbeam", SupportAsk.normalizePaypalUrl("paypal.me/carbeam"))
+        assertEquals("https://paypal.me/carbeam", SupportAsk.normalizePaypalUrl("@carbeam"))
+        assertEquals("https://paypal.me/carbeam", SupportAsk.normalizePaypalUrl("carbeam"))
+        assertEquals(
+            "https://www.paypal.com/paypalme/carbeam",
+            SupportAsk.normalizePaypalUrl("https://www.paypal.com/paypalme/carbeam"),
+        )
+        assertEquals("paypal.me/carbeam", SupportAsk.paypalDisplayLabel("https://paypal.me/carbeam"))
+    }
+
+    @Test
+    fun rejectsInvalidOrNonPaypalUrls() {
+        assertNull(SupportAsk.normalizePaypalUrl(""))
+        assertNull(SupportAsk.normalizePaypalUrl("   "))
+        assertNull(SupportAsk.normalizePaypalUrl("javascript:alert(1)"))
+        assertNull(SupportAsk.normalizePaypalUrl("https://evil.example.com/paypal.me/test"))
+        assertNull(SupportAsk.normalizePaypalUrl("https://paypal.me/"))
     }
 
     @Test

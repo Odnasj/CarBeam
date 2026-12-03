@@ -36,12 +36,12 @@ class DeveloperToolsActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            setBackgroundColor(Color.parseColor("#0E1116"))
+            setBackgroundColor(Color.parseColor("#0A0C15"))
         }
 
         root.addView(TextView(this).apply {
             text = "Developer tools"
-            setTextColor(Color.parseColor("#F2F5F7"))
+            setTextColor(Color.parseColor("#F4F6FC"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             setPadding(0, 0, 0, dp(20))
         })
@@ -64,8 +64,7 @@ class DeveloperToolsActivity : Activity() {
             Toast.makeText(this, "Support asks reset", Toast.LENGTH_SHORT).show()
         })
         root.addView(button("Save car support pages") {
-            saveCarSupportPage(1024, 536, egypt = true) { saveCarSupportPage(768, 1024, egypt = true) {
-                saveCarSupportPage(1024, 536, egypt = false) { saveCarSupportPage(768, 1024, egypt = false) } } }
+            saveCarSupportPage(1024, 536) { saveCarSupportPage(768, 1024) }
         })
 
         setContentView(
@@ -77,25 +76,25 @@ class DeveloperToolsActivity : Activity() {
 
     private fun section(text: String) = TextView(this).apply {
         this.text = text
-        setTextColor(Color.parseColor("#9AA7B2"))
+        setTextColor(Color.parseColor("#98A4C7"))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setPadding(0, dp(16), 0, dp(8))
     }
 
     /** Renders the car page the way the car gets it (a private virtual display) and saves it to Downloads as a PNG. */
-    private fun saveCarSupportPage(w: Int, h: Int, egypt: Boolean, then: () -> Unit = {}) {
+    private fun saveCarSupportPage(w: Int, h: Int, then: () -> Unit = {}) {
         val reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 2)
         val dpi = (minOf(w, h) / 720f * 213).toInt()
         val virtual = getSystemService(android.hardware.display.DisplayManager::class.java)
             .createVirtualDisplay("car-page-preview", w, h, dpi, reader.surface, 0)
-        val page = dev.caraalink.video.CarStatusPresentation(this, virtual.display, dev.caraalink.video.CarScreen.SUPPORT, onOpenAa = {}, egypt = egypt)
+        val page = dev.caraalink.video.CarStatusPresentation(this, virtual.display, dev.caraalink.video.CarScreen.SUPPORT, onOpenAa = {})
         page.show()
         window.decorView.postDelayed({
             val name = reader.acquireLatestImage()?.use { image ->
                 val plane = image.planes[0]
                 val padded = android.graphics.Bitmap.createBitmap(plane.rowStride / plane.pixelStride, h, android.graphics.Bitmap.Config.ARGB_8888)
                 padded.copyPixelsFromBuffer(plane.buffer)
-                savePng(android.graphics.Bitmap.createBitmap(padded, 0, 0, w, h), "AABridge-car-support-page-${if (egypt) "egypt" else "abroad"}-${w}x$h.png")
+                savePng(android.graphics.Bitmap.createBitmap(padded, 0, 0, w, h), "CarBeam-car-support-page-${w}x$h.png")
             }
             page.dismiss()
             virtual.release()
@@ -130,10 +129,10 @@ class DeveloperToolsActivity : Activity() {
             topMargin = dp(6)
         }
         cornerRadius = dp(16)
-        setTextColor(Color.parseColor("#F2F5F7"))
-        strokeColor = ColorStateList.valueOf(Color.parseColor("#2C3640"))
+        setTextColor(Color.parseColor("#F4F6FC"))
+        strokeColor = ColorStateList.valueOf(Color.parseColor("#2A3454"))
         strokeWidth = dp(1)
-        rippleColor = ColorStateList.valueOf(Color.parseColor("#4036C9C6"))
+        rippleColor = ColorStateList.valueOf(Color.parseColor("#405EA8FF"))
     }
 
     private fun dp(value: Int): Int =
@@ -153,7 +152,7 @@ class DeveloperToolsActivity : Activity() {
         startActivity(
             Intent.createChooser(
                 logger.shareFileIntent(file),
-                "Share AA Bridge logs",
+                "Share CarBeam logs",
             )
         )
     }

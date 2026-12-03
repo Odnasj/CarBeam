@@ -3,18 +3,23 @@ package dev.caraalink.settings
 import android.content.Context
 import org.json.JSONObject
 
+data class CarProfileMeta(
+    val name: String,
+    val summary: String,
+    val linkedCarAddress: String? = null,
+    val linkedCarName: String? = null,
+)
+
 /**
- * Named snapshots of the video/AA settings that actually vary per car
- * (screen shape, resolution, DPI, fill mode, bitrate, audio routing) --
- * multi-car management from claude/roadmap.md's feasibility check, scoped
- * down to "save/load a settings snapshot by name" rather than a full
- * per-car device/connection registry, which this app has no concept of
- * (CarbitLink doesn't identify *which* car is connected, just that one is).
+ * Named snapshots of per-car video/AA settings (orientation, resolution, FPS,
+ * bitrate, DPI, fill mode, audio route), plus optional wireless car binding for
+ * automatic profile switching when connecting wirelessly.
  */
 object CarProfiles {
     private const val PREFS_FILE = "car_profiles"
+    private const val KEY_LINKED_ADDRESS = "_linked_car_address"
+    private const val KEY_LINKED_NAME = "_linked_car_name"
 
-    /** Keys worth remembering per car; everything else in Settings is phone-wide, not car-specific. */
     private val PROFILE_KEYS = listOf(
         "car_orientation",
         "video_resolution_mode",
@@ -26,6 +31,8 @@ object CarProfiles {
         "video_dpi_manual",
         "aa_fill_mode",
         "aa_audio_route",
+        "video_downscale_720p",
+        "aa_auto_crop",
     )
 
     private fun store(context: Context) = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
@@ -34,8 +41,63 @@ object CarProfiles {
     fun listProfiles(context: Context): List<String> =
         store(context).all.keys.sorted()
 
+    fun listProfileMetas(context: Context): List<CarProfileMeta> =
+        listProfiles(context).mapNotNull { describeProfile(context, it) }
+
+    fun describeProfile(context: Context, name: String): CarProfileMeta? {
+        val raw = store(context).getString(name, null) ?: return null
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val resMode = json.optString("video_resolution_mode", "auto")
+        val resLabel = if (resMode == "custom") {
+            val w = json.optString("video_resolution_custom_width", "")
+            val h = json.optString("video_resolution_custom_height", "")
+            if (w.isNotBlank() && h.isNotBlank()) "${w}x$h" else "Custom"
+        } else if (json.optBoolean("video_downscale_720p", true)) {
+            "720p"
+        } else {
+            "Auto"
+        }
+        val fps = json.optString("video_frame_rate", "30").ifBlank { "30" }
+        val fill = json.optString("aa_fill_mode", "fit").replaceFirstChar { it.uppercase() }
+        val orientation = json.optString("car_orientation", "auto")
+        val orientLabel = when (orientation) {
+            "landscape" -> "Landscape"
+            "portrait" -> "Portrait"
+            else -> null
+        }
+        val summary = listOfNotNull(resLabel, "${fps}fps", fill, orientLabel).joinToString(" · ")
+        val linkedAddr = json.optString(KEY_LINKED_ADDRESS).takeIf { it.isNotBlank() }
+        val linkedName = json.optString(KEY_LINKED_NAME).takeIf { it.isNotBlank() }
+        return CarProfileMeta(
+            name = name,
+            summary = summary,
+            linkedCarAddress = linkedAddr,
+            linkedCarName = linkedName,
+        )
+    }
+
+    fun currentSummary(context: Context): String {
+        val resLabel = if (AppSettings.resolutionMode(context) == AppSettings.ResolutionMode.CUSTOM) {
+            val custom = AppSettings.customResolution(context)
+            if (custom != null) "${custom.first}x${custom.second}" else "Custom"
+        } else if (AppSettings.videoDownscale720p(context)) {
+            "720p"
+        } else {
+            "Auto"
+        }
+        val fps = AppSettings.frameRate(context)
+        val fill = when (AppSettings.aaFillMode(context)) {
+            AppSettings.AaFillMode.FILL -> "Fill"
+            AppSettings.AaFillMode.FIT -> "Fit"
+        }
+        return "$resLabel · ${fps}fps · $fill"
+    }
+
     fun saveProfile(context: Context, name: String) {
-        if (name.isBlank()) return
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val existingRaw = store(context).getString(clean, null)
+        val existingJson = existingRaw?.let { runCatching { JSONObject(it) }.getOrNull() }
         val defaults = PreferenceManagerCompat.default(context)
         val snapshot = JSONObject()
         for (key in PROFILE_KEYS) {
@@ -46,8 +108,71 @@ object CarProfiles {
                 else -> snapshot.put(key, value.toString())
             }
         }
-        store(context).edit().putString(name.trim(), snapshot.toString()).apply()
-        logger(context).log("saved profile '${name.trim()}': $snapshot")
+        existingJson?.optString(KEY_LINKED_ADDRESS)?.takeIf { it.isNotBlank() }?.let {
+            snapshot.put(KEY_LINKED_ADDRESS, it)
+        }
+        existingJson?.optString(KEY_LINKED_NAME)?.takeIf { it.isNotBlank() }?.let {
+            snapshot.put(KEY_LINKED_NAME, it)
+        }
+        store(context).edit().putString(clean, snapshot.toString()).apply()
+        AppSettings.setActiveCarProfile(context, clean)
+        logger(context).log("saved profile '$clean': $snapshot")
+    }
+
+    fun renameProfile(context: Context, oldName: String, newName: String): Boolean {
+        val cleanNew = newName.trim()
+        if (cleanNew.isEmpty() || cleanNew == oldName) return false
+        val prefs = store(context)
+        val raw = prefs.getString(oldName, null) ?: return false
+        prefs.edit().remove(oldName).putString(cleanNew, raw).apply()
+        if (AppSettings.activeCarProfile(context) == oldName) {
+            AppSettings.setActiveCarProfile(context, cleanNew)
+        }
+        logger(context).log("renamed profile '$oldName' -> '$cleanNew'")
+        return true
+    }
+
+    fun linkWirelessCar(context: Context, profileName: String, address: String?, carName: String?) {
+        val prefs = store(context)
+        val editor = prefs.edit()
+        if (!address.isNullOrBlank()) {
+            // Keep 1:1 association per wireless car address.
+            for ((otherName, rawValue) in prefs.all) {
+                if (otherName == profileName) continue
+                val json = (rawValue as? String)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: continue
+                if (json.optString(KEY_LINKED_ADDRESS) == address) {
+                    json.remove(KEY_LINKED_ADDRESS)
+                    json.remove(KEY_LINKED_NAME)
+                    editor.putString(otherName, json.toString())
+                }
+            }
+        }
+        val raw = prefs.getString(profileName, null) ?: return
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        if (address.isNullOrBlank()) {
+            json.remove(KEY_LINKED_ADDRESS)
+            json.remove(KEY_LINKED_NAME)
+        } else {
+            json.put(KEY_LINKED_ADDRESS, address)
+            json.put(KEY_LINKED_NAME, carName?.ifBlank { address } ?: address)
+        }
+        editor.putString(profileName, json.toString()).apply()
+        logger(context).log("linked profile '$profileName' to car=${carName ?: "none"} ($address)")
+    }
+
+    fun findAndApplyForCar(context: Context, address: String): String? {
+        if (address.isBlank()) return null
+        val prefs = store(context)
+        for ((name, rawValue) in prefs.all) {
+            val json = (rawValue as? String)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: continue
+            if (json.optString(KEY_LINKED_ADDRESS) == address) {
+                if (loadProfile(context, name)) {
+                    logger(context).log("auto-applied profile '$name' for wireless car $address")
+                    return name
+                }
+            }
+        }
+        return null
     }
 
     /** Returns false if [name] isn't a saved profile. */
@@ -64,12 +189,16 @@ object CarProfiles {
             }
         }
         editor.apply()
+        AppSettings.setActiveCarProfile(context, name)
         logger(context).log("loaded profile '$name': $snapshot")
         return true
     }
 
     fun deleteProfile(context: Context, name: String) {
         store(context).edit().remove(name).apply()
+        if (AppSettings.activeCarProfile(context) == name) {
+            AppSettings.setActiveCarProfile(context, "")
+        }
         logger(context).log("deleted profile '$name'")
     }
 }

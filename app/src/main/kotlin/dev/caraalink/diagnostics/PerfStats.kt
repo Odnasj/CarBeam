@@ -51,6 +51,11 @@ object PerfStats {
     fun recordMirrorFrame(size: Int) = mirror.record(size)
     fun recordAaFrame(size: Int) = aa.record(size)
 
+    fun mirrorFps(): Float = mirror.fps
+    fun mirrorKbps(): Float = mirror.kbps
+    fun aaFps(): Float = aa.fps
+    fun aaKbps(): Float = aa.kbps
+
     fun summary(): String {
         val parts = mutableListOf<String>()
         if (mirror.fps > 0) parts += "Mirror ${mirror.fps.toInt()}fps/${mirror.kbps.toInt()}kbps"

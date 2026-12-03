@@ -1,0 +1,366 @@
+package dev.caraalink.ui
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.caraalink.R
+import dev.caraalink.aa.AaReconnectBus
+import dev.caraalink.settings.AppSettings
+import dev.caraalink.settings.CarProfileMeta
+import dev.caraalink.settings.CarProfiles
+import dev.caraalink.ui.theme.Dash
+
+/**
+ * Bottom sheet on Home allowing quick switching, updating, renaming, wireless car
+ * auto-apply linking, saving, and deleting of [CarProfiles].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CarProfilesSheet(
+    onDismiss: () -> Unit,
+    onProfileChanged: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var profiles by remember { mutableStateOf(CarProfiles.listProfileMetas(context)) }
+    var activeName by remember { mutableStateOf(AppSettings.activeCarProfile(context)) }
+    var newName by rememberSaveable { mutableStateOf("") }
+    var renameTarget by remember { mutableStateOf<String?>(null) }
+    val rememberedCar = remember { AppSettings.wirelessCar(context) }
+
+    fun refresh() {
+        profiles = CarProfiles.listProfileMetas(context)
+        activeName = AppSettings.activeCarProfile(context)
+        onProfileChanged(activeName)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Dash.Tile,
+        contentColor = Dash.Text,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = Dash.Teal, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(R.string.profiles_title), style = MaterialTheme.typography.titleLarge, color = Dash.Text)
+            }
+            Spacer(Modifier.height(14.dp))
+
+            if (profiles.isEmpty()) {
+                Text(
+                    stringResource(R.string.profiles_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Dash.Muted,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (meta in profiles) {
+                        ProfileMetaRow(
+                            meta = meta,
+                            selected = meta.name == activeName,
+                            rememberedCarName = rememberedCar?.name,
+                            rememberedCarAddress = rememberedCar?.address,
+                            onApply = {
+                                if (CarProfiles.loadProfile(context, meta.name)) {
+                                    refresh()
+                                    AaReconnectBus.onVideoSettingsChanged?.invoke()
+                                    Toast
+                                        .makeText(context, context.getString(R.string.profiles_applied, meta.name), Toast.LENGTH_SHORT)
+                                        .show()
+                                    onDismiss()
+                                }
+                            },
+                            onOverwrite = {
+                                CarProfiles.saveProfile(context, meta.name)
+                                refresh()
+                                Toast
+                                    .makeText(context, context.getString(R.string.profiles_updated, meta.name), Toast.LENGTH_SHORT)
+                                    .show()
+                            },
+                            onRename = { renameTarget = meta.name },
+                            onToggleLinkCar = {
+                                if (meta.linkedCarAddress == rememberedCar?.address && rememberedCar != null) {
+                                    CarProfiles.linkWirelessCar(context, meta.name, null, null)
+                                } else if (rememberedCar != null) {
+                                    CarProfiles.linkWirelessCar(context, meta.name, rememberedCar.address, rememberedCar.name)
+                                }
+                                refresh()
+                            },
+                            onDelete = {
+                                CarProfiles.deleteProfile(context, meta.name)
+                                refresh()
+                            },
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Text(
+                stringResource(R.string.profiles_save_current),
+                style = MaterialTheme.typography.labelLarge,
+                color = Dash.Cyan,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                CarProfiles.currentSummary(context),
+                style = MaterialTheme.typography.labelSmall,
+                color = Dash.Muted,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = newName,
+                onValueChange = { newName = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.profiles_name_hint)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Dash.Teal,
+                    unfocusedBorderColor = Dash.TileBorder,
+                    focusedTextColor = Dash.Text,
+                    unfocusedTextColor = Dash.Text,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_name_input"),
+            )
+            Spacer(Modifier.height(12.dp))
+            GlowButton(
+                text = stringResource(R.string.profiles_save),
+                onClick = {
+                    val clean = newName.trim()
+                    if (clean.isNotEmpty()) {
+                        CarProfiles.saveProfile(context, clean)
+                        refresh()
+                        newName = ""
+                        Toast
+                            .makeText(context, context.getString(R.string.profiles_saved, clean), Toast.LENGTH_SHORT)
+                            .show()
+                    }
+                },
+                modifier = Modifier.testTag("profile_save_button"),
+            )
+        }
+    }
+
+    renameTarget?.let { target ->
+        RenameProfileDialog(
+            initialName = target,
+            onDismiss = { renameTarget = null },
+            onConfirm = { newTitle ->
+                if (CarProfiles.renameProfile(context, target, newTitle)) {
+                    refresh()
+                }
+                renameTarget = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun ProfileMetaRow(
+    meta: CarProfileMeta,
+    selected: Boolean,
+    rememberedCarName: String?,
+    rememberedCarAddress: String?,
+    onApply: () -> Unit,
+    onOverwrite: () -> Unit,
+    onRename: () -> Unit,
+    onToggleLinkCar: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (selected) Dash.GlowTeal else Dash.Track)
+            .border(1.dp, if (selected) Dash.Teal else Dash.TileBorder, shape)
+            .clickable(onClick = onApply)
+            .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)
+            .testTag("profile_item_${meta.name}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (selected) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = Dash.Teal, modifier = Modifier.size(20.dp))
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                meta.name,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = Dash.Text,
+            )
+            Text(
+                meta.summary,
+                style = MaterialTheme.typography.labelSmall,
+                color = Dash.Muted,
+            )
+            if (!meta.linkedCarName.isNullOrBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    stringResource(R.string.profiles_auto_linked, meta.linkedCarName),
+                    color = Dash.Cyan,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        Box {
+            IconButton(
+                onClick = { menuExpanded = true },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.MoreVert,
+                    contentDescription = stringResource(R.string.profiles_actions),
+                    tint = Dash.Muted,
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+                modifier = Modifier.background(Dash.TileElevated),
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.profiles_update_current), color = Dash.Text) },
+                    onClick = {
+                        menuExpanded = false
+                        onOverwrite()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.profiles_rename), color = Dash.Text) },
+                    onClick = {
+                        menuExpanded = false
+                        onRename()
+                    },
+                )
+                if (rememberedCarAddress != null && rememberedCarName != null) {
+                    val isLinkedToThis = meta.linkedCarAddress == rememberedCarAddress
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (isLinkedToThis) {
+                                    stringResource(R.string.profiles_unlink_car)
+                                } else {
+                                    stringResource(R.string.profiles_link_car, rememberedCarName)
+                                },
+                                color = Dash.Cyan,
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleLinkCar()
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.profiles_delete), color = Dash.Amber) },
+                    onClick = {
+                        menuExpanded = false
+                        onDelete()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenameProfileDialog(
+    initialName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var text by rememberSaveable(initialName) { mutableStateOf(initialName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Dash.Tile,
+        titleContentColor = Dash.Text,
+        textContentColor = Dash.Text,
+        title = { Text(stringResource(R.string.profiles_rename), fontWeight = FontWeight.Bold) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.profiles_name_hint)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Dash.Teal,
+                    unfocusedBorderColor = Dash.TileBorder,
+                    focusedTextColor = Dash.Text,
+                    unfocusedTextColor = Dash.Text,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { if (text.isNotBlank()) onConfirm(text.trim()) }) {
+                Text(stringResource(R.string.action_save), color = Dash.Teal, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel), color = Dash.Muted)
+            }
+        },
+    )
+}

@@ -30,3 +30,7 @@ usbmon-*.log
 
 # raw device logcat dumps (contain car/device IDs)
 cl*.txt
+
+# Firebase CLI emulator debug logs
+*-debug.log
+

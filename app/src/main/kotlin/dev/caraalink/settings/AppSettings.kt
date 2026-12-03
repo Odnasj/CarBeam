@@ -21,6 +21,11 @@ object AppSettings {
     private fun prefs(context: Context) =
         PreferenceManager.getDefaultSharedPreferences(context)
 
+    fun languageSelected(context: Context): Boolean = prefs(context).getBoolean("language_selected", false)
+    fun setLanguageSelected(context: Context, value: Boolean) = prefs(context).edit().putBoolean("language_selected", value).apply()
+    fun languageTag(context: Context): String = prefs(context).getString("app_language_tag", "") ?: ""
+    fun setLanguageTag(context: Context, tag: String) = prefs(context).edit().putString("app_language_tag", tag).apply()
+
     fun setupComplete(context: Context): Boolean = prefs(context).getBoolean("setup_complete", false)
     fun setSetupComplete(context: Context, value: Boolean) = prefs(context).edit().putBoolean("setup_complete", value).apply()
     fun devModeConfirmed(context: Context): Boolean = prefs(context).getBoolean("dev_mode_confirmed", false)
@@ -28,10 +33,19 @@ object AppSettings {
     fun carConnectedOnce(context: Context): Boolean = prefs(context).getBoolean("car_connected_once", false)
     fun setCarConnectedOnce(context: Context) = prefs(context).edit().putBoolean("car_connected_once", true).apply()
 
+    fun tutorialCompleted(context: Context): Boolean = prefs(context).getBoolean("tutorial_completed", false)
+    fun setTutorialCompleted(context: Context, value: Boolean) = prefs(context).edit().putBoolean("tutorial_completed", value).apply()
+    fun activeCarProfile(context: Context): String = prefs(context).getString("active_car_profile", "") ?: ""
+    fun setActiveCarProfile(context: Context, name: String) = prefs(context).edit().putString("active_car_profile", name).apply()
+    fun dashboardConfigJson(context: Context): String = prefs(context).getString("dashboard_config_json", "") ?: ""
+    fun setDashboardConfigJson(context: Context, json: String) = prefs(context).edit().putString("dashboard_config_json", json).apply()
+
     fun supportHelped(context: Context): Boolean = prefs(context).getBoolean("support_helped", false)
     fun setSupportHelped(context: Context) = prefs(context).edit().putBoolean("support_helped", true).apply()
     fun supported(context: Context): Boolean = prefs(context).getBoolean("support_supported", false)
     fun setSupported(context: Context) = prefs(context).edit().putBoolean("support_supported", true).apply()
+    fun supportPaypalUrl(context: Context): String = prefs(context).getString("support_paypal_url", "") ?: ""
+    fun setSupportPaypalUrl(context: Context, url: String) = prefs(context).edit().putString("support_paypal_url", url.trim()).apply()
     fun supportPopupShownAt(context: Context): Long = prefs(context).getLong("support_popup_shown_at", 0L)
     fun setSupportPopupShownAt(context: Context, at: Long) = prefs(context).edit().putLong("support_popup_shown_at", at).apply()
     fun supportCarPageShownAt(context: Context): Long = prefs(context).getLong("support_car_page_shown_at", 0L)
@@ -187,4 +201,10 @@ object AppSettings {
 
     fun updateAutoCheck(context: Context): Boolean =
         prefs(context).getBoolean("update_auto_check", true)
+
+    fun drivingDimAuto(context: Context): Boolean =
+        prefs(context).getBoolean("driving_dim_auto", false)
+
+    fun setDrivingDimAuto(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean("driving_dim_auto", value).apply()
 }

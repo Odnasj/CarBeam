@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">AA Bridge</string>
+    <string name="app_name" translatable="false">CarBeam</string>
 
     <string name="car_waiting_title">Start Android Auto on your phone</string>
     <string name="car_waiting_body">Open Android Auto, tap ⋮, then Start head unit server.</string>
@@ -31,7 +31,7 @@
     <string name="home_choose_car">Choose another car</string>
     <string name="home_found_nearby">Found %1$s nearby</string>
     <string name="home_wifi_off_title">Turn on Wi-Fi</string>
-    <string name="home_wifi_off_body">AA Bridge needs Wi-Fi on to reach your car. You don\'t have to join a network.</string>
+    <string name="home_wifi_off_body">CarBeam needs Wi-Fi on to reach your car. You don\'t have to join a network.</string>
     <string name="home_wifi_settings">Wi-Fi settings</string>
     <string name="home_disconnect">Disconnect</string>
     <string name="home_send_logs">Send logs</string>
@@ -59,14 +59,14 @@
     <string name="setup_server_title">Start Android Auto\'s server</string>
     <string name="setup_server_body">Tap ⋮, then Start head unit server.</string>
     <string name="setup_car_title">Connect to your car</string>
-    <string name="setup_car_body">Plug in, then choose AA Bridge and Always. Or connect without a cable.</string>
+    <string name="setup_car_body">Plug in, then choose CarBeam and Always. Or connect without a cable.</string>
     <string name="nearby_title">Nearby cars</string>
     <string name="nearby_looking">Looking for your car…</string>
     <string name="nearby_tap">Tap to connect</string>
     <string name="nearby_your_car">Your car</string>
     <string name="nearby_hint">Not listed? Make sure the car screen is on and showing the phone-link page.</string>
     <string name="nearby_permission_title">Allow Nearby devices</string>
-    <string name="nearby_permission_body">AA Bridge needs Nearby devices to find your car.</string>
+    <string name="nearby_permission_body">CarBeam needs Nearby devices to find your car.</string>
     <string name="settings_wireless_car">Wireless car</string>
     <string name="settings_forget">Forget</string>
     <string name="settings_updates">Check for updates</string>
@@ -77,12 +77,12 @@
     <string name="help_tap_q">Android Auto needs a tap</string>
     <string name="help_tap_a">Android Auto\'s server stops when your phone restarts. Tap the notification, then ⋮ → Start head unit server.</string>
     <string name="help_ask_q">My phone asks which app to open</string>
-    <string name="help_ask_a">Choose AA Bridge, then Always. It won\'t ask again.</string>
+    <string name="help_ask_a">Choose CarBeam, then Always. It won\'t ask again.</string>
     <string name="help_setup_again">Run setup again</string>
-    <string name="made_by">Made by Ali Morgan</string>
-    <string name="about_credit">Based on CarAALink by JObersi10</string>
+    <string name="made_by">CarBeam · Android Auto Bridge</string>
+    <string name="about_credit">Based on AA-Bridge &amp; CarAALink</string>
     <string name="about_license">Free and open source, GPL-3.0</string>
-    <string name="about_source">Source code</string>
+    <string name="about_source">Base open-source code (AA-Bridge)</string>
     <string name="fgs_channel">Car connection</string>
     <string name="fgs_connecting">Connecting to your car…</string>
     <string name="fgs_connected">Connected to your car</string>
@@ -90,7 +90,7 @@
     <string name="fgs_stop">Stop</string>
     <string name="fgs_connected_wireless">Connected wirelessly to %1$s</string>
     <string name="fgs_reconnecting_wireless">Reconnecting to %1$s…</string>
-    <string name="wireless_open_to_reconnect">Open AA Bridge to reconnect to %1$s</string>
+    <string name="wireless_open_to_reconnect">Open CarBeam to reconnect to %1$s</string>
     <string name="ring_ready">Ready</string>
     <string name="ring_searching">Searching</string>
     <string name="ring_connecting">Connecting</string>
@@ -104,18 +104,257 @@
     <string name="link_wireless_short">Wireless</string>
     <string name="link_cable_short">Cable</string>
 
-    <!-- Support ask: Arabic on every phone, so these have no translations. -->
-    <string name="support_if_helped" translatable="false">لو الابلكيشن ساعدك واستفدت بيه</string>
-    <string name="support_popup_body" translatable="false">أنا علي، اللي عامل AA Bridge، وهيفضل مجاني. تقدر تدعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه، أو بأي مبلغ يريحك. ومفيش أي إلزام، ودعوة حلوة منك تفرق معايا زيها زي أي مبلغ.</string>
-    <string name="support_action" translatable="false">ادعم AA Bridge</string>
-    <string name="support_not_now" translatable="false">مش دلوقتي</string>
-    <string name="support_already" translatable="false">دعمت قبل كده</string>
-    <string name="support_thanks" translatable="false">شكرًا إنك دعمت AA Bridge.</string>
-    <string name="support_banner" translatable="false">لو الابلكيشن ساعدك، ادعمه بتمن فنجان قهوة</string>
-    <string name="support_instapay" translatable="false">InstaPay (داخل مصر)</string>
-    <string name="support_paypal" translatable="false">PayPal (خارج مصر)</string>
-    <string name="support_not_in_egypt" translatable="false">مش في مصر؟</string>
-    <string name="support_in_egypt" translatable="false">في مصر؟</string>
-    <string name="car_support_line" translatable="false">ادعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه</string>
-    <string name="car_support_open_aa" translatable="false">افتح Android Auto</string>
+    <string name="language_title">Choose your language</string>
+    <string name="language_subtitle">You can change this anytime in Settings.</string>
+    <string name="language_continue">Continue</string>
+    <string name="language_done">Done</string>
+    <string name="settings_language">Language</string>
+    <string name="lang_en">English</string>
+    <string name="lang_es">Spanish</string>
+    <string name="lang_ar">Arabic</string>
+    <string name="lang_fr">French</string>
+    <string name="lang_pt">Portuguese</string>
+    <string name="lang_de">German</string>
+
+    <string name="support_if_helped">Support CarBeam</string>
+    <string name="support_popup_body">CarBeam is free and community-supported. If it makes your drive better, you can leave a voluntary contribution via PayPal.</string>
+    <string name="support_action">Support CarBeam</string>
+    <string name="support_not_now">Not now</string>
+    <string name="support_already">I already supported</string>
+    <string name="support_thanks">Thank you for supporting CarBeam.</string>
+    <string name="support_banner">Enjoying CarBeam? Support the project</string>
+    <string name="support_paypal">Donate with PayPal</string>
+    <string name="car_support_line">Support CarBeam via PayPal if it helps your daily drive.</string>
+    <string name="car_support_open_aa">Open Android Auto</string>
+
+    <string name="settings_paypal">PayPal donation link</string>
+    <string name="paypal_config_title">Configure PayPal link</string>
+    <string name="paypal_config_body">Enter your PayPal.me link or username so the support dialog and car screen point to your own account.</string>
+    <string name="paypal_config_hint">https://paypal.me/yourusername</string>
+    <string name="paypal_config_save">Save link</string>
+    <string name="paypal_config_clear">Clear link</string>
+    <string name="paypal_config_saved">PayPal link saved</string>
+    <string name="paypal_config_invalid">Enter a valid PayPal.me link or handle</string>
+    <string name="paypal_not_configured">No PayPal link configured yet</string>
+    <string name="paypal_edit_link">Edit PayPal link</string>
+
+    <string name="tutorial_badge">Quick guide</string>
+    <string name="tutorial_title">How CarBeam works</string>
+    <string name="tutorial_subtitle">Review the essential steps anytime before hitting the road.</string>
+    <string name="tutorial_step1_title">1. Connect your car</string>
+    <string name="tutorial_step1_body">Plug in via USB cable and choose CarBeam, or connect wirelessly from Nearby cars over Wi-Fi Direct.</string>
+    <string name="tutorial_step2_title">2. Start Android Auto server</string>
+    <string name="tutorial_step2_body">Enable Developer Mode in Android Auto (tap Version 10 times), then open ⋮ → Start head unit server.</string>
+    <string name="tutorial_step3_title">3. Customize screen &amp; streaming</string>
+    <string name="tutorial_step3_body">Switch car profiles on Home, rearrange visible dashboard panels, and launch streaming apps or web players on the car display.</string>
+    <string name="tutorial_step4_title">4. Diagnostics &amp; bug reports</string>
+    <string name="tutorial_step4_body">Check permissions, USB/Wi-Fi, and Android Auto status in one tap, or send diagnostic logs to Firebase if something fails.</string>
+    <string name="tutorial_skip">Skip</string>
+    <string name="tutorial_prev">Previous</string>
+    <string name="tutorial_next">Next</string>
+    <string name="tutorial_finish">Got it</string>
+    <string name="tutorial_open">Setup &amp; tutorial</string>
+    <string name="tutorial_card_subtitle">Step-by-step setup &amp; quick guide</string>
+
+    <string name="setup_step_done">Completed</string>
+    <string name="setup_step_pending">Pending</string>
+    <string name="setup_tutorial_tip_label">Step guide</string>
+    <string name="setup_step1_tip">Notifications warn you if Android Auto stops, location switches day/night maps on the car display, and microphone enables voice commands.</string>
+    <string name="setup_step2_tip">Tap Open Android Auto, scroll to the bottom, tap Version 10 times, and accept developer settings.</string>
+    <string name="setup_step3_tip">In Android Auto settings, tap ⋮ at the top-right corner and select Start head unit server. CarBeam checks it automatically.</string>
+    <string name="setup_step4_tip">Plug in via USB and choose CarBeam → Always, or connect wirelessly from Nearby cars. You can save per-car profiles anytime on Home.</string>
+    <string name="setup_step5_title">Customize, stream &amp; diagnose</string>
+    <string name="setup_step5_body">Reorder your dashboard cards, switch car profiles, project web media on the car screen, or run live diagnostics and send bug reports to Firebase.</string>
+    <string name="setup_finish_home">Finish &amp; go to dashboard</string>
+
+    <string name="streaming_title">Streaming &amp; Media</string>
+    <string name="streaming_subtitle">Quick access to popular apps and compatible web players</string>
+    <string name="streaming_installed">Installed</string>
+    <string name="streaming_not_installed">Not installed</string>
+    <string name="streaming_open_phone">Open app</string>
+    <string name="streaming_watch_in_car">Play on car</string>
+    <string name="streaming_web_badge">Car Web</string>
+    <string name="streaming_car_active">Web media active on car screen</string>
+    <string name="streaming_return_aa">Return to Android Auto</string>
+    <string name="streaming_parked_notice">For parked use or passengers only. Native DRM apps open on phone due to Android screen protection.</string>
+    <string name="streaming_no_session">Connect to the car first to project web media onto the head unit screen.</string>
+    <string name="streaming_add_shortcut">Add custom shortcut</string>
+    <string name="streaming_shortcut_name">Shortcut name</string>
+    <string name="streaming_shortcut_url">HTTPS URL or package name</string>
+    <string name="streaming_shortcut_type_web">Web stream (HTTPS)</string>
+    <string name="streaming_shortcut_type_app">Installed app package</string>
+    <string name="streaming_shortcut_invalid_url">Enter a valid https:// URL or package name</string>
+    <string name="streaming_shortcut_remove">Remove shortcut</string>
+
+    <string name="customize_screen">Customize</string>
+    <string name="customize_title">Customize Home screen</string>
+    <string name="customize_subtitle">Choose which modules appear on your dashboard and in what order.</string>
+    <string name="customize_modules">Dashboard modules</string>
+    <string name="customize_shortcuts">Custom shortcuts</string>
+    <string name="customize_reset">Reset layout</string>
+    <string name="module_profiles">Car profiles</string>
+    <string name="module_streaming">Streaming &amp; media</string>
+    <string name="module_telemetry">Live telemetry</string>
+    <string name="module_diagnostics">Quick diagnostics</string>
+    <string name="module_tutorial">Tutorial card</string>
+
+    <string name="profiles_title">Car profiles</string>
+    <string name="profiles_active">Active profile</string>
+    <string name="profiles_default">Default setup</string>
+    <string name="profiles_save_current">Save current settings as profile</string>
+    <string name="profiles_name_hint">e.g. Sedan 1080p, Daily SUV</string>
+    <string name="profiles_save">Save profile</string>
+    <string name="profiles_delete">Delete</string>
+    <string name="profiles_empty">No saved profiles yet. Adjust resolution or orientation in Advanced Settings and save a snapshot here.</string>
+    <string name="profiles_applied">Applied profile: %1$s</string>
+    <string name="profiles_saved">Saved profile: %1$s</string>
+
+    <string name="telemetry_title">Live telemetry</string>
+    <string name="telemetry_aa_stream">AA decode</string>
+    <string name="telemetry_mirror_stream">Car stream</string>
+    <string name="telemetry_bytes_rx">Received</string>
+    <string name="telemetry_bytes_tx">Sent</string>
+    <string name="telemetry_reconnects">Reconnects</string>
+    <string name="telemetry_idle">Idle</string>
+
+    <string name="diagnostics_title">Quick diagnostics</string>
+    <string name="diagnostics_subtitle">Live check of permissions, server, Wi-Fi, and USB link</string>
+    <string name="diagnostics_run">Re-check</string>
+    <string name="diagnostics_perm_ok">Required permissions granted</string>
+    <string name="diagnostics_perm_missing">Missing permissions</string>
+    <string name="diagnostics_server_ok">Android Auto server listening</string>
+    <string name="diagnostics_server_off">Android Auto server stopped</string>
+    <string name="diagnostics_wifi_ok">Wi-Fi enabled for wireless link</string>
+    <string name="diagnostics_wifi_off">Wi-Fi is turned off</string>
+    <string name="diagnostics_usb_ok">Car link active (%1$s)</string>
+    <string name="diagnostics_usb_idle">Waiting for car connection</string>
+    <string name="diagnostics_last_error">Last reported issue</string>
+    <string name="diagnostics_none">No recent errors</string>
+    <string name="diagnostics_fix_perms">Open permissions</string>
+    <string name="diagnostics_fix_server">Open Android Auto</string>
+    <string name="diagnostics_fix_wifi">Open Wi-Fi</string>
+    <string name="diagnostics_open_raw">Raw diagnostic screen</string>
+    <string name="diagnostics_report_bug">Report issue to Firebase</string>
+
+    <string name="bug_report_title">Bug report center</string>
+    <string name="bug_report_subtitle">Send a structured fault report with diagnostic log excerpt to Firebase Firestore.</string>
+    <string name="bug_report_signin_title">Sign in with Google to send reports</string>
+    <string name="bug_report_signin_body">Your Google account keeps your submitted reports private and lets you track your report history.</string>
+    <string name="bug_report_signin_btn">Sign in with Google</string>
+    <string name="bug_report_signout">Sign out</string>
+    <string name="bug_report_signed_in_as">Signed in as %1$s</string>
+    <string name="bug_report_category">Issue category</string>
+    <string name="bug_report_cat_connection">Connection</string>
+    <string name="bug_report_cat_video">Video / Audio</string>
+    <string name="bug_report_cat_usb">USB cable</string>
+    <string name="bug_report_cat_wireless">Wi-Fi Direct</string>
+    <string name="bug_report_cat_streaming">Streaming</string>
+    <string name="bug_report_cat_other">Other</string>
+    <string name="bug_report_title_label">Short title</string>
+    <string name="bug_report_desc_label">What happened?</string>
+    <string name="bug_report_log_preview">Attached diagnostic preview</string>
+    <string name="bug_report_submit">Send report to Firebase</string>
+    <string name="bug_report_submitting">Sending report…</string>
+    <string name="bug_report_submitted">Bug report sent to Firebase</string>
+    <string name="bug_report_history">Your sent reports</string>
+    <string name="bug_report_empty_history">No reports submitted from this account yet.</string>
+    <string name="bug_report_delete">Delete</string>
+    <string name="bug_report_share_zip">Share full .zip logs locally</string>
+    <string name="bug_report_validation_error">Enter a title (min 3 chars) and description (min 5 chars).</string>
+
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_add">Add</string>
+    <string name="action_close">Close</string>
+    <string name="action_reload">Reload</string>
+    <string name="action_back">Back</string>
+    <string name="action_mute">Mute</string>
+    <string name="action_unmute">Unmute</string>
+
+    <string name="updates_up_to_date">CarBeam v%1$s is up to date</string>
+    <string name="profiles_updated">Updated profile: %1$s</string>
+    <string name="profiles_actions">Profile actions</string>
+    <string name="profiles_update_current">Overwrite with current settings</string>
+    <string name="profiles_rename">Rename profile</string>
+    <string name="profiles_link_car">Auto-apply for %1$s</string>
+    <string name="profiles_unlink_car">Unlink wireless car</string>
+    <string name="profiles_auto_linked">Auto-applies on %1$s</string>
+
+    <string name="streaming_phone_badge">Phone app</string>
+    <string name="streaming_web_error">Page failed to load. Tap here to retry.</string>
+
+    <string name="bug_report_delete_confirm_title">Delete report?</string>
+    <string name="bug_report_delete_confirm_body">Remove \"%1$s\" from your Firebase report history?</string>
+
+    <string name="diagnostics_nearby_ok">Nearby wireless permission granted</string>
+    <string name="diagnostics_nearby_missing">Nearby wireless permission missing</string>
+    <string name="diagnostics_aa_missing">Android Auto app not found</string>
+    <string name="diagnostics_bt_ok">Bluetooth enabled for car audio</string>
+    <string name="diagnostics_bt_off">Bluetooth is turned off</string>
+    <string name="diagnostics_bt_perm_missing">Bluetooth permission missing</string>
+    <string name="diagnostics_bt_detail">Required for calls, voice, and Bluetooth audio routing to the car.</string>
+    <string name="diagnostics_fix_bt">Open Bluetooth</string>
+    <string name="diagnostics_battery_ok">Battery background activity unrestricted</string>
+    <string name="diagnostics_battery_restricted">Battery optimization may pause links</string>
+    <string name="diagnostics_battery_detail">Unrestricted battery keeps wireless links alive when the phone screen locks.</string>
+    <string name="diagnostics_fix_battery">Battery settings</string>
+
+    <string name="tile_qs_label">CarBeam</string>
+    <string name="tile_qs_tap">Tap to connect</string>
+
+    <string name="driving_dim_chip">Dim mode</string>
+    <string name="driving_dim_auto_title">Auto dim screen while driving</string>
+    <string name="driving_dim_auto_desc">Dims the phone display automatically once connected to reduce night glare and heat.</string>
+    <string name="driving_dim_standby">Minimal driving view active</string>
+    <string name="driving_dim_tap_exit">Tap anywhere to restore screen</string>
+
+    <string name="adv_reconnecting">Reconnecting Android Auto with new settings…</string>
+    <string name="adv_cat_video">Video</string>
+    <string name="adv_cat_aa">Android Auto</string>
+    <string name="adv_cat_audio">Audio</string>
+    <string name="adv_cat_connection">Connection &amp; Driving</string>
+    <string name="adv_cat_debug">Updates &amp; Debug</string>
+    <string name="adv_car_orientation">Car screen shape</string>
+    <string name="adv_orient_auto">Auto-detect from car</string>
+    <string name="adv_orient_landscape">Landscape (wide screen)</string>
+    <string name="adv_orient_portrait">Portrait (tall screen)</string>
+    <string name="adv_resolution_mode">Resolution mode</string>
+    <string name="adv_res_auto">Match head unit (auto)</string>
+    <string name="adv_res_custom">Custom</string>
+    <string name="adv_custom_width">Custom width (px)</string>
+    <string name="adv_custom_height">Custom height (px)</string>
+    <string name="adv_frame_rate">Target frame rate</string>
+    <string name="adv_bitrate">Video bitrate (kbps)</string>
+    <string name="adv_dpi_auto">Auto-detect DPI</string>
+    <string name="adv_dpi_current">Scaled for resolution (sending %1$d dpi)</string>
+    <string name="adv_dpi_manual">Manual DPI</string>
+    <string name="adv_downscale_720p">Downscale to 720p</string>
+    <string name="adv_downscale_720p_desc">Sharper compression at the same adaptive bitrate than 1080p.</string>
+    <string name="adv_fill_mode">Car screen fill</string>
+    <string name="adv_fill_fit">Fit (show everything)</string>
+    <string name="adv_fill_fill">Fill (edge to edge)</string>
+    <string name="adv_audio_route">Audio routing</string>
+    <string name="adv_audio_route_bt">Bluetooth if connected, else phone</string>
+    <string name="adv_audio_route_phone">Always phone speaker/mic</string>
+    <string name="adv_audio_route_direct">Phone plays media directly via BT</string>
+    <string name="adv_auto_crop">Auto-crop to car screen shape</string>
+    <string name="adv_auto_crop_desc">Computes video crop from the car panel dimensions automatically.</string>
+    <string name="adv_sample_rate">Sample rate</string>
+    <string name="adv_stereo">Stereo audio</string>
+    <string name="adv_auto_reconnect">Auto-reconnect USB</string>
+    <string name="adv_auto_reconnect_desc">Reconnect automatically if the USB link drops.</string>
+    <string name="adv_usb_role">USB role override (debug)</string>
+    <string name="adv_usb_auto">Auto (accessory)</string>
+    <string name="adv_usb_accessory">Force accessory</string>
+    <string name="adv_usb_host">Force host</string>
+    <string name="adv_update_auto">Check updates automatically</string>
+    <string name="adv_check_now">Check now</string>
+    <string name="adv_verbose_log">Protocol sniffer</string>
+    <string name="adv_verbose_log_desc">Log detailed CarbitLink &amp; AA control messages.</string>
+    <string name="adv_debug_overlay">On-screen debug overlay</string>
+    <string name="adv_debug_overlay_desc">Show FPS, bitrate, and frame drops over the stream.</string>
+    <string name="adv_auto_crash_log">Auto-save crash log</string>
+    <string name="adv_auto_crash_log_desc">Save crash logs straight to Downloads automatically.</string>
+    <string name="adv_dev_tools">Developer tools</string>
+    <string name="adv_dev_tools_desc">Log export &amp; on-phone Car Preview</string>
 </resources>

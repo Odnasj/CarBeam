@@ -122,6 +122,7 @@ class CarSession(
         aaDecoder?.stop()
         aaDecoder = null
         android.os.Handler(android.os.Looper.getMainLooper()).post { features.stop() }
+        dev.caraalink.video.CarMediaBridge.unbind()
         encoder?.release()
         encoder = null
         display.release()
@@ -154,6 +155,21 @@ class CarSession(
     // `active` is null between an old probe stopping and the new one starting on the thread
     // below, so two calls could race through; this flag closes that gap.
     @Volatile private var openingAa = false
+
+    private fun openWebMedia(url: String) {
+        if (released) return
+        logger.log("openWebMedia: projecting $url on car display")
+        aaWatchdog.removeCallbacks(aaWatchdogTick)
+        pollThread?.interrupt()
+        pollThread = null
+        display.showWebMedia(url) { returnFromWebMedia() }
+    }
+
+    private fun returnFromWebMedia() {
+        if (released) return
+        logger.log("returnFromWebMedia: returning to Android Auto")
+        openAndroidAuto()
+    }
 
     private fun openAndroidAuto() {
         if (released) return
@@ -345,12 +361,20 @@ class CarSession(
         // see roadmap.md) -- the only way to apply a changed video setting is
         // a full reconnect, so arm the bus SettingsActivity signals through.
         dev.caraalink.aa.AaReconnectBus.onVideoSettingsChanged = {
-            logger.log("AA video settings changed -- reconnecting session")
-            // A tick before the reopen would take the stopped session for an exit and stay on Closed.
-            aaWatchdog.removeCallbacks(aaWatchdogTick)
-            dev.caraalink.aa.AaSessionProbe.active?.stop()
-            // A warm restart needs a moment for gearhead to tear down the old session.
-            aaWatchdog.postDelayed({ if (mayAutoOpenAa(released, display.screen)) openAndroidAuto() }, 1500)
+            if (display.mode == CarDisplay.Mode.MEDIA_WEB) {
+                logger.log("AA video settings changed while MEDIA_WEB active -- keeping web projection")
+            } else {
+                logger.log("AA video settings changed -- reconnecting session")
+                // A tick before the reopen would take the stopped session for an exit and stay on Closed.
+                aaWatchdog.removeCallbacks(aaWatchdogTick)
+                dev.caraalink.aa.AaSessionProbe.active?.stop()
+                // A warm restart needs a moment for gearhead to tear down the old session.
+                aaWatchdog.postDelayed({
+                    if (mayAutoOpenAa(released, display.screen) && display.mode != CarDisplay.Mode.MEDIA_WEB) {
+                        openAndroidAuto()
+                    }
+                }, 1500)
+            }
         }
         val config = dev.caraalink.aa.AaServiceDiscovery.configFromSettings(context)
         val fillMode = dev.caraalink.settings.AppSettings.aaFillMode(context)
@@ -431,6 +455,12 @@ class CarSession(
         }
         encoder = enc
         display.attach(enc.inputSurface, config.encodeWidth, config.encodeHeight)
+        dev.caraalink.video.CarMediaBridge.bind(
+            onOpenWeb = { url -> openWebMedia(url) },
+            onReturnAa = { returnFromWebMedia() },
+            mode = display.mode,
+            webUrl = null,
+        )
         // First point the car display exists; once per session, since every CONFIG_CAPTURE lands here.
         if (!autoLaunchedAa) {
             autoLaunchedAa = true

@@ -166,14 +166,14 @@ private fun NearbyRow(device: NearbyDevice, note: String, glow: Boolean, enabled
             .fillMaxWidth()
             .padding(vertical = 5.dp)
             .clip(shape)
-            .background(Dash.Tile)
-            .border(1.dp, if (glow) Dash.Teal.copy(alpha = 0.8f) else Dash.TileBorder, shape)
+            .background(if (glow) Dash.GlowTeal.copy(alpha = 0.5f) else Dash.Tile)
+            .border(1.dp, if (glow) Dash.Teal.copy(alpha = 0.85f) else Dash.TileBorder, shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(12.dp),
+            .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(42.dp).background(if (device.isCar) Dash.GlowTeal else Dash.Track, RoundedCornerShape(12.dp)),
+            Modifier.size(44.dp).background(if (device.isCar) Dash.GlowTeal else Dash.Track, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -185,7 +185,7 @@ private fun NearbyRow(device: NearbyDevice, note: String, glow: Boolean, enabled
         Spacer(Modifier.width(12.dp))
         Column {
             Text(device.name, color = Dash.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(note, color = Dash.Muted, fontSize = 12.sp)
+            Text(note, color = if (glow) Dash.Teal else Dash.Muted, fontSize = 12.sp)
         }
     }
 }

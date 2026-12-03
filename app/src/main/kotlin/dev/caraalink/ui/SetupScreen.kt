@@ -1,7 +1,5 @@
 package dev.caraalink.ui
 
-import androidx.compose.ui.graphics.Color
-import dev.caraalink.ui.theme.Dash
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -11,11 +9,16 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,8 +28,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -34,9 +39,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,17 +54,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.caraalink.R
 import dev.caraalink.aa.AndroidAutoServer
 import dev.caraalink.settings.AppSettings
+import dev.caraalink.ui.theme.Dash
+import dev.caraalink.ui.theme.DisplayFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -76,134 +90,455 @@ fun permissionsGranted(context: Context): Boolean =
         (context.granted(Manifest.permission.ACCESS_COARSE_LOCATION) || context.granted(Manifest.permission.ACCESS_FINE_LOCATION)) &&
         context.granted(Manifest.permission.RECORD_AUDIO)
 
-private fun progress(context: Context, serverRunning: Boolean) = SetupProgress(
+private fun readSetupProgress(context: Context, serverRunning: Boolean) = SetupProgress(
     permissionsGranted = permissionsGranted(context),
     devModeConfirmed = AppSettings.devModeConfirmed(context),
     serverRunning = serverRunning,
     carConnectedOnce = AppSettings.carConnectedOnce(context),
 )
 
+private fun SetupProgress.isStepComplete(step: Int): Boolean = when (step) {
+    1 -> permissionsGranted
+    2 -> devModeConfirmed || serverRunning
+    3 -> serverRunning
+    4 -> carConnectedOnce
+    else -> currentStep() >= 5
+}
+
+/**
+ * Unified 5-step Guided Setup + Interactive Tutorial wizard.
+ * Each step pairs tutorial guidance with its live setup action and real-time verification.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
+fun SetupScreen(
+    onDone: () -> Unit,
+    onOpenNearby: () -> Unit,
+    isReviewMode: Boolean = false,
+) {
     val context = LocalContext.current
-    var step by remember { mutableIntStateOf(progress(context, serverRunning = false).currentStep()) }
-    var requested by rememberSaveable { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
-    // Re-check everything while visible: permissions change in system settings, the server in Android Auto.
+    var progress by remember { mutableStateOf(readSetupProgress(context, serverRunning = false)) }
+    var viewedStep by rememberSaveable {
+        mutableIntStateOf(if (isReviewMode) 1 else progress.currentStep().coerceIn(1, 5))
+    }
+    var requested by rememberSaveable { mutableStateOf(false) }
+
+    val finishWizard = {
+        AppSettings.setTutorialCompleted(context, true)
+        AppSettings.setSetupComplete(context, true)
+        onDone()
+    }
+
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 val running = withContext(Dispatchers.IO) { AndroidAutoServer.isRunning() }
-                step = progress(context, running).currentStep()
-                if (step == 5) {
-                    AppSettings.setSetupComplete(context, true)
-                    onDone()
-                    return@repeatOnLifecycle
+                val updated = readSetupProgress(context, running)
+                val wasCurrentComplete = progress.isStepComplete(viewedStep)
+                val isCurrentComplete = updated.isStepComplete(viewedStep)
+                progress = updated
+
+                // Auto-advance only when the step currently on screen just became complete during setup.
+                if (!isReviewMode && !wasCurrentComplete && isCurrentComplete && viewedStep < 5) {
+                    viewedStep = updated.currentStep().coerceIn(1, 5)
                 }
                 delay(2_000)
             }
         }
     }
-    // The resume after the dialog re-runs the check above; this only marks that we asked.
+
     val askPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         requested = true
     }
 
-    Surface(Modifier.fillMaxSize().dashGlow(Dash.GlowIdle), color = Color.Transparent, contentColor = Dash.Text) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())) {
-            BrandBar()
-            Column(Modifier.padding(horizontal = 24.dp)) {
-                Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.headlineMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.setup_subtitle), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(20.dp))
+    val stepComplete = progress.isStepComplete(viewedStep)
+    val accent = when {
+        viewedStep == 5 -> Dash.Cyan
+        stepComplete -> Dash.Blue
+        else -> Dash.Teal
+    }
 
-                StepCard(1, step, R.string.setup_perm_title, R.string.setup_perm_body) {
-                    GlowButton(stringResource(R.string.setup_perm_button), {
-                        if (requested) {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    Surface(Modifier.fillMaxSize().dashGlow(Dash.GlowIdle), color = Color.Transparent, contentColor = Dash.Text) {
+        Column(
+            Modifier.fillMaxSize().systemBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 600.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CarBeamLogoMark(size = 34.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            stringResource(R.string.tutorial_open).uppercase(),
+                            color = Dash.Teal,
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.4.sp,
+                        )
+                    }
+                    TextButton(
+                        onClick = finishWizard,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("setup_skip_button"),
+                    ) {
+                        Text(
+                            stringResource(if (isReviewMode) R.string.action_close else R.string.tutorial_skip),
+                            color = Dash.Muted,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.headlineMedium, color = Dash.Text)
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(R.string.setup_subtitle), style = MaterialTheme.typography.bodyMedium, color = Dash.Muted)
+
+                Spacer(Modifier.height(16.dp))
+                StepPillRow(
+                    currentStep = viewedStep,
+                    progress = progress,
+                    onSelectStep = { viewedStep = it },
+                )
+
+                Spacer(Modifier.height(16.dp))
+                AnimatedContent(targetState = viewedStep, label = "guided_setup_step") { stepIndex ->
+                    val complete = progress.isStepComplete(stepIndex)
+                    val cardAccent = when {
+                        stepIndex == 5 -> Dash.Cyan
+                        complete -> Dash.Blue
+                        else -> Dash.Teal
+                    }
+                    val shape = RoundedCornerShape(22.dp)
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.5.dp, cardAccent.copy(alpha = 0.55f), shape),
+                        shape = shape,
+                        colors = CardDefaults.cardColors(containerColor = Dash.TileElevated),
+                    ) {
+                        Column(Modifier.padding(20.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        Modifier
+                                            .size(46.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(cardAccent.copy(alpha = 0.16f))
+                                            .border(1.dp, cardAccent.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            painterResource(stepIconRes(stepIndex)),
+                                            contentDescription = null,
+                                            tint = cardAccent,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        "$stepIndex / 5",
+                                        color = cardAccent,
+                                        fontFamily = DisplayFontFamily,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 1.2.sp,
+                                    )
+                                }
+                                if (stepIndex <= 4) {
+                                    StatusBadge(complete = complete)
+                                }
+                            }
+
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                stringResource(stepTitleRes(stepIndex)),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Dash.Text,
                             )
-                        } else {
-                            askPermissions.launch(SETUP_PERMISSIONS)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                stringResource(stepBodyRes(stepIndex)),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Dash.Muted,
+                            )
+
+                            Spacer(Modifier.height(14.dp))
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Dash.Track)
+                                    .border(1.dp, Dash.TileBorder, RoundedCornerShape(14.dp))
+                                    .padding(14.dp),
+                            ) {
+                                Text(
+                                    stringResource(R.string.setup_tutorial_tip_label).uppercase(),
+                                    color = Dash.Cyan,
+                                    fontFamily = DisplayFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 1.2.sp,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                when (stepIndex) {
+                                    1 -> Text(stringResource(R.string.setup_step1_tip), style = MaterialTheme.typography.bodySmall, color = Dash.Text)
+                                    2 -> Text(stringResource(R.string.setup_step2_tip), style = MaterialTheme.typography.bodySmall, color = Dash.Text)
+                                    3 -> {
+                                        Text(stringResource(R.string.setup_step3_tip), style = MaterialTheme.typography.bodySmall, color = Dash.Text)
+                                        Spacer(Modifier.height(10.dp))
+                                        MenuHint(stringResource(R.string.menu_start_server))
+                                    }
+                                    4 -> Text(stringResource(R.string.setup_step4_tip), style = MaterialTheme.typography.bodySmall, color = Dash.Text)
+                                    else -> FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        FeatureTag(R.string.module_profiles, Dash.Teal)
+                                        FeatureTag(R.string.module_streaming, Dash.Cyan)
+                                        FeatureTag(R.string.module_diagnostics, Dash.Blue)
+                                        FeatureTag(R.string.bug_report_title, Dash.Amber)
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(16.dp))
+                            when (stepIndex) {
+                                1 -> GlowButton(
+                                    text = stringResource(R.string.setup_perm_button),
+                                    onClick = {
+                                        if (requested) {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                            )
+                                        } else {
+                                            askPermissions.launch(SETUP_PERMISSIONS)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("setup_step1_action"),
+                                )
+                                2 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    GlowButton(
+                                        text = stringResource(R.string.open_aa),
+                                        onClick = { AndroidAutoServer.openSettings(context) },
+                                        modifier = Modifier.testTag("setup_step2_open_aa"),
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            AppSettings.setDevModeConfirmed(context, true)
+                                            progress = readSetupProgress(context, progress.serverRunning)
+                                            viewedStep = 3
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, Dash.TileBorder),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("setup_step2_confirm"),
+                                    ) {
+                                        Text(stringResource(R.string.setup_dev_done), color = Dash.Teal, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                3 -> GlowButton(
+                                    text = stringResource(R.string.open_aa),
+                                    onClick = { AndroidAutoServer.openSettings(context) },
+                                    modifier = Modifier.testTag("setup_step3_open_aa"),
+                                )
+                                4 -> GlowButton(
+                                    text = stringResource(R.string.home_connect_wireless),
+                                    onClick = onOpenNearby,
+                                    modifier = Modifier.testTag("setup_step4_nearby"),
+                                )
+                                5 -> GlowButton(
+                                    text = stringResource(R.string.setup_finish_home),
+                                    onClick = finishWizard,
+                                    modifier = Modifier.testTag("setup_finish_button"),
+                                )
+                            }
                         }
-                    })
-                }
-                StepCard(2, step, R.string.setup_dev_title, R.string.setup_dev_body) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        GlowButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
-                        TextButton(onClick = {
-                            AppSettings.setDevModeConfirmed(context, true)
-                            step = 3
-                        }) { Text(stringResource(R.string.setup_dev_done)) }
                     }
                 }
-                StepCard(3, step, R.string.setup_server_title, R.string.setup_server_body) {
-                    Column {
-                        MenuHint(stringResource(R.string.menu_start_server))
-                        Spacer(Modifier.height(12.dp))
-                        GlowButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
+
+                Spacer(Modifier.weight(1f, fill = true))
+                Spacer(Modifier.height(18.dp))
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (viewedStep > 1) {
+                        OutlinedButton(
+                            onClick = { viewedStep-- },
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, Dash.TileBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(54.dp)
+                                .testTag("setup_prev_button"),
+                        ) {
+                            Text(stringResource(R.string.tutorial_prev), color = Dash.Text, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (viewedStep < 5) {
+                        GlowButton(
+                            text = stringResource(R.string.tutorial_next),
+                            onClick = { viewedStep++ },
+                            modifier = Modifier
+                                .weight(if (viewedStep > 1) 1.4f else 1f)
+                                .testTag("setup_next_button"),
+                        )
+                    } else {
+                        GlowButton(
+                            text = stringResource(R.string.tutorial_finish),
+                            onClick = finishWizard,
+                            modifier = Modifier
+                                .weight(1.4f)
+                                .testTag("setup_done_button"),
+                        )
                     }
                 }
-                StepCard(4, step, R.string.setup_car_title, R.string.setup_car_body) {
-                    TextButton(onClick = onOpenNearby) { Text(stringResource(R.string.home_connect_wireless)) }
-                }
+                Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SendLogsLink() }
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
 }
 
-/** One checklist row: ticked when [number] < [current], highlighted with its action when it is [current]. */
 @Composable
-private fun StepCard(number: Int, current: Int, title: Int, body: Int, action: (@Composable () -> Unit)?) {
-    val colors = MaterialTheme.colorScheme
-    val done = number < current
-    val active = number == current
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-        colors = CardDefaults.cardColors(containerColor = if (active) colors.surfaceContainerHigh else colors.surfaceContainerLow),
-        border = if (active) BorderStroke(1.5.dp, colors.primary) else null,
-    ) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+private fun StepPillRow(
+    currentStep: Int,
+    progress: SetupProgress,
+    onSelectStep: (Int) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (step in 1..5) {
+            val active = step == currentStep
+            val done = step <= 4 && progress.isStepComplete(step)
+            val shape = RoundedCornerShape(12.dp)
             Box(
-                Modifier.size(32.dp).background(
-                    when {
-                        done -> colors.primary
-                        active -> colors.primaryContainer
-                        else -> colors.surfaceVariant
-                    },
-                    CircleShape,
-                ),
+                Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .height(44.dp)
+                    .clip(shape)
+                    .background(
+                        when {
+                            active -> Dash.GlowTeal
+                            done -> Dash.Blue.copy(alpha = 0.14f)
+                            else -> Dash.Tile
+                        },
+                    )
+                    .border(
+                        width = if (active) 1.5.dp else 1.dp,
+                        color = when {
+                            active -> Dash.Teal
+                            done -> Dash.Blue.copy(alpha = 0.55f)
+                            else -> Dash.TileBorder
+                        },
+                        shape = shape,
+                    )
+                    .clickable { onSelectStep(step) }
+                    .testTag("setup_pill_$step"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (done) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(20.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Dash.Blue, modifier = Modifier.size(15.dp))
+                        Text(step.toString(), color = Dash.Blue, fontFamily = DisplayFontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                    }
                 } else {
                     Text(
-                        number.toString(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                        step.toString(),
+                        color = if (active) Dash.Teal else Dash.Muted,
+                        fontFamily = DisplayFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.sp,
                     )
-                }
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (done || active) colors.onSurface else colors.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                if (active && action != null) {
-                    Spacer(Modifier.height(12.dp))
-                    action()
                 }
             }
         }
     }
+}
+
+@Composable
+private fun StatusBadge(complete: Boolean) {
+    val color = if (complete) Dash.Blue else Dash.Amber
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.14f))
+            .border(1.dp, color.copy(alpha = 0.45f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (complete) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            stringResource(if (complete) R.string.setup_step_done else R.string.setup_step_pending),
+            color = color,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun FeatureTag(labelRes: Int, accent: Color) {
+    Text(
+        stringResource(labelRes),
+        color = accent,
+        style = MaterialTheme.typography.labelMedium,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(accent.copy(alpha = 0.12f))
+            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
+}
+
+private fun stepIconRes(step: Int): Int = when (step) {
+    1 -> R.drawable.ic_touch_app
+    2 -> R.drawable.ic_tune
+    3 -> R.drawable.ic_server
+    4 -> R.drawable.ic_car
+    else -> R.drawable.ic_customize
+}
+
+private fun stepTitleRes(step: Int): Int = when (step) {
+    1 -> R.string.setup_perm_title
+    2 -> R.string.setup_dev_title
+    3 -> R.string.setup_server_title
+    4 -> R.string.setup_car_title
+    else -> R.string.setup_step5_title
+}
+
+private fun stepBodyRes(step: Int): Int = when (step) {
+    1 -> R.string.setup_perm_body
+    2 -> R.string.setup_dev_body
+    3 -> R.string.setup_server_body
+    4 -> R.string.setup_car_body
+    else -> R.string.setup_step5_body
 }

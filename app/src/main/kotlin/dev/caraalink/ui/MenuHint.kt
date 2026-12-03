@@ -1,6 +1,7 @@
 package dev.caraalink.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -19,29 +20,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.caraalink.ui.theme.Dash
 
 /** Picture of what to tap in Android Auto: the ⋮ button, then [highlight] in its menu. */
 @Composable
 fun MenuHint(highlight: String, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
     Row(
-        modifier = modifier,
+        modifier = modifier
+            .background(Dash.Tile, RoundedCornerShape(16.dp))
+            .border(1.dp, Dash.TileBorder, RoundedCornerShape(16.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
-            Modifier.size(40.dp).background(colors.surfaceVariant, CircleShape),
+            Modifier.size(34.dp).background(Dash.Track, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = null, tint = colors.onSurfaceVariant)
+            Icon(Icons.Rounded.MoreVert, contentDescription = null, tint = Dash.Muted)
         }
-        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = colors.onSurfaceVariant)
+        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = Dash.Muted, modifier = Modifier.size(18.dp))
         Text(
             highlight,
             modifier = Modifier
-                .background(colors.primaryContainer, RoundedCornerShape(12.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            color = colors.onPrimaryContainer,
+                .background(Dash.GlowTeal, RoundedCornerShape(11.dp))
+                .border(1.dp, Dash.Teal.copy(alpha = 0.45f), RoundedCornerShape(11.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            color = Dash.Teal,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
         )

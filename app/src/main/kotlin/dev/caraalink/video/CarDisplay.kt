@@ -22,7 +22,7 @@ class CarDisplay(
     private val context: Context,
     private val onOpenAa: () -> Unit,
 ) {
-    enum class Mode { STATUS, AA }
+    enum class Mode { STATUS, AA, MEDIA_WEB }
 
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-display")
@@ -41,7 +41,7 @@ class CarDisplay(
         val existing = carDisplay
         if (existing == null) {
             val dm = context.getSystemService(DisplayManager::class.java)
-            carDisplay = dm.createVirtualDisplay("CarAALink", w, h, dpi, surface, 0)
+            carDisplay = dm.createVirtualDisplay("CarBeam", w, h, dpi, surface, 0)
             if (carDisplay == null) logger.log("createVirtualDisplay returned null -- the car gets no picture")
         } else {
             existing.resize(w, h, dpi)
@@ -53,6 +53,7 @@ class CarDisplay(
     fun showStatus(screen: CarScreen) = main.post {
         this.screen = screen
         mode = Mode.STATUS
+        CarMediaBridge.updateMode(Mode.STATUS)
         showCurrent()
     }
 
@@ -76,6 +77,16 @@ class CarDisplay(
         aaOnSurface = onSurface
         aaOnTouch = onTouch
         mode = Mode.AA
+        CarMediaBridge.updateMode(Mode.AA)
+        showCurrent()
+    }
+
+    fun showWebMedia(url: String, onReturnAa: () -> Unit) = main.post {
+        val safe = CarMediaBridge.normalizeHttpsUrl(url) ?: return@post
+        webUrl = safe
+        webOnReturnAa = onReturnAa
+        mode = Mode.MEDIA_WEB
+        CarMediaBridge.updateMode(Mode.MEDIA_WEB, safe)
         showCurrent()
     }
 
@@ -83,6 +94,8 @@ class CarDisplay(
     private var aaMargin: Pair<Int, Int> = 0 to 0
     private var aaOnSurface: ((Surface?) -> Unit)? = null
     private var aaOnTouch: ((pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit)? = null
+    private var webUrl: String? = null
+    private var webOnReturnAa: (() -> Unit)? = null
 
     private fun showCurrent() {
         val display = carDisplay?.display ?: return
@@ -90,6 +103,8 @@ class CarDisplay(
         presentation = try {
             when {
                 mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
+                mode == Mode.MEDIA_WEB && webUrl != null ->
+                    CarWebPresentation(context, display, webUrl!!) { webOnReturnAa?.invoke() }
                 else -> {
                     mode = Mode.STATUS
                     CarStatusPresentation(context, display, screen, onOpenAa)

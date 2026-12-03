@@ -28,8 +28,11 @@ import java.net.URL
  */
 object UpdateChecker {
 
-    private const val OWNER = "alimorgaan"
-    private const val REPO = "AA-Bridge"
+    /**
+     * Set to "<owner>/<repo>" if CarBeam publishes its own GitHub Releases.
+     * Blank by default so CarBeam never downloads upstream AA-Bridge APKs over itself.
+     */
+    private const val GITHUB_REPO = ""
     private const val CHANNEL_ID = "app_updates"
     private const val NOTIFICATION_ID = 4
 
@@ -40,12 +43,24 @@ object UpdateChecker {
 
     /** Called from MainActivity.onCreate() -- silent unless something newer actually exists. */
     fun checkIfDue(context: Context) {
-        if (!AppSettings.updateAutoCheck(context)) return
+        if (GITHUB_REPO.isBlank() || !AppSettings.updateAutoCheck(context)) return
         checkNow(context, manual = false)
     }
 
     /** [manual] controls whether a "you're up to date" / error Toast shows; a found update always prompts. */
     fun checkNow(context: Context, manual: Boolean) {
+        if (GITHUB_REPO.isBlank()) {
+            if (manual) {
+                toast(
+                    context,
+                    context.getString(
+                        dev.caraalink.R.string.updates_up_to_date,
+                        BuildConfig.VERSION_NAME,
+                    ),
+                )
+            }
+            return
+        }
         Thread({
             val result = runCatching { checkLatestRelease() }
             val outcome = result.getOrNull()
@@ -54,7 +69,13 @@ object UpdateChecker {
                 when {
                     result.isFailure -> if (manual) toast(context, "Update check failed: ${result.exceptionOrNull()?.message}")
                     outcome != null -> promptUpdate(context, outcome)
-                    manual -> toast(context, "Already on the latest release")
+                    manual -> toast(
+                        context,
+                        context.getString(
+                            dev.caraalink.R.string.updates_up_to_date,
+                            BuildConfig.VERSION_NAME,
+                        ),
+                    )
                 }
             }
         }, "UpdateChecker").start()
@@ -67,11 +88,12 @@ object UpdateChecker {
      * failure -- treated as up to date, no error surfaced.
      */
     private fun checkLatestRelease(): UpdateInfo? {
-        val body = get("https://api.github.com/repos/$OWNER/$REPO/releases/latest") ?: return null
+        if (GITHUB_REPO.isBlank()) return null
+        val body = get("https://api.github.com/repos/$GITHUB_REPO/releases/latest") ?: return null
         val json = JSONObject(body)
         val tag = json.getString("tag_name").removePrefix("v")
         if (tag == BuildConfig.VERSION_NAME) return null
-        return UpdateInfo("Update available: v$tag", json.getString("html_url"), apkAssetUrl(json))
+        return UpdateInfo("CarBeam v$tag", json.getString("html_url"), apkAssetUrl(json))
     }
 
     /** First `.apk` asset's direct download URL, or null if the release has none attached. */
@@ -146,7 +168,7 @@ object UpdateChecker {
         dest.delete()
         val request = DownloadManager.Request(Uri.parse(apkUrl))
             .setTitle(title)
-            .setDescription("Downloading AA Bridge update")
+            .setDescription("Downloading CarBeam update")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationUri(Uri.fromFile(dest))
         val manager = context.getSystemService(DownloadManager::class.java)

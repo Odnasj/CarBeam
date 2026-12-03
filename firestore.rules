@@ -1,0 +1,76 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isValidCategory(category) {
+      return category in ['CONNECTION', 'VIDEO_AUDIO', 'USB', 'WIRELESS', 'STREAMING', 'OTHER'];
+    }
+
+    function isValidBugReportCreate(data, userId) {
+      return data.keys().hasAll([
+        'userId',
+        'category',
+        'title',
+        'description',
+        'deviceModel',
+        'androidVersion',
+        'appVersion',
+        'connectionSummary',
+        'logExcerpt',
+        'status',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'category',
+        'title',
+        'description',
+        'deviceModel',
+        'androidVersion',
+        'appVersion',
+        'connectionSummary',
+        'logExcerpt',
+        'status',
+        'createdAt'
+      ]) &&
+      data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+      data.category is string && isValidCategory(data.category) &&
+      data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+      data.description is string && data.description.size() >= 5 && data.description.size() <= 1500 &&
+      data.deviceModel is string && data.deviceModel.size() <= 120 &&
+      data.androidVersion is string && data.androidVersion.size() <= 40 &&
+      data.appVersion is string && data.appVersion.size() <= 60 &&
+      data.connectionSummary is string && data.connectionSummary.size() <= 400 &&
+      data.logExcerpt is string && data.logExcerpt.size() <= 64000 &&
+      data.status is string && data.status == 'submitted' &&
+      data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/bugReports/{reportId} {
+      allow get: if isOwner(userId) && isValidId(reportId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(reportId) && isValidBugReportCreate(incoming(), userId);
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(reportId);
+    }
+  }
+}

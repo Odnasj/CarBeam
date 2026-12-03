@@ -65,7 +65,7 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
         latestLogFile()
         val dir = File(context.cacheDir, "reports").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val zip = File(dir, "AABridge-logs-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.zip")
+        val zip = File(dir, "CarBeam-logs-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.zip")
         ZipOutputStream(zip.outputStream()).use { out ->
             logDir(context).listFiles()?.sortedBy { it.name }?.forEach { f ->
                 out.putNextEntry(ZipEntry(f.name))
@@ -90,7 +90,7 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
      * tap. Returns the saved file's display name, or null on failure.
      */
     fun saveToDownloads(file: File): String? {
-        val name = "AABridge-${file.name}"
+        val name = "CarBeam-${file.name}"
         val resolver = context.contentResolver
         val values = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
@@ -126,7 +126,7 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
             if (existing != null && out != null && bytesWritten <= MAX_BYTES_PER_FILE) return existing
             out?.close()
             val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-            val file = File(logDir(context), "caraalink-$stamp.log")
+            val file = File(logDir(context), "carbeam-$stamp.log")
             out = BufferedWriter(FileWriter(file, true))
             bytesWritten = file.length()
             return file.also { currentFileRef = it }
@@ -144,7 +144,7 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
 
         private fun flushedCurrentFile(context: Context): File =
             runCatching { writer.submit<File> { currentFile(context).also { out?.flush() } }.get(2, TimeUnit.SECONDS) }
-                .getOrElse { currentFileRef ?: File(logDir(context), "caraalink.log") }
+                .getOrElse { currentFileRef ?: File(logDir(context), "carbeam.log") }
 
         /** Deletes every rolled-over log file and starts fresh on the next write. */
         fun clearAll(context: Context) {

@@ -29,14 +29,24 @@
          API 26+, same as any app distributed outside the Play Store. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Package visibility (API 30+): needed to launch Android Auto for the
-         one-click head-unit-server start. -->
+    <!-- Package visibility (API 30+): Android Auto + curated streaming apps (least-privilege, no QUERY_ALL_PACKAGES). -->
     <queries>
         <package android:name="com.google.android.projection.gearhead" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="tv.twitch.android.app" />
+        <package android:name="com.netflix.mediaclient" />
+        <package android:name="com.disney.disneyplus" />
+        <package android:name="com.amazon.avod.thirdpartyclient" />
+        <package android:name="com.wbd.stream" />
+        <package android:name="com.plexapp.android" />
+        <package android:name="org.videolan.vlc" />
     </queries>
 
     <application
         android:supportsRtl="true"
+        android:localeConfig="@xml/locales_config"
         android:name=".CarAALinkApplication"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -89,6 +99,17 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice|microphone|location" />
 
+        <service
+            android:name=".service.CarBeamTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_car"
+            android:label="@string/tile_qs_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -99,6 +120,15 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
 
     </application>
 </manifest>
