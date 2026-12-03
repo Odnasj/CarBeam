@@ -363,16 +363,20 @@ object AppSettings {
 
     enum class CockpitTheme(val key: String) {
         AUTO("auto"),
-        BLUEPRINT("blueprint"),
-        COSMOS("cosmos"),
-        SUNSET("sunset"),
-        AURORA("aurora"),
-        DAYLIGHT("daylight"),
+        CLARITY_LIGHT("clarity_light"),
+        OBSIDIAN_DARK("obsidian_dark"),
+        COBALT_PRO("cobalt_pro"),
+        CARBON_EMERALD_PRO("carbon_emerald_pro"),
         ;
 
         companion object {
-            fun fromKey(raw: String?): CockpitTheme =
-                entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: AUTO
+            fun fromKey(raw: String?): CockpitTheme = when (raw?.trim()?.lowercase()) {
+                "clarity_light", "daylight" -> CLARITY_LIGHT
+                "obsidian_dark", "cosmos", "sunset" -> OBSIDIAN_DARK
+                "cobalt_pro", "blueprint" -> COBALT_PRO
+                "carbon_emerald_pro", "aurora" -> CARBON_EMERALD_PRO
+                else -> AUTO
+            }
         }
     }
 

@@ -192,7 +192,9 @@ fun SettingsScreen(
                 modifier = Modifier.testTag("settings_tutorial_row"),
                 onClick = onOpenTutorial,
             )
-            DashDivider()
+        }
+
+        DashGroup {
             SettingsRow(
                 icon = painterResource(R.drawable.ic_diagnostics),
                 label = stringResource(R.string.diagnostics_title),
@@ -213,6 +215,10 @@ fun SettingsScreen(
                 UpdateChecker.checkNow(context, manual = true)
             }
             DashDivider()
+            SettingsRow(painterResource(R.drawable.ic_tune), stringResource(R.string.settings_advanced), onClick = onOpenAdvanced)
+        }
+
+        DashGroup {
             SettingsRow(painterResource(R.drawable.ic_help), stringResource(R.string.help), onClick = onHelp)
             DashDivider()
             SettingsRow(
@@ -224,8 +230,6 @@ fun SettingsScreen(
             )
             DashDivider()
             SettingsRow(rememberVectorPainter(Icons.Rounded.Info), stringResource(R.string.settings_about), onClick = onAbout)
-            DashDivider()
-            SettingsRow(painterResource(R.drawable.ic_tune), stringResource(R.string.settings_advanced), onClick = onOpenAdvanced)
         }
         Byline(Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
     }

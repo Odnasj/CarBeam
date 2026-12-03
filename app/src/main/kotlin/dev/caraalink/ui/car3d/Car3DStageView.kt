@@ -48,12 +48,48 @@ class Car3DStageView(context: Context) : View(context) {
             }
         }
 
+    var showBadge: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var drivingChaseMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (value) {
+                    yawDeg = 180f
+                    pitchDeg = 18f
+                    zoom = 1.10f
+                    showBadge = false
+                } else {
+                    yawDeg = 38f
+                    pitchDeg = 13f
+                    zoom = 1.08f
+                    showBadge = true
+                }
+                invalidate()
+            }
+        }
+
+    fun updateDrivingTurn(curvature: Float) {
+        if (!drivingChaseMode) return
+        val targetYaw = AngularInertiaPhysics.normalizeDeg(180f + curvature.coerceIn(-1f, 1f) * 13f)
+        if (abs(targetYaw - yawDeg) > 0.15f) {
+            yawDeg = targetYaw
+            invalidate()
+        }
+    }
+
     private var mesh: Car3DMesh = Car3DMeshFactory.getMesh(style)
     private var buffers: Car3DRenderBuffers = Car3DRenderBuffers(mesh)
 
     private var yawDeg = 38f
     private var pitchDeg = 13f
-    private val zoom = 1.08f
+    private var zoom = 1.08f
     private var angularVelocityDegPerSec = 0f
     private var isDragging = false
     private var lastTouchX = 0f
@@ -112,6 +148,9 @@ class Car3DStageView(context: Context) : View(context) {
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (drivingChaseMode) {
+            return super.onTouchEvent(event)
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 isDragging = true
@@ -202,7 +241,9 @@ class Car3DStageView(context: Context) : View(context) {
         }
 
         // 4. Subtle 360° hint pill in bottom-right corner
-        draw360HintBadge(canvas, w, h)
+        if (showBadge) {
+            draw360HintBadge(canvas, w, h)
+        }
     }
 
     private fun drawContactShadow(canvas: Canvas, w: Float, h: Float) {

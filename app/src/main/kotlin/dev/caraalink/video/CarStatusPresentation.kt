@@ -49,8 +49,11 @@ class CarStatusPresentation(
         ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) ?: Typeface.DEFAULT
     }
 
+    private lateinit var activePalette: CockpitPalette
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        activePalette = CockpitThemes.resolvePalette(context)
         if (screen == CarScreen.SUPPORT) {
             setContentView(supportPage())
             return
@@ -76,15 +79,15 @@ class CarStatusPresentation(
             else -> activeProfile.ifBlank { context.getString(R.string.profiles_default) }
         }
         val statusDotColor = when {
-            needsDriver -> AMBER
-            snap.phase.isCarConnected() -> EMERALD
-            else -> ACCENT_LIGHT
+            needsDriver -> activePalette.warning
+            snap.phase.isCarConnected() -> activePalette.success
+            else -> activePalette.accent
         }
         val statusPill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(7), dp(14), dp(7))
-            background = bentoDrawable(CARD_SURFACE, BORDER_HAIRLINE, dp(24))
+            background = bentoDrawable(activePalette.cardSurface, activePalette.cardBorder, dp(24))
             addView(
                 View(context).apply {
                     background = GradientDrawable().apply {
@@ -98,12 +101,12 @@ class CarStatusPresentation(
                 text = linkLabel
                 textSize = 13f
                 typeface = outfitTypeface
-                setTextColor(TEXT_PRIMARY)
+                setTextColor(activePalette.textPrimary)
             })
         }
         column.addView(statusPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // Centered 3D Vehicle Render floating cleanly on a subtle midnight studio stage
+        // Centered Vehicle Render floating cleanly on studio stage
         val customFile = visual.customImagePath?.let { java.io.File(it) }?.takeIf { it.exists() }
         val customLoaded = customFile?.let { file ->
             runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
@@ -112,9 +115,9 @@ class CarStatusPresentation(
         val vehicleImg = ImageView(context)
         if (customLoaded != null) {
             vehicleFrame.setPadding(dp(10), dp(10), dp(10), dp(10))
-            vehicleFrame.background = bentoDrawable(CARD_SURFACE, BORDER_HAIRLINE, dp(24))
+            vehicleFrame.background = bentoDrawable(activePalette.cardSurface, activePalette.cardBorder, dp(24))
             vehicleImg.scaleType = ImageView.ScaleType.CENTER_CROP
-            vehicleImg.background = bentoDrawable(TILE_ELEVATED, BORDER_HAIRLINE, dp(18))
+            vehicleImg.background = bentoDrawable(activePalette.cardElevated, activePalette.cardBorder, dp(18))
             vehicleImg.clipToOutline = true
             vehicleImg.setImageBitmap(customLoaded)
             vehicleFrame.addView(vehicleImg, FrameLayout.LayoutParams(dp(240), dp(136)))
@@ -122,7 +125,7 @@ class CarStatusPresentation(
             val halo = View(context).apply {
                 background = GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(Color.argb(38, 59, 130, 246), Color.TRANSPARENT),
+                    intArrayOf(activePalette.roadGlow, Color.TRANSPARENT),
                 ).apply {
                     shape = GradientDrawable.OVAL
                 }
@@ -149,19 +152,19 @@ class CarStatusPresentation(
             CarScreen.CLOSED -> R.string.car_closed_title
             CarScreen.SUPPORT -> R.string.support_if_helped
         }
-        column.addView(text(title, 28f, if (needsDriver) AMBER else TEXT_PRIMARY, bold = true, topDp = 18))
+        column.addView(text(title, 28f, if (needsDriver) activePalette.warning else activePalette.textPrimary, bold = true, topDp = 18))
 
         when (screen) {
             CarScreen.WAITING -> {
-                column.addView(text(R.string.car_waiting_body, 16f, TEXT_MUTED, topDp = 8))
+                column.addView(text(R.string.car_waiting_body, 16f, activePalette.textSecondary, topDp = 8))
                 column.addView(menuHint(R.string.menu_start_server))
             }
             CarScreen.NOT_RESPONDING -> {
-                column.addView(text(R.string.car_not_responding_body, 16f, TEXT_MUTED, topDp = 8))
+                column.addView(text(R.string.car_not_responding_body, 16f, activePalette.textSecondary, topDp = 8))
                 column.addView(menuHint(R.string.menu_stop_server, R.string.menu_start_server))
             }
             CarScreen.STARTING -> column.addView(
-                ProgressBar(context).apply { indeterminateTintList = ColorStateList.valueOf(ACCENT_LIGHT) },
+                ProgressBar(context).apply { indeterminateTintList = ColorStateList.valueOf(activePalette.accent) },
                 spaced(dp(44), dp(44), top = dp(22)),
             )
             CarScreen.CLOSED -> {
@@ -185,7 +188,7 @@ class CarStatusPresentation(
             FrameLayout(context).apply {
                 background = GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(BG_TOP, BG_MIDNIGHT),
+                    intArrayOf(activePalette.bgTop, activePalette.bgBottom),
                 )
                 addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             },
@@ -206,10 +209,10 @@ class CarStatusPresentation(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         layoutParams = spaced(top = dp(20))
-        addView(chip("⋮", TEXT_PRIMARY, CARD_SURFACE, BORDER_HAIRLINE))
+        addView(chip("⋮", activePalette.textPrimary, activePalette.cardSurface, activePalette.cardBorder))
         for (item in items) {
             addView(arrow())
-            addView(chip(context.getString(item), ACCENT_LIGHT, ACCENT_SOFT, ACCENT))
+            addView(chip(context.getString(item), activePalette.accent, activePalette.accentSoft, activePalette.accent))
         }
     }
 
@@ -225,7 +228,7 @@ class CarStatusPresentation(
     private fun arrow() = TextView(context).apply {
         text = if (resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) "←" else "→"
         textSize = 20f
-        setTextColor(TEXT_MUTED)
+        setTextColor(activePalette.textSecondary)
         setPadding(dp(12), 0, dp(12), 0)
     }
 
@@ -234,8 +237,8 @@ class CarStatusPresentation(
         val words = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            addView(text(R.string.support_if_helped, 28f, TEXT_PRIMARY, bold = true))
-            addView(text(R.string.car_support_line, 18f, TEXT_MUTED, topDp = 10))
+            addView(text(R.string.support_if_helped, 28f, activePalette.textPrimary, bold = true))
+            addView(text(R.string.car_support_line, 18f, activePalette.textSecondary, topDp = 10))
             addView(openButton(R.string.car_support_open_aa), spaced(top = dp(24)))
         }
         val paypalUrl = SupportAsk.effectivePaypalUrl(context)
@@ -256,7 +259,7 @@ class CarStatusPresentation(
         return FrameLayout(context).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(BG_TOP, BG_MIDNIGHT),
+                intArrayOf(activePalette.bgTop, activePalette.bgBottom),
             )
             addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
@@ -297,10 +300,10 @@ class CarStatusPresentation(
     private fun openButton(label: Int = R.string.car_open_aa) = TextView(context).apply {
         setText(label)
         textSize = 20f
-        setTextColor(Color.WHITE)
+        setTextColor(activePalette.ctaText)
         typeface = outfitTypeface
         setPadding(dp(36), dp(16), dp(36), dp(16))
-        background = bentoDrawable(ACCENT, ACCENT_LIGHT, dp(28))
+        background = bentoDrawable(activePalette.ctaBg, activePalette.cardBorder, dp(28))
         isClickable = true
         setOnClickListener { onOpenAa() }
     }
@@ -308,10 +311,10 @@ class CarStatusPresentation(
     private fun cockpitButton() = TextView(context).apply {
         setText(R.string.cockpit_open_on_car)
         textSize = 20f
-        setTextColor(TEXT_PRIMARY)
+        setTextColor(activePalette.textPrimary)
         typeface = outfitTypeface
         setPadding(dp(32), dp(16), dp(32), dp(16))
-        background = bentoDrawable(CARD_SURFACE, BORDER_HAIRLINE, dp(28))
+        background = bentoDrawable(activePalette.cardSurface, activePalette.cardBorder, dp(28))
         isClickable = true
         setOnClickListener { onOpenCockpit() }
     }
@@ -329,19 +332,4 @@ class CarStatusPresentation(
     private fun dp(v: Int) = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics,
     ).toInt()
-
-    private companion object {
-        val BG_TOP = Color.parseColor("#14213D")
-        val BG_MIDNIGHT = Color.parseColor("#0B1120")
-        val CARD_SURFACE = Color.parseColor("#162032")
-        val TILE_ELEVATED = Color.parseColor("#1E293B")
-        val BORDER_HAIRLINE = Color.argb(20, 255, 255, 255)
-        val ACCENT = Color.parseColor("#3B82F6")
-        val ACCENT_LIGHT = Color.parseColor("#60A5FA")
-        val ACCENT_SOFT = Color.parseColor("#1D3557")
-        val EMERALD = Color.parseColor("#34D399")
-        val TEXT_MUTED = Color.parseColor("#94A3B8")
-        val TEXT_PRIMARY = Color.parseColor("#F8FAFC")
-        val AMBER = Color.parseColor("#FBBF24")
-    }
 }

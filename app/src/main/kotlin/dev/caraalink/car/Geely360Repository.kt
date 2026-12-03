@@ -36,15 +36,23 @@ enum class GeelyOfficialModel(
 ) {
     EMGRAND("emgrand", "Geely Emgrand", CarBodyStyle.SEDAN),
     COOLRAY("coolray", "Geely Coolray", CarBodyStyle.SUV),
+    COOLRAY_LITE("coolray-lite", "Geely Coolray Lite", CarBodyStyle.SUV, alternateSlugs = listOf("coolraylite", "coolray")),
+    GX3_PRO("gx3-pro", "Geely GX3 Pro", CarBodyStyle.SUV, alternateSlugs = listOf("gx3", "gx3pro")),
+    CITYRAY("cityray", "Geely Cityray", CarBodyStyle.SUV, alternateSlugs = listOf("nueva-cityray", "coolray")),
     STARRAY("starray", "Geely Starray", CarBodyStyle.SUV),
-    EX5("ex5", "Geely EX5", CarBodyStyle.SUV),
-    GX3_PRO("gx3-pro", "Geely GX3 Pro", CarBodyStyle.SUV, alternateSlugs = listOf("gx3")),
     OKAVANGO("okavango", "Geely Okavango", CarBodyStyle.SUV),
+    MONJARO("monjaro", "Geely Monjaro", CarBodyStyle.SUV, alternateSlugs = listOf("tugella", "starray")),
+    EX5("ex5", "Geely EX5", CarBodyStyle.SUV),
     ;
 
     companion object {
-        fun fromSlug(slug: String?): GeelyOfficialModel? =
-            entries.firstOrNull { it.slug.equals(slug, ignoreCase = true) || slug in it.alternateSlugs }
+        fun fromSlug(slug: String?): GeelyOfficialModel? {
+            if (slug.isNullOrBlank()) return null
+            return entries.firstOrNull { model ->
+                model.slug.equals(slug, ignoreCase = true) ||
+                    model.alternateSlugs.any { it.equals(slug, ignoreCase = true) }
+            }
+        }
 
         fun resolve(detected: DetectedCarInfo, selectedKey: String?): GeelyOfficialModel {
             if (!selectedKey.isNullOrBlank() && !selectedKey.equals("auto", ignoreCase = true)) {
@@ -54,10 +62,13 @@ enum class GeelyOfficialModel(
                 .joinToString(" ")
                 .lowercase(Locale.ROOT)
             return when {
+                "coolray lite" in text || "coolray-lite" in text || "coolraylite" in text -> COOLRAY_LITE
                 "coolray" in text || "sx11" in text -> COOLRAY
+                "cityray" in text -> CITYRAY
                 "starray" in text -> STARRAY
                 "gx3" in text -> GX3_PRO
                 "okavango" in text -> OKAVANGO
+                "monjaro" in text || "tugella" in text -> MONJARO
                 "ex5" in text -> EX5
                 "emgrand" in text -> EMGRAND
                 else -> EMGRAND
@@ -661,7 +672,11 @@ object Geely360Repository {
     internal fun buildProgressiveOrder(totalFrames: Int, heroIndex: Int): List<Int> {
         if (totalFrames <= 0) return emptyList()
         val seen = LinkedHashSet<Int>(totalFrames)
-        seen.add(heroIndex.coerceIn(0, totalFrames - 1))
+        val clampedHero = heroIndex.coerceIn(0, totalFrames - 1)
+        seen.add(clampedHero)
+        // Prioritize the rear-chase angle (~120° / -90° from hero) right after studio hero so Inicio renders immediately
+        val chaseIndex = ((clampedHero - (totalFrames / 4)) % totalFrames + totalFrames) % totalFrames
+        seen.add(chaseIndex)
         for (step in listOf(6, 3, 2, 1)) {
             var i = 0
             while (i < totalFrames) {

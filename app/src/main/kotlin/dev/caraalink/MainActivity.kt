@@ -56,6 +56,7 @@ import dev.caraalink.ui.theme.rememberAppSurfaceMode
 import dev.caraalink.ui.theme.rememberCarBeamDarkTheme
 import dev.caraalink.voice.VoiceControlManager
 import dev.caraalink.voice.VoiceExecutionCallbacks
+import dev.caraalink.voice.VoiceSessionHost
 import dev.caraalink.voice.VoiceUiState
 
 enum class Screen { LANGUAGE, TUTORIAL, SETUP, HOME, MULTIMEDIA, SETTINGS, ADVANCED_SETTINGS, HELP, ABOUT, NEARBY, DIAGNOSTICS, BUG_REPORT }
@@ -169,37 +170,41 @@ class MainActivity : AppCompatActivity() {
                         },
                     ),
                 )
-                val voiceManager = remember {
-                    VoiceControlManager(applicationContext) { currentCallbacks }
-                }
-                DisposableEffect(voiceManager) {
-                    onDispose { voiceManager.destroy() }
-                }
-                val voiceState by voiceManager.state.collectAsStateWithLifecycle()
+                lateinit var voiceManager: VoiceControlManager
                 val audioPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission(),
                 ) { granted ->
                     if (granted) {
-                        voiceManager.startListening()
+                        UsbLinkForegroundService.requestMicrophoneUpgradeIfRunning(this@MainActivity)
+                        voiceManager.startListening(fromCarDisplay = false)
                     } else {
                         Toast.makeText(this@MainActivity, R.string.voice_permission_needed, Toast.LENGTH_LONG).show()
                     }
                 }
-                val triggerVoice = {
-                    if (voiceManager.hasRecordAudioPermission()) {
-                        voiceManager.toggleListening()
-                    } else {
-                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
+                voiceManager = remember {
+                    VoiceSessionHost.attachUi(
+                        context = applicationContext,
+                        callbacksProvider = { currentCallbacks },
+                        onRequestMicPermission = {
+                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                    )
                 }
                 DisposableEffect(voiceManager) {
-                    dev.caraalink.voice.VoiceTriggerBus.register {
-                        triggerVoice()
-                        true
-                    }
+                    VoiceSessionHost.attachUi(
+                        context = applicationContext,
+                        callbacksProvider = { currentCallbacks },
+                        onRequestMicPermission = {
+                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                    )
                     onDispose {
-                        dev.caraalink.voice.VoiceTriggerBus.unregister()
+                        VoiceSessionHost.detachUi()
                     }
+                }
+                val voiceState by VoiceSessionHost.state.collectAsStateWithLifecycle()
+                val triggerVoice = {
+                    VoiceSessionHost.triggerWithUi(this@MainActivity)
                 }
 
                 val onboardingTutorial = screen == Screen.TUTORIAL && tutorialReturnTo == null
@@ -409,6 +414,7 @@ class MainActivity : AppCompatActivity() {
     // the attach intent here instead of onCreate.
     override fun onResume() {
         super.onResume()
+        UsbLinkForegroundService.requestMicrophoneUpgradeIfRunning(this)
         val helped = AppSettings.supportHelped(this)
         val supported = AppSettings.supported(this)
         supportBanner = helped

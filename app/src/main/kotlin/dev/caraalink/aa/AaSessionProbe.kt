@@ -704,11 +704,9 @@ class AaSessionProbe(
                         // onMediaSourceOpenSuccess() flow.
                         val open = AaProtobuf.parse(chBody).firstOrNull { it.number == 1 }?.varint == 1L
                         logger.log("RX MICROPHONE_REQUEST open=$open")
-                        val response = AaProtobuf.Writer().int(1, 0).int(2, 0).build() // status=SUCCESS, session_id=0
-                        channel.sendChannelSpecific(message.channelId, AaFraming.MSG_MEDIA_MICROPHONE_REQUEST, response)
                         if (open) {
                             micCapture?.stop()
-                            micCapture = AaMicCapture(context) { pcm ->
+                            val capture = AaMicCapture(context) { pcm ->
                                 val payload = ByteArray(8 + pcm.size)
                                 var ts = System.nanoTime() / 1000
                                 for (i in 7 downTo 0) { payload[i] = (ts and 0xFF).toByte(); ts = ts shr 8 }
@@ -716,8 +714,15 @@ class AaSessionProbe(
                                 runCatching {
                                     channel.sendChannelSpecific(message.channelId, AaFraming.MSG_MEDIA_DATA, payload)
                                 }
-                            }.also { it.start() }
+                            }
+                            val started = runCatching { capture.start() }.getOrDefault(false)
+                            micCapture = if (started) capture else null
+                            val status = if (started) 0 else 1
+                            val response = AaProtobuf.Writer().int(1, status).int(2, 0).build()
+                            channel.sendChannelSpecific(message.channelId, AaFraming.MSG_MEDIA_MICROPHONE_REQUEST, response)
                         } else {
+                            val response = AaProtobuf.Writer().int(1, 0).int(2, 0).build()
+                            channel.sendChannelSpecific(message.channelId, AaFraming.MSG_MEDIA_MICROPHONE_REQUEST, response)
                             micCapture?.stop()
                             micCapture = null
                         }

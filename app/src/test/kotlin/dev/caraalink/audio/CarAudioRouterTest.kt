@@ -62,4 +62,36 @@ class CarAudioRouterTest {
             ),
         )
     }
+
+    @Test
+    fun detectsRealBluetoothMicIndependentlyOfA2dpOnlyMusic() {
+        org.junit.Assert.assertFalse(
+            CarAudioRouter.hasRealBluetoothMicDevice(
+                hasScoOrBleInput = false,
+                hasScoOrBleCommDevice = false,
+                hasHfpHeadset = false,
+            ),
+        )
+        org.junit.Assert.assertTrue(
+            CarAudioRouter.hasRealBluetoothMicDevice(
+                hasScoOrBleInput = true,
+                hasScoOrBleCommDevice = false,
+                hasHfpHeadset = false,
+            ),
+        )
+        org.junit.Assert.assertTrue(
+            CarAudioRouter.hasRealBluetoothMicDevice(
+                hasScoOrBleInput = false,
+                hasScoOrBleCommDevice = true,
+                hasHfpHeadset = false,
+            ),
+        )
+        org.junit.Assert.assertTrue(
+            CarAudioRouter.hasRealBluetoothMicDevice(
+                hasScoOrBleInput = false,
+                hasScoOrBleCommDevice = false,
+                hasHfpHeadset = true,
+            ),
+        )
+    }
 }

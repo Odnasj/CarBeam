@@ -578,9 +578,7 @@ class CarSession(
             android.view.KeyEvent.KEYCODE_ASSIST,
             android.view.KeyEvent.KEYCODE_SEARCH -> {
                 dev.caraalink.audio.CarAudioRouter.recordSteeringKey("VOICE ($key)")
-                if (!dev.caraalink.voice.VoiceTriggerBus.trigger()) {
-                    dev.caraalink.audio.CarAudioRouter.triggerVoiceAssistant(context)
-                }
+                dev.caraalink.voice.VoiceSessionHost.toggleFromCar(context)
             }
             android.view.KeyEvent.KEYCODE_CALL,
             android.view.KeyEvent.KEYCODE_ENDCALL -> {

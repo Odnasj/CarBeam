@@ -11,7 +11,7 @@ class CockpitThemesTest {
     @Test
     fun resolvesAutoThemeAcrossDayNightPreferencesAndSolarState() {
         assertEquals(
-            CockpitVisualTheme.DAYLIGHT,
+            CockpitVisualTheme.CLARITY_LIGHT,
             CockpitThemes.resolveVisualTheme(
                 setting = AppSettings.CockpitTheme.AUTO,
                 dayNight = AppSettings.DayNightMode.DAY,
@@ -20,7 +20,7 @@ class CockpitThemesTest {
             ),
         )
         assertEquals(
-            CockpitVisualTheme.BLUEPRINT,
+            CockpitVisualTheme.OBSIDIAN_DARK,
             CockpitThemes.resolveVisualTheme(
                 setting = AppSettings.CockpitTheme.AUTO,
                 dayNight = AppSettings.DayNightMode.NIGHT,
@@ -29,7 +29,7 @@ class CockpitThemesTest {
             ),
         )
         assertEquals(
-            CockpitVisualTheme.BLUEPRINT,
+            CockpitVisualTheme.OBSIDIAN_DARK,
             CockpitThemes.resolveVisualTheme(
                 setting = AppSettings.CockpitTheme.AUTO,
                 dayNight = AppSettings.DayNightMode.AUTO,
@@ -38,7 +38,7 @@ class CockpitThemesTest {
             ),
         )
         assertEquals(
-            CockpitVisualTheme.DAYLIGHT,
+            CockpitVisualTheme.CLARITY_LIGHT,
             CockpitThemes.resolveVisualTheme(
                 setting = AppSettings.CockpitTheme.AUTO,
                 dayNight = AppSettings.DayNightMode.AUTO,
@@ -51,27 +51,27 @@ class CockpitThemesTest {
     @Test
     fun resolvesExplicitThemesRegardlessOfDayNightMode() {
         assertEquals(
-            CockpitVisualTheme.COSMOS,
+            CockpitVisualTheme.OBSIDIAN_DARK,
             CockpitThemes.resolveVisualTheme(
-                setting = AppSettings.CockpitTheme.COSMOS,
+                setting = AppSettings.CockpitTheme.OBSIDIAN_DARK,
                 dayNight = AppSettings.DayNightMode.DAY,
                 systemDark = false,
                 solarNight = false,
             ),
         )
         assertEquals(
-            CockpitVisualTheme.SUNSET,
+            CockpitVisualTheme.COBALT_PRO,
             CockpitThemes.resolveVisualTheme(
-                setting = AppSettings.CockpitTheme.SUNSET,
-                dayNight = AppSettings.DayNightMode.NIGHT,
-                systemDark = true,
-                solarNight = true,
+                setting = AppSettings.CockpitTheme.COBALT_PRO,
+                dayNight = AppSettings.DayNightMode.DAY,
+                systemDark = false,
+                solarNight = false,
             ),
         )
         assertEquals(
-            CockpitVisualTheme.AURORA,
+            CockpitVisualTheme.CARBON_EMERALD_PRO,
             CockpitThemes.resolveVisualTheme(
-                setting = AppSettings.CockpitTheme.AURORA,
+                setting = AppSettings.CockpitTheme.CARBON_EMERALD_PRO,
                 dayNight = AppSettings.DayNightMode.DAY,
                 systemDark = false,
                 solarNight = false,
@@ -80,12 +80,24 @@ class CockpitThemesTest {
     }
 
     @Test
-    fun cyclesVisualThemesForwardAndBackwardWithWrapAround() {
-        assertEquals(CockpitVisualTheme.COSMOS, CockpitVisualTheme.BLUEPRINT.stepped(1))
-        assertEquals(CockpitVisualTheme.DAYLIGHT, CockpitVisualTheme.BLUEPRINT.stepped(-1))
-        assertEquals(CockpitVisualTheme.BLUEPRINT, CockpitVisualTheme.DAYLIGHT.stepped(1))
+    fun migratesLegacyThemeKeysToNewThemes() {
+        assertEquals(AppSettings.CockpitTheme.CLARITY_LIGHT, AppSettings.CockpitTheme.fromKey("daylight"))
+        assertEquals(AppSettings.CockpitTheme.OBSIDIAN_DARK, AppSettings.CockpitTheme.fromKey("cosmos"))
+        assertEquals(AppSettings.CockpitTheme.OBSIDIAN_DARK, AppSettings.CockpitTheme.fromKey("sunset"))
+        assertEquals(AppSettings.CockpitTheme.COBALT_PRO, AppSettings.CockpitTheme.fromKey("blueprint"))
+        assertEquals(AppSettings.CockpitTheme.CARBON_EMERALD_PRO, AppSettings.CockpitTheme.fromKey("aurora"))
+        assertEquals(AppSettings.CockpitTheme.AUTO, AppSettings.CockpitTheme.fromKey("unknown_key"))
+    }
 
-        assertTrue(CockpitThemes.paletteFor(CockpitVisualTheme.DAYLIGHT).isLight)
-        assertFalse(CockpitThemes.paletteFor(CockpitVisualTheme.AURORA).isLight)
+    @Test
+    fun cyclesVisualThemesForwardAndBackwardWithWrapAround() {
+        assertEquals(CockpitVisualTheme.OBSIDIAN_DARK, CockpitVisualTheme.CLARITY_LIGHT.stepped(1))
+        assertEquals(CockpitVisualTheme.CARBON_EMERALD_PRO, CockpitVisualTheme.CLARITY_LIGHT.stepped(-1))
+        assertEquals(CockpitVisualTheme.CLARITY_LIGHT, CockpitVisualTheme.CARBON_EMERALD_PRO.stepped(1))
+
+        assertTrue(CockpitThemes.paletteFor(CockpitVisualTheme.CLARITY_LIGHT).isLight)
+        assertFalse(CockpitThemes.paletteFor(CockpitVisualTheme.OBSIDIAN_DARK).isLight)
+        assertFalse(CockpitThemes.paletteFor(CockpitVisualTheme.COBALT_PRO).isLight)
+        assertFalse(CockpitThemes.paletteFor(CockpitVisualTheme.CARBON_EMERALD_PRO).isLight)
     }
 }

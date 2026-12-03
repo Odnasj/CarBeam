@@ -62,12 +62,13 @@ object CarProfiles {
         val dpiManual: String = "180",
         val fillMode: String = "fit",
         val autoCrop: Boolean = true,
+        val geelyModelKey: String? = null,
     )
 
     val GEELY_PRESETS = listOf(
         GeelyScreenPreset(
             id = "coolray",
-            profileName = "Geely Coolray / Emgrand",
+            profileName = "Geely Coolray",
             subtitle = "720p · 30fps · 180 dpi · Fit",
             orientation = "landscape",
             resolutionMode = "auto",
@@ -77,6 +78,63 @@ object CarProfiles {
             dpiManual = "180",
             fillMode = "fit",
             autoCrop = true,
+            geelyModelKey = "coolray",
+        ),
+        GeelyScreenPreset(
+            id = "coolray_lite",
+            profileName = "Geely Coolray Lite",
+            subtitle = "720p · 30fps · 170 dpi · Fill",
+            orientation = "landscape",
+            resolutionMode = "auto",
+            downscale720p = true,
+            frameRate = "30",
+            dpiAuto = false,
+            dpiManual = "170",
+            fillMode = "fill",
+            autoCrop = true,
+            geelyModelKey = "coolray-lite",
+        ),
+        GeelyScreenPreset(
+            id = "emgrand",
+            profileName = "Geely Emgrand",
+            subtitle = "720p · 30fps · 180 dpi · Fit",
+            orientation = "landscape",
+            resolutionMode = "auto",
+            downscale720p = true,
+            frameRate = "30",
+            dpiAuto = false,
+            dpiManual = "180",
+            fillMode = "fit",
+            autoCrop = true,
+            geelyModelKey = "emgrand",
+        ),
+        GeelyScreenPreset(
+            id = "gx3",
+            profileName = "Geely GX3 Pro",
+            subtitle = "720p · 30fps · 160 dpi · Fill",
+            orientation = "landscape",
+            resolutionMode = "auto",
+            downscale720p = true,
+            frameRate = "30",
+            dpiAuto = false,
+            dpiManual = "160",
+            fillMode = "fill",
+            autoCrop = true,
+            geelyModelKey = "gx3-pro",
+        ),
+        GeelyScreenPreset(
+            id = "cityray",
+            profileName = "Geely Cityray",
+            subtitle = "1080p · 30fps · 200 dpi · Fit",
+            orientation = "landscape",
+            resolutionMode = "auto",
+            downscale720p = false,
+            frameRate = "30",
+            dpiAuto = false,
+            dpiManual = "200",
+            fillMode = "fit",
+            autoCrop = true,
+            geelyModelKey = "cityray",
         ),
         GeelyScreenPreset(
             id = "starray",
@@ -92,6 +150,7 @@ object CarProfiles {
             dpiManual = "220",
             fillMode = "fit",
             autoCrop = true,
+            geelyModelKey = "starray",
         ),
         GeelyScreenPreset(
             id = "ex5",
@@ -107,25 +166,13 @@ object CarProfiles {
             dpiManual = "200",
             fillMode = "fill",
             autoCrop = false,
-        ),
-        GeelyScreenPreset(
-            id = "gx3",
-            profileName = "Geely GX3 Pro / Compact",
-            subtitle = "720p · 30fps · 160 dpi · Fill",
-            orientation = "landscape",
-            resolutionMode = "auto",
-            downscale720p = true,
-            frameRate = "30",
-            dpiAuto = false,
-            dpiManual = "160",
-            fillMode = "fill",
-            autoCrop = true,
+            geelyModelKey = "ex5",
         ),
     )
 
     fun applyPreset(context: Context, preset: GeelyScreenPreset): String {
         val defaults = PreferenceManagerCompat.default(context)
-        defaults.edit()
+        val editor = defaults.edit()
             .putString("car_orientation", preset.orientation)
             .putString("video_resolution_mode", preset.resolutionMode)
             .putString("video_resolution_custom_width", preset.customWidth)
@@ -137,7 +184,11 @@ object CarProfiles {
             .putString("aa_fill_mode", preset.fillMode)
             .putBoolean("aa_auto_crop", preset.autoCrop)
             .putString("aa_audio_route", "bt_preferred")
-            .apply()
+        if (!preset.geelyModelKey.isNullOrBlank()) {
+            editor.putString("geely_model_key", preset.geelyModelKey)
+            editor.putBoolean("prefer_official_geely_360", true)
+        }
+        editor.apply()
         saveProfile(context, preset.profileName)
         logger(context).log("applied Geely preset '${preset.id}' -> profile '${preset.profileName}'")
         return preset.profileName

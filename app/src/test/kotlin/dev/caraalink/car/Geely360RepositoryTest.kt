@@ -67,6 +67,9 @@ class Geely360RepositoryTest {
         )
 
         assertEquals(GeelyOfficialModel.COOLRAY, GeelyOfficialModel.resolve(info(headUnit = "GEELY SX11"), "auto"))
+        assertEquals(GeelyOfficialModel.COOLRAY_LITE, GeelyOfficialModel.resolve(info(name = "Geely Coolray Lite"), "auto"))
+        assertEquals(GeelyOfficialModel.CITYRAY, GeelyOfficialModel.resolve(info(name = "Geely Cityray"), "auto"))
+        assertEquals(GeelyOfficialModel.MONJARO, GeelyOfficialModel.resolve(info(name = "Geely Monjaro"), "auto"))
         assertEquals(GeelyOfficialModel.STARRAY, GeelyOfficialModel.resolve(info(name = "Geely Starray"), "auto"))
         assertEquals(GeelyOfficialModel.EMGRAND, GeelyOfficialModel.resolve(info(name = "Geely Emgrand"), "auto"))
         assertEquals(GeelyOfficialModel.GX3_PRO, GeelyOfficialModel.resolve(info(model = "GX3 Pro"), "auto"))
@@ -76,6 +79,7 @@ class Geely360RepositoryTest {
 
         // Explicit manual override wins over detected head unit
         assertEquals(GeelyOfficialModel.STARRAY, GeelyOfficialModel.resolve(info(headUnit = "GEELY SX11"), "starray"))
+        assertEquals(GeelyOfficialModel.COOLRAY_LITE, GeelyOfficialModel.resolve(info(headUnit = "GEELY SX11"), "coolray-lite"))
         assertEquals(GeelyOfficialModel.GX3_PRO, GeelyOfficialModel.resolve(info(), "gx3"))
     }
 
@@ -84,6 +88,7 @@ class Geely360RepositoryTest {
         val order = Geely360Repository.buildProgressiveOrder(totalFrames = 36, heroIndex = 21)
         assertEquals(36, order.size)
         assertEquals(21, order.first())
+        assertEquals(12, order[1])
         assertEquals((0 until 36).toSet(), order.toSet())
     }
 }

@@ -124,7 +124,11 @@ fun Car3DShowroomDialog(
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = if (preferOfficial) {
-                                visual.detected.displayName ?: resolvedModel.displayName
+                                if (!selectedModelKey.equals("auto", ignoreCase = true)) {
+                                    resolvedModel.displayName
+                                } else {
+                                    visual.detected.displayName ?: resolvedModel.displayName
+                                }
                             } else {
                                 visual.detected.displayName ?: stringResource(selectedStyle.labelRes)
                             },

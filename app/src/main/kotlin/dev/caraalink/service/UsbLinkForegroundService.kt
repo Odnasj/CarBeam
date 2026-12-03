@@ -90,6 +90,7 @@ class UsbLinkForegroundService : Service() {
     private var wirelessStreamed = false
     private var wirelessTimeout: Runnable? = null
     private var reconnectUntil = 0L
+    private var hasMicrophoneForegroundType = false
 
     private var destroyed = false
 
@@ -163,6 +164,7 @@ class UsbLinkForegroundService : Service() {
                     ?: AppSettings.wirelessCar(this)
                 beginWireless(target)
             }
+            ACTION_UPGRADE_MICROPHONE -> maybeUpgradeForegroundWithMic()
             ACTION_STOP -> {
                 Log.i(TAG, "onStartCommand: ACTION_STOP")
                 stopping = true
@@ -283,6 +285,8 @@ class UsbLinkForegroundService : Service() {
 
     override fun onDestroy() {
         destroyed = true
+        isServiceRunning = false
+        hasMicrophoneForegroundType = false
         handler.removeCallbacksAndMessages(null)
         closeWireless(disconnect = true)
         session?.stop()
@@ -323,6 +327,20 @@ class UsbLinkForegroundService : Service() {
      * Android 14 refuses a microphone-typed start from the background (transport reconnects run there),
      * so fall back to connectedDevice alone rather than failing the session.
      */
+    private fun maybeUpgradeForegroundWithMic() {
+        if (hasMicrophoneForegroundType || stopping || destroyed) return
+        val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!micGranted) return
+        if (session == null && wirelessLink == null && pendingAccessory == null) return
+        val isWireless = ConnectionStateHolder.snapshot.link == CarLink.WIRELESS
+        try {
+            startForegroundWithMic(wireless = isWireless)
+        } catch (e: Exception) {
+            Log.w(TAG, "maybeUpgradeForegroundWithMic skipped: ${e.message}")
+        }
+    }
+
     private fun startForegroundWithMic(wireless: Boolean = false) {
         val notification = buildNotification(ConnectionStateHolder.snapshot)
         val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -333,12 +351,16 @@ class UsbLinkForegroundService : Service() {
             try {
                 startForeground(NOTIFICATION_ID, notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or location)
+                hasMicrophoneForegroundType = true
+                isServiceRunning = true
                 phoneLog.log("service started with microphone")
                 return
             } catch (e: SecurityException) {
                 Log.w(TAG, "startForeground with microphone refused -- retrying connectedDevice only", e)
             }
         }
+        hasMicrophoneForegroundType = false
+        isServiceRunning = true
         phoneLog.log("service started without microphone (permission=$micGranted)")
         startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or location)
     }
@@ -619,6 +641,8 @@ class UsbLinkForegroundService : Service() {
         adbProbe?.stop()
         adbProbe = null
         releaseWakeLock()
+        hasMicrophoneForegroundType = false
+        isServiceRunning = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -716,7 +740,24 @@ class UsbLinkForegroundService : Service() {
             if (now < reconnectUntil) null else WirelessPhase.FAILED
 
         const val ACTION_START_WIRELESS = "dev.caraalink.service.action.START_WIRELESS"
+        const val ACTION_UPGRADE_MICROPHONE = "dev.caraalink.service.action.UPGRADE_MICROPHONE"
         const val EXTRA_CAR_ADDRESS = "car_address"
         const val EXTRA_CAR_NAME = "car_name"
+
+        @Volatile
+        private var isServiceRunning = false
+
+        fun requestMicrophoneUpgradeIfRunning(context: Context) {
+            if (!isServiceRunning) return
+            val ctx = context.applicationContext
+            val micGranted = ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!micGranted) return
+            runCatching {
+                ctx.startService(
+                    Intent(ctx, UsbLinkForegroundService::class.java).setAction(ACTION_UPGRADE_MICROPHONE),
+                )
+            }
+        }
     }
 }

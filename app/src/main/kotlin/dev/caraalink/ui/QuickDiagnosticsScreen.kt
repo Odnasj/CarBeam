@@ -1,17 +1,24 @@
 package dev.caraalink.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.abs
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,8 +98,17 @@ fun QuickDiagnosticsScreen(
     val askBtConnect = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         checkNonce++
     }
+    val askRecordAudio = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            dev.caraalink.service.UsbLinkForegroundService.requestMicrophoneUpgradeIfRunning(context)
+        }
+        checkNonce++
+    }
 
     val permsOk = remember(checkNonce) { permissionsGranted(context) }
+    val micPermOk = remember(checkNonce) {
+        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    }
     val nearbyOk = remember(checkNonce) { context.checkSelfPermission(NEARBY_PERMISSION) == PackageManager.PERMISSION_GRANTED }
     val wifiOk = remember(checkNonce) { isWifiEnabled(context) }
     val btState = remember(checkNonce) { readBluetoothStatus(context) }
@@ -104,6 +120,9 @@ fun QuickDiagnosticsScreen(
         dev.caraalink.audio.CarAudioRouter.refresh(context)
         dev.caraalink.audio.CarAudioRouter.state.value
     }
+    val aaMicStatus by dev.caraalink.aa.AaMicStatusStore.state.collectAsStateWithLifecycle()
+    var micTesting by remember { mutableStateOf(false) }
+    var micTestSummary by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var showUsbSheet by remember { mutableStateOf(false) }
     val linkActive = snapshot.phase == ConnectionPhase.STREAMING || snapshot.phase == ConnectionPhase.ATTACHED
 
@@ -299,6 +318,55 @@ fun QuickDiagnosticsScreen(
                 },
             )
 
+            val speechEngineOk = remember(checkNonce) {
+                runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+            }
+            val onDeviceSpeechOk = remember(checkNonce) {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
+            }
+            val engineLabel = when {
+                speechEngineOk -> stringResource(R.string.diagnostics_mic_engine_ok)
+                onDeviceSpeechOk -> stringResource(R.string.diagnostics_mic_engine_ondevice)
+                else -> stringResource(R.string.diagnostics_mic_engine_missing)
+            }
+            val micDiagOk = micPermOk && (speechEngineOk || onDeviceSpeechOk) && (micTestSummary?.first != false)
+            val micDiagDetail = when {
+                !micPermOk -> stringResource(R.string.voice_permission_needed)
+                micTesting -> stringResource(R.string.diagnostics_mic_testing)
+                micTestSummary != null -> micTestSummary!!.second
+                else -> stringResource(
+                    R.string.diagnostics_mic_detail_ready,
+                    engineLabel,
+                    "${aaMicStatus.label} (${aaMicStatus.lastPeak})",
+                )
+            }
+            DiagnosticCheckCard(
+                ok = micDiagOk,
+                title = stringResource(
+                    if (micPermOk) R.string.diagnostics_mic_title else R.string.diagnostics_mic_perm_missing,
+                ),
+                detail = micDiagDetail,
+                actionLabel = when {
+                    !micPermOk -> stringResource(R.string.diagnostics_mic_grant_btn)
+                    micTesting -> null
+                    else -> stringResource(R.string.diagnostics_mic_test_btn)
+                },
+                onAction = {
+                    if (!micPermOk) {
+                        askRecordAudio.launch(Manifest.permission.RECORD_AUDIO)
+                    } else if (!micTesting) {
+                        micTesting = true
+                        micTestSummary = null
+                        scope.launch {
+                            micTestSummary = withContext(Dispatchers.IO) { runLiveMicTest(context) }
+                            micTesting = false
+                            checkNonce++
+                        }
+                    }
+                },
+            )
+
             val steeringDetail = buildString {
                 append(
                     if (audioRoute.bluetoothMicAvailable) {
@@ -457,4 +525,105 @@ private fun readBluetoothStatus(context: Context): BluetoothDiagnosticState {
         bm?.adapter?.isEnabled == true
     }.getOrDefault(false)
     return BluetoothDiagnosticState(permissionGranted = permGranted, enabled = enabled)
+}
+
+@SuppressLint("MissingPermission")
+private fun runLiveMicTest(context: Context): Pair<Boolean, String> {
+    val ctx = context.applicationContext
+    val sampleRate = 16_000
+    val chunkBytes = 640
+    val minBuf = AudioRecord.getMinBufferSize(
+        sampleRate,
+        AudioFormat.CHANNEL_IN_MONO,
+        AudioFormat.ENCODING_PCM_16BIT,
+    )
+    if (minBuf <= 0) {
+        return false to ctx.getString(R.string.diagnostics_mic_test_fail, "AudioRecord buffer=$minBuf")
+    }
+
+    val btResult = dev.caraalink.audio.CarAudioRouter.activateCarBluetoothMicBlocking(ctx, timeoutMs = 800L)
+    var usedBt = btResult.usedBluetoothMic
+    var sourceLabel = ctx.getString(
+        if (usedBt) R.string.voice_mic_car_bt else R.string.voice_mic_phone,
+    )
+
+    var rec: AudioRecord? = null
+    try {
+        var initial = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            minBuf.coerceAtLeast(chunkBytes * 4),
+        )
+        if (initial.state != AudioRecord.STATE_INITIALIZED) {
+            initial.release()
+            initial = AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                minBuf.coerceAtLeast(chunkBytes * 4),
+            )
+        }
+        if (initial.state != AudioRecord.STATE_INITIALIZED) {
+            initial.release()
+            return false to ctx.getString(R.string.diagnostics_mic_test_fail, "AudioRecord init failed")
+        }
+        if (usedBt && btResult.inputDevice != null) {
+            initial.setPreferredDevice(btResult.inputDevice)
+        } else if (!usedBt) {
+            dev.caraalink.audio.CarAudioRouter.findBuiltInMicInput(ctx)?.let { initial.setPreferredDevice(it) }
+        }
+        initial.startRecording()
+        rec = initial
+
+        val buf = ByteArray(chunkBytes)
+        var maxPeak = 0
+        var btZeroChunks = 0
+        val startMs = System.currentTimeMillis()
+        while (System.currentTimeMillis() - startMs < 2_500L) {
+            val current = rec ?: break
+            val n = current.read(buf, 0, buf.size)
+            if (n <= 0) continue
+            var chunkPeak = 0
+            for (i in 0 until n - 1 step 2) {
+                val sample = abs((buf[i + 1].toInt() shl 8) or (buf[i].toInt() and 0xFF))
+                if (sample > chunkPeak) chunkPeak = sample
+            }
+            if (chunkPeak > maxPeak) maxPeak = chunkPeak
+            if (usedBt) {
+                if (chunkPeak == 0) btZeroChunks++ else btZeroChunks = 0
+                if (btZeroChunks >= 45) {
+                    runCatching { current.stop() }
+                    runCatching { current.release() }
+                    dev.caraalink.audio.CarAudioRouter.ensureMediaRoutingReady(ctx)
+                    usedBt = false
+                    sourceLabel = ctx.getString(R.string.voice_mic_phone_fallback)
+                    val phoneRec = AudioRecord(
+                        MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        minBuf.coerceAtLeast(chunkBytes * 4),
+                    )
+                    dev.caraalink.audio.CarAudioRouter.findBuiltInMicInput(ctx)?.let { phoneRec.setPreferredDevice(it) }
+                    phoneRec.startRecording()
+                    rec = phoneRec
+                }
+            }
+        }
+        val levelPct = ((maxPeak / 16_000f) * 100f).toInt().coerceIn(0, 100)
+        return if (maxPeak > 0) {
+            true to ctx.getString(R.string.diagnostics_mic_test_ok, sourceLabel, levelPct.coerceAtLeast(1))
+        } else {
+            false to ctx.getString(R.string.diagnostics_mic_test_silent, sourceLabel)
+        }
+    } catch (t: Throwable) {
+        return false to ctx.getString(R.string.diagnostics_mic_test_fail, t.message ?: t.javaClass.simpleName)
+    } finally {
+        runCatching { rec?.stop() }
+        runCatching { rec?.release() }
+        dev.caraalink.audio.CarAudioRouter.resetAfterMicCapture(ctx)
+    }
 }

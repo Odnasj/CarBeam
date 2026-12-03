@@ -397,6 +397,7 @@ object AaServiceDiscovery {
         val micService = AaProtobuf.Writer()
             .int(1, CODEC_AUDIO_PCM)      // available_type
             .message(2, micAudioConfig)   // audio_config
+            .bool(3, true)                // available_while_in_call
             .build()
         val microphoneService = AaProtobuf.Writer()
             .int(1, CHANNEL_MEDIA_SOURCE_MICROPHONE)

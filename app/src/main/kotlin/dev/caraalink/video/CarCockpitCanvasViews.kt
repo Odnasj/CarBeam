@@ -19,7 +19,7 @@ import kotlin.math.sin
  */
 class AnalogClockView(context: Context) : View(context) {
 
-    var palette: CockpitPalette = CockpitThemes.BLUEPRINT
+    var palette: CockpitPalette = CockpitThemes.OBSIDIAN_DARK
         set(value) {
             if (field != value) {
                 field = value
@@ -115,7 +115,7 @@ class AnalogClockView(context: Context) : View(context) {
  */
 class EqualizerBarsView(context: Context) : View(context) {
 
-    var palette: CockpitPalette = CockpitThemes.BLUEPRINT
+    var palette: CockpitPalette = CockpitThemes.OBSIDIAN_DARK
         set(value) {
             if (field != value) {
                 field = value
@@ -178,7 +178,7 @@ class EqualizerBarsView(context: Context) : View(context) {
  */
 class WeatherEmblemView(context: Context) : View(context) {
 
-    var palette: CockpitPalette = CockpitThemes.BLUEPRINT
+    var palette: CockpitPalette = CockpitThemes.OBSIDIAN_DARK
         set(value) {
             field = value
             invalidate()

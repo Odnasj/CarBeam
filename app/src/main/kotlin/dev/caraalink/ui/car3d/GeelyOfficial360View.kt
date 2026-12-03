@@ -3,8 +3,11 @@ package dev.caraalink.ui.car3d
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -17,7 +20,8 @@ import kotlin.math.roundToInt
 
 /**
  * Android [View] for the projected car cockpit display ([dev.caraalink.video.CarCockpitPresentation])
- * rendering Geely's official 360° exterior WebP sequences with touch-drag + inertial spin.
+ * rendering Geely's official 360° exterior WebP sequences with touch-drag + inertial spin
+ * (in `Widgets` studio mode) or rear-chase driving view (in `Inicio` road mode).
  */
 class GeelyOfficial360View(context: Context) : View(context) {
 
@@ -25,7 +29,15 @@ class GeelyOfficial360View(context: Context) : View(context) {
         set(value) {
             if (field != value) {
                 field = value
-                yawDeg = defaultHeroYaw()
+                angularVelocityDegPerSec = 0f
+                lastFlingNanos = 0L
+                removeCallbacks(flingStep)
+                if (chaseDriveMode) {
+                    baseChaseYawDeg = loadSavedChaseYaw(value)
+                    yawDeg = baseChaseYawDeg
+                } else {
+                    yawDeg = defaultHeroYaw()
+                }
                 invalidate()
             }
         }
@@ -38,6 +50,46 @@ class GeelyOfficial360View(context: Context) : View(context) {
             }
         }
 
+    var showBadge: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var chaseDriveMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                angularVelocityDegPerSec = 0f
+                lastFlingNanos = 0L
+                removeCallbacks(flingStep)
+                if (value) {
+                    showBadge = false
+                    baseChaseYawDeg = loadSavedChaseYaw(model)
+                    yawDeg = baseChaseYawDeg
+                } else {
+                    showBadge = true
+                    yawDeg = defaultHeroYaw()
+                }
+                invalidate()
+            }
+        }
+
+    fun updateDrivingTurn(curvature: Float) {
+        if (!chaseDriveMode || isDragging) return
+        val clamped = curvature.coerceIn(-1f, 1f)
+        val targetYaw = AngularInertiaPhysics.normalizeDeg(baseChaseYawDeg + clamped * 18f)
+        val targetShiftPx = clamped * 10f * resources.displayMetrics.density
+        if (abs(targetYaw - yawDeg) > 0.25f || abs(targetShiftPx - translationX) > 0.5f) {
+            yawDeg = targetYaw
+            translationX = targetShiftPx
+            invalidate()
+        }
+    }
+
+    private var baseChaseYawDeg = DEFAULT_CHASE_YAW_DEG
     private var yawDeg = 210f
     private var angularVelocityDegPerSec = 0f
     private var isDragging = false
@@ -48,6 +100,8 @@ class GeelyOfficial360View(context: Context) : View(context) {
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     private val drawRect = RectF()
+    private val shadowRect = RectF()
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xAA0F172A.toInt()
@@ -66,7 +120,7 @@ class GeelyOfficial360View(context: Context) : View(context) {
 
     private val flingStep = object : Runnable {
         override fun run() {
-            if (isDragging || abs(angularVelocityDegPerSec) <= AngularInertiaPhysics.STOP_VELOCITY_DEG_PER_SEC) {
+            if (chaseDriveMode || isDragging || abs(angularVelocityDegPerSec) <= AngularInertiaPhysics.STOP_VELOCITY_DEG_PER_SEC) {
                 angularVelocityDegPerSec = 0f
                 lastFlingNanos = 0L
                 return
@@ -112,6 +166,17 @@ class GeelyOfficial360View(context: Context) : View(context) {
         return (state.defaultHeroFrameIndex.toFloat() / total) * 360f
     }
 
+    private fun loadSavedChaseYaw(targetModel: GeelyOfficialModel): Float =
+        context.getSharedPreferences(PREFS_CHASE_YAW, Context.MODE_PRIVATE)
+            .getFloat(targetModel.slug, DEFAULT_CHASE_YAW_DEG)
+
+    private fun saveChaseYaw(targetModel: GeelyOfficialModel, angleDeg: Float) {
+        context.getSharedPreferences(PREFS_CHASE_YAW, Context.MODE_PRIVATE)
+            .edit()
+            .putFloat(targetModel.slug, AngularInertiaPhysics.normalizeDeg(angleDeg))
+            .apply()
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -132,7 +197,11 @@ class GeelyOfficial360View(context: Context) : View(context) {
                 if (abs(dx) > 0.2f) {
                     val deltaDeg = -dx * 0.45f
                     yawDeg = AngularInertiaPhysics.normalizeDeg(yawDeg + deltaDeg)
-                    velocitySampler.addSample(event.eventTime * 1_000_000L, deltaDeg)
+                    if (chaseDriveMode) {
+                        baseChaseYawDeg = yawDeg
+                    } else {
+                        velocitySampler.addSample(event.eventTime * 1_000_000L, deltaDeg)
+                    }
                     invalidate()
                 }
                 return true
@@ -140,7 +209,11 @@ class GeelyOfficial360View(context: Context) : View(context) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 isDragging = false
                 parent?.requestDisallowInterceptTouchEvent(false)
-                if (totalMoved > touchSlop) {
+                if (chaseDriveMode) {
+                    if (totalMoved > touchSlop) {
+                        saveChaseYaw(model, baseChaseYawDeg)
+                    }
+                } else if (totalMoved > touchSlop) {
                     val releaseVel = velocitySampler.computeVelocityDegPerSec(event.eventTime * 1_000_000L)
                     if (abs(releaseVel) >= AngularInertiaPhysics.MIN_FLING_VELOCITY_DEG_PER_SEC) {
                         angularVelocityDegPerSec = releaseVel
@@ -163,13 +236,31 @@ class GeelyOfficial360View(context: Context) : View(context) {
 
         val bw = bmp.width.toFloat().coerceAtLeast(1f)
         val bh = bmp.height.toFloat().coerceAtLeast(1f)
-        val scale = minOf(w / bw, h / bh)
+        val scale = minOf(w / bw, h / bh) * if (chaseDriveMode) 1.06f else 1f
         val dw = bw * scale
         val dh = bh * scale
         val left = (w - dw) * 0.5f
         val top = (h - dh) * 0.5f
+
+        if (chaseDriveMode) {
+            val sx = w * 0.5f
+            val sy = top + dh * 0.84f
+            val sr = dw * 0.38f
+            shadowPaint.shader = RadialGradient(
+                sx, sy, sr.coerceAtLeast(1f),
+                intArrayOf(0x88000000.toInt(), 0x33000000, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.58f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            shadowRect.set(sx - sr, sy - dh * 0.12f, sx + sr, sy + dh * 0.14f)
+            canvas.drawOval(shadowRect, shadowPaint)
+            shadowPaint.shader = null
+        }
+
         drawRect.set(left, top, left + dw, top + dh)
         canvas.drawBitmap(bmp, null, drawRect, bitmapPaint)
+
+        if (!showBadge) return
 
         // Subtle 360° badge + loading indicator if streaming
         val density = resources.displayMetrics.density
@@ -215,5 +306,10 @@ class GeelyOfficial360View(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         removeCallbacks(flingStep)
         super.onDetachedFromWindow()
+    }
+
+    companion object {
+        private const val PREFS_CHASE_YAW = "geely_360_chase_yaw"
+        private const val DEFAULT_CHASE_YAW_DEG = 120f
     }
 }

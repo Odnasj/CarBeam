@@ -69,7 +69,7 @@ class CarCockpitAppsPane(
     private lateinit var btAudioBtn: TextView
 
     private var webView: WebView? = null
-    private var currentPalette: CockpitPalette = CockpitThemes.BLUEPRINT
+    private var currentPalette: CockpitPalette = CockpitThemes.OBSIDIAN_DARK
     private var currentUrl: String = "https://m.youtube.com"
     private var muted = false
     var isWebOpen: Boolean = false
@@ -286,6 +286,7 @@ class CarCockpitAppsPane(
         }
 
         val rows = entries.chunked(columns.coerceAtLeast(2))
+        val balancedHeight = rows.size <= 2
         for ((rowIdx, rowEntries) in rows.withIndex()) {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -294,7 +295,11 @@ class CarCockpitAppsPane(
                 val tile = buildAppTile(item.label, item.iconRes, item.accent, item.action)
                 row.addView(
                     tile,
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    LinearLayout.LayoutParams(
+                        0,
+                        if (balancedHeight) dp(124) else ViewGroup.LayoutParams.WRAP_CONTENT,
+                        1f,
+                    ).apply {
                         if (colIdx < columns - 1) rightMargin = dp(10)
                     },
                 )
@@ -305,7 +310,7 @@ class CarCockpitAppsPane(
             gridContainer.addView(
                 row,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    if (rowIdx < rows.lastIndex) bottomMargin = dp(10)
+                    if (rowIdx < rows.lastIndex) bottomMargin = dp(12)
                 },
             )
         }
@@ -314,9 +319,9 @@ class CarCockpitAppsPane(
     private fun buildAppTile(label: String, iconRes: Int, accentColor: Int, onClick: () -> Unit): LinearLayout {
         val badge = FrameLayout(context).apply {
             background = GradientDrawable().apply {
-                setColor(withAlpha(accentColor, 40))
-                setStroke(2, withAlpha(accentColor, 140))
-                cornerRadius = dp(14).toFloat()
+                setColor(withAlpha(accentColor, 46))
+                setStroke(2, withAlpha(accentColor, 155))
+                cornerRadius = dp(16).toFloat()
             }
         }
         val icon = ImageView(context).apply {
@@ -324,11 +329,11 @@ class CarCockpitAppsPane(
             imageTintList = ColorStateList.valueOf(accentColor)
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
-        badge.addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        badge.addView(icon, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
 
         val title = TextView(context).apply {
             text = label
-            textSize = 12f
+            textSize = 13f
             typeface = outfitTypeface
             gravity = Gravity.CENTER
             maxLines = 1
@@ -338,15 +343,15 @@ class CarCockpitAppsPane(
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            minimumHeight = dp(92)
-            setPadding(dp(8), dp(10), dp(8), dp(10))
+            minimumHeight = dp(108)
+            setPadding(dp(10), dp(14), dp(10), dp(12))
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
         }
-        card.addView(badge, LinearLayout.LayoutParams(dp(46), dp(46)))
+        card.addView(badge, LinearLayout.LayoutParams(dp(56), dp(56)))
         card.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(6)
+            topMargin = dp(10)
         })
         tiles += TileHolder(card, badge, title, accentColor)
         return card
@@ -355,7 +360,7 @@ class CarCockpitAppsPane(
     fun applyPalette(palette: CockpitPalette) {
         currentPalette = palette
         for (holder in tiles) {
-            holder.card.background = palette.glassCardDrawable(dp(18).toFloat())
+            holder.card.background = palette.glassCardDrawable(dp(20).toFloat())
             holder.label.setTextColor(palette.textPrimary)
         }
         toolbarBar.setBackgroundColor(palette.headerSurface)

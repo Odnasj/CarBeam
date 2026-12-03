@@ -231,8 +231,11 @@ fun HomeScreen(
     val preferOfficial360 = remember(activeProfile, mediaState.displayPrefsVersion, imageVersion, paintVersion) {
         AppSettings.preferOfficialGeely360(context)
     }
-    val activeGeelyModel = remember(carVisual.detected, activeProfile, mediaState.displayPrefsVersion, imageVersion, paintVersion) {
-        dev.caraalink.car.GeelyOfficialModel.resolve(carVisual.detected, AppSettings.geelyModelKey(context))
+    val geelyModelKey = remember(activeProfile, mediaState.displayPrefsVersion, imageVersion, paintVersion) {
+        AppSettings.geelyModelKey(context)
+    }
+    val activeGeelyModel = remember(carVisual.detected, geelyModelKey) {
+        dev.caraalink.car.GeelyOfficialModel.resolve(carVisual.detected, geelyModelKey)
     }
     var showProfilesSheet by remember { mutableStateOf(false) }
     var showCustomizerSheet by remember { mutableStateOf(false) }
@@ -386,7 +389,7 @@ fun HomeScreen(
                             )
                         }
 
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(14.dp))
 
                         // Key metrics strip in large Outfit
                         Row(
@@ -419,15 +422,15 @@ fun HomeScreen(
                                     )
                                 }
                                 Text(
-                                    text = carVisual.detected.displayName
-                                        ?: carName.takeIf { carConnected }
-                                        ?: if (preferOfficial360 && !carVisual.hasCustomPhoto) {
+                                    text = when {
+                                        preferOfficial360 && !carVisual.hasCustomPhoto && !geelyModelKey.equals("auto", ignoreCase = true) ->
                                             activeGeelyModel.displayName
-                                        } else if (carVisual.isAutoMode) {
-                                            activeProfile.takeIf { it.isNotBlank() } ?: stringResource(R.string.car_image_default_label)
-                                        } else {
-                                            stringResource(carVisual.style.labelRes)
-                                        },
+                                        !carVisual.detected.displayName.isNullOrBlank() -> carVisual.detected.displayName.orEmpty()
+                                        carConnected -> carName
+                                        preferOfficial360 && !carVisual.hasCustomPhoto -> activeGeelyModel.displayName
+                                        carVisual.isAutoMode -> activeProfile.takeIf { it.isNotBlank() } ?: stringResource(R.string.car_image_default_label)
+                                        else -> stringResource(carVisual.style.labelRes)
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.heroContentMuted,
                                     maxLines = 1,
@@ -462,13 +465,13 @@ fun HomeScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
 
                         // Central vehicle showcase: interactive 360° 3D vehicle or user's custom photo
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(196.dp)
+                                .height(188.dp)
                                 .clip(RoundedCornerShape(24.dp))
                                 .then(
                                     if (carVisual.hasCustomPhoto) {
@@ -490,7 +493,7 @@ fun HomeScreen(
                                     contentDescription = carVisual.detected.displayName ?: stringResource(R.string.car_image_default_label),
                                     modifier = Modifier
                                         .fillMaxWidth(0.96f)
-                                        .height(184.dp)
+                                        .height(176.dp)
                                         .testTag("home_car_custom_image"),
                                     featherEdges = true,
                                     showGroundShadow = true,
@@ -656,9 +659,9 @@ fun HomeScreen(
                         onOpenSupport = onOpenSupport,
                     )
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(14.dp))
 
-                    // 3. Row of 4 Circular Quick Actions (56.dp white circles)
+                    // 3. Row of 4 Circular Quick Actions (56.dp circles)
                     val connectLabel = when {
                         carConnected -> stringResource(R.string.home_disconnect)
                         usbPort.hasAccessory -> stringResource(R.string.home_connect_usb)
@@ -697,7 +700,7 @@ fun HomeScreen(
                         onCustomize = { showCustomizerSheet = true },
                     )
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(14.dp))
 
                     // 4. Lower 2-Column Bento Grid: Primary Link Cards
                     Row(
@@ -1079,14 +1082,14 @@ private fun FloatingStatusPill(
         modifier = Modifier
             .fillMaxWidth()
             .shadow(
-                elevation = 6.dp,
-                shape = RoundedCornerShape(24.dp),
+                elevation = 4.dp,
+                shape = RoundedCornerShape(22.dp),
                 ambientColor = colors.quickActionShadow,
                 spotColor = colors.quickActionShadow,
             )
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(colors.pillSurface)
-            .border(1.dp, colors.pillBorder, RoundedCornerShape(24.dp))
+            .border(1.dp, colors.pillBorder, RoundedCornerShape(22.dp))
             .clickable(onClick = pill.onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("home_status_pill"),

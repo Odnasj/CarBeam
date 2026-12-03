@@ -275,7 +275,11 @@ fun VoiceStatusOverlay(
                                 )
                                 Text(
                                     text = stringResource(
-                                        if (state.usingCarBtMic) R.string.voice_mic_car_bt else R.string.voice_mic_phone,
+                                        when {
+                                            state.usingCarBtMic -> R.string.voice_mic_car_bt
+                                            state.isPhoneFallback -> R.string.voice_mic_phone_fallback
+                                            else -> R.string.voice_mic_phone
+                                        },
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.accent,

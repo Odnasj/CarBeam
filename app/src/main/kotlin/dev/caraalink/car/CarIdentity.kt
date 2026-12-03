@@ -130,7 +130,8 @@ object CarDetector {
         "crosstrek", "vitara", "jimny", "compass", "wrangler", "cherokee", "suv",
         "crossover", "4runner", "prado", "land cruiser", "creta", "venue", "kona",
         "t-roc", "troc", "kodiaq", "karoq", "x1", "x3", "x5", "glc", "gle", "q3", "q5",
-        "sx11", "coolray", "starray", "okavango", "tugella", "monjaro", "gx3", "azkarra", "ex5",
+        "sx11", "coolray", "coolray-lite", "coolray lite", "coolraylite", "cityray",
+        "starray", "okavango", "tugella", "monjaro", "gx3", "gx3-pro", "azkarra", "ex5",
     )
 
     private val HATCHBACK_KEYWORDS = listOf(

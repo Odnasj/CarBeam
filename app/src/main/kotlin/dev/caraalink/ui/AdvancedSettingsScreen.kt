@@ -200,11 +200,10 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
     )
     val cockpitThemeOpts = listOf(
         ChoiceOption(AppSettings.CockpitTheme.AUTO.key, stringResource(R.string.cockpit_theme_auto)),
-        ChoiceOption(AppSettings.CockpitTheme.BLUEPRINT.key, stringResource(R.string.cockpit_theme_blueprint)),
-        ChoiceOption(AppSettings.CockpitTheme.COSMOS.key, stringResource(R.string.cockpit_theme_cosmos)),
-        ChoiceOption(AppSettings.CockpitTheme.SUNSET.key, stringResource(R.string.cockpit_theme_sunset)),
-        ChoiceOption(AppSettings.CockpitTheme.AURORA.key, stringResource(R.string.cockpit_theme_aurora)),
-        ChoiceOption(AppSettings.CockpitTheme.DAYLIGHT.key, stringResource(R.string.cockpit_theme_daylight)),
+        ChoiceOption(AppSettings.CockpitTheme.CLARITY_LIGHT.key, stringResource(R.string.cockpit_theme_clarity_light)),
+        ChoiceOption(AppSettings.CockpitTheme.OBSIDIAN_DARK.key, stringResource(R.string.cockpit_theme_obsidian_dark)),
+        ChoiceOption(AppSettings.CockpitTheme.COBALT_PRO.key, stringResource(R.string.cockpit_theme_cobalt_pro)),
+        ChoiceOption(AppSettings.CockpitTheme.CARBON_EMERALD_PRO.key, stringResource(R.string.cockpit_theme_carbon_emerald_pro)),
     )
     val speedUnitOpts = listOf(
         ChoiceOption("kmh", stringResource(R.string.cockpit_speed_unit_kmh)),
