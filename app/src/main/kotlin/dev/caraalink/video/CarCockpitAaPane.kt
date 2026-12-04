@@ -183,24 +183,26 @@ class CarCockpitAaPane(
 
     fun applyPalette(newPalette: CockpitPalette) {
         palette = newPalette
+        val cardRadius = dp(palette.cardCornerDp).toFloat()
+        val pillRadius = dp(palette.pillCornerDp).toFloat()
         rootView.background = GradientDrawable().apply {
             setColor(palette.cardSurface)
             setStroke(2, palette.cardBorder)
-            cornerRadius = dp(22).toFloat()
+            cornerRadius = cardRadius
         }
         statusOverlay.setBackgroundColor(palette.bgBottom)
         statusTitle.setTextColor(palette.textPrimary)
         statusBody.setTextColor(palette.textSecondary)
         startBtn.background = GradientDrawable().apply {
             setColor(palette.ctaBg)
-            cornerRadius = dp(16).toFloat()
+            cornerRadius = pillRadius
         }
         startBtn.setTextColor(palette.ctaText)
 
         fullscreenPill.background = GradientDrawable().apply {
             setColor(palette.headerSurface)
             setStroke(2, palette.accent)
-            cornerRadius = dp(14).toFloat()
+            cornerRadius = pillRadius
         }
         fullscreenIcon.imageTintList = ColorStateList.valueOf(palette.accent)
         fullscreenLabel.setTextColor(palette.textPrimary)

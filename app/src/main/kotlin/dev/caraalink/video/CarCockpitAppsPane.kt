@@ -421,15 +421,17 @@ class CarCockpitAppsPane(
 
     fun applyPalette(palette: CockpitPalette) {
         currentPalette = palette
+        val cardRadius = dp(palette.cardCornerDp).toFloat()
+        val pillRadius = dp(palette.pillCornerDp).toFloat()
         for (holder in tiles) {
-            holder.card.background = palette.glassCardDrawable(dp(20).toFloat())
+            holder.card.background = palette.glassCardDrawable(cardRadius)
             holder.label.setTextColor(palette.textPrimary)
         }
         toolbarBar.setBackgroundColor(palette.headerSurface)
         progressBar.progressTintList = ColorStateList.valueOf(palette.accent)
         progressBar.progressBackgroundTintList = ColorStateList.valueOf(palette.cardSurface)
         loadingChip.setTextColor(palette.textPrimary)
-        loadingChip.background = palette.glassCardDrawable(dp(12).toFloat(), elevated = true)
+        loadingChip.background = palette.glassCardDrawable(pillRadius, elevated = true)
         errorOverlay.setBackgroundColor(palette.bgBottom)
         errorTitleView.setTextColor(palette.textPrimary)
         errorHintView.setTextColor(palette.textSecondary)

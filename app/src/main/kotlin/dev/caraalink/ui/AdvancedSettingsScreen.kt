@@ -110,6 +110,7 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
     var showBtAutoDialog by remember { mutableStateOf(false) }
     var showObdSheet by remember { mutableStateOf(false) }
     var showLayoutEditor by remember { mutableStateOf(false) }
+    var showAppearanceStudio by remember { mutableStateOf(false) }
     val obdState by ObdConnectionManager.state.collectAsStateWithLifecycle()
 
     fun notifyVideoChanged() {
@@ -131,7 +132,14 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
             dev.caraalink.audio.CarAudioRouter.ensureMediaRoutingReady(context)
             dev.caraalink.audio.CarAudioRouter.refresh(context)
         }
-        if (key == "cockpit_theme" || key == "day_night_mode") {
+        if (key == "day_night_mode") {
+            val curApp = dev.caraalink.settings.CockpitAppearancePrefs.load(context)
+            dev.caraalink.settings.CockpitAppearancePrefs.save(
+                context,
+                curApp.copy(dayNightOverride = dev.caraalink.settings.CockpitDayNightOverride.fromKey(value)),
+            )
+            dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
+        } else if (key == "cockpit_theme") {
             dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
         }
         version++
@@ -164,8 +172,7 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
     val fillMode = remember(version) { prefs.getString("aa_fill_mode", "fit") ?: "fit" }
     val audioRoute = remember(version) { prefs.getString("aa_audio_route", "bt_preferred") ?: "bt_preferred" }
     val autoCrop = remember(version) { prefs.getBoolean("aa_auto_crop", true) }
-    val dayNight = remember(version) { prefs.getString("day_night_mode", "auto") ?: "auto" }
-    val cockpitTheme = remember(version) { AppSettings.cockpitTheme(context) }
+    val appearancePrefs = remember(version) { dev.caraalink.settings.CockpitAppearancePrefs.load(context) }
     val speedUnit = remember(version) { AppSettings.speedUnit(context) }
     val speedAlert = remember(version) { AppSettings.speedAlertLimit(context) }
     val overscan = remember(version) { AppSettings.carOverscan(context) }
@@ -218,13 +225,6 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
         ChoiceOption("auto", stringResource(R.string.settings_theme_auto)),
         ChoiceOption("day", stringResource(R.string.settings_theme_day)),
         ChoiceOption("night", stringResource(R.string.settings_theme_night)),
-    )
-    val cockpitThemeOpts = listOf(
-        ChoiceOption(AppSettings.CockpitTheme.AUTO.key, stringResource(R.string.cockpit_theme_auto)),
-        ChoiceOption(AppSettings.CockpitTheme.CLARITY_LIGHT.key, stringResource(R.string.cockpit_theme_clarity_light)),
-        ChoiceOption(AppSettings.CockpitTheme.OBSIDIAN_DARK.key, stringResource(R.string.cockpit_theme_obsidian_dark)),
-        ChoiceOption(AppSettings.CockpitTheme.COBALT_PRO.key, stringResource(R.string.cockpit_theme_cobalt_pro)),
-        ChoiceOption(AppSettings.CockpitTheme.CARBON_EMERALD_PRO.key, stringResource(R.string.cockpit_theme_carbon_emerald_pro)),
     )
     val speedUnitOpts = listOf(
         ChoiceOption("kmh", stringResource(R.string.cockpit_speed_unit_kmh)),
@@ -358,6 +358,7 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
                 resetTripTitle,
                 stringResource(R.string.settings_day_night_title),
                 stringResource(R.string.cockpit_theme_title),
+                stringResource(R.string.cockpit_studio_title),
                 stringResource(R.string.settings_speed_unit_title),
                 stringResource(R.string.settings_speed_alert_title),
                 stringResource(R.string.overscan_open),
@@ -372,10 +373,10 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
         ) {
             CollapsibleSectionLabel(
                 text = aaCatTitle,
-                expanded = sectionVisible("aa", obdRowTitle, resetTripTitle, stringResource(R.string.settings_day_night_title), stringResource(R.string.cockpit_theme_title), stringResource(R.string.settings_speed_unit_title), stringResource(R.string.settings_speed_alert_title), stringResource(R.string.overscan_open), stringResource(R.string.settings_home_work_title), stringResource(R.string.bt_auto_title), stringResource(R.string.profiles_title), stringResource(R.string.adv_downscale_720p), stringResource(R.string.adv_fill_mode), stringResource(R.string.adv_audio_route), stringResource(R.string.adv_auto_crop)),
+                expanded = sectionVisible("aa", obdRowTitle, resetTripTitle, stringResource(R.string.settings_day_night_title), stringResource(R.string.cockpit_theme_title), stringResource(R.string.cockpit_studio_title), stringResource(R.string.settings_speed_unit_title), stringResource(R.string.settings_speed_alert_title), stringResource(R.string.overscan_open), stringResource(R.string.settings_home_work_title), stringResource(R.string.bt_auto_title), stringResource(R.string.profiles_title), stringResource(R.string.adv_downscale_720p), stringResource(R.string.adv_fill_mode), stringResource(R.string.adv_audio_route), stringResource(R.string.adv_auto_crop)),
                 onToggle = { expandedSections["aa"] = !(expandedSections["aa"] ?: true) },
             )
-            AnimatedVisibility(visible = sectionVisible("aa", obdRowTitle, resetTripTitle, stringResource(R.string.settings_day_night_title), stringResource(R.string.cockpit_theme_title), stringResource(R.string.settings_speed_unit_title), stringResource(R.string.settings_speed_alert_title), stringResource(R.string.overscan_open), stringResource(R.string.settings_home_work_title), stringResource(R.string.bt_auto_title), stringResource(R.string.profiles_title), stringResource(R.string.adv_downscale_720p), stringResource(R.string.adv_fill_mode), stringResource(R.string.adv_audio_route), stringResource(R.string.adv_auto_crop))) {
+            AnimatedVisibility(visible = sectionVisible("aa", obdRowTitle, resetTripTitle, stringResource(R.string.settings_day_night_title), stringResource(R.string.cockpit_theme_title), stringResource(R.string.cockpit_studio_title), stringResource(R.string.settings_speed_unit_title), stringResource(R.string.settings_speed_alert_title), stringResource(R.string.overscan_open), stringResource(R.string.settings_home_work_title), stringResource(R.string.bt_auto_title), stringResource(R.string.profiles_title), stringResource(R.string.adv_downscale_720p), stringResource(R.string.adv_fill_mode), stringResource(R.string.adv_audio_route), stringResource(R.string.adv_auto_crop))) {
                 DashGroup {
                     val obdLabel = when {
                         obdAddr == null -> stringResource(R.string.obd_settings_none)
@@ -400,16 +401,16 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
             val themeTitle = stringResource(R.string.settings_day_night_title)
             ChoiceRow(
                 title = themeTitle,
-                valueLabel = themeOpts.firstOrNull { it.value == dayNight }?.label ?: dayNight,
-                onClick = { picker = ActivePicker.Choice("day_night_mode", themeTitle, themeOpts, dayNight, false) },
+                valueLabel = themeOpts.firstOrNull { it.value == appearancePrefs.dayNightOverride.key }?.label ?: appearancePrefs.dayNightOverride.key,
+                onClick = { picker = ActivePicker.Choice("day_night_mode", themeTitle, themeOpts, appearancePrefs.dayNightOverride.key, false) },
                 modifier = Modifier.testTag("adv_theme_row"),
             )
             DashDivider()
-            val cockpitThemeTitle = stringResource(R.string.cockpit_theme_title)
+            val cockpitThemeTitle = stringResource(R.string.cockpit_studio_title)
             ChoiceRow(
                 title = cockpitThemeTitle,
-                valueLabel = cockpitThemeOpts.firstOrNull { it.value == cockpitTheme.key }?.label ?: cockpitTheme.key,
-                onClick = { picker = ActivePicker.Choice("cockpit_theme", cockpitThemeTitle, cockpitThemeOpts, cockpitTheme.key, false) },
+                valueLabel = "${stringResource(appearancePrefs.shellStyle.labelRes)} · ${stringResource(appearancePrefs.nightTheme.labelRes)}",
+                onClick = { showAppearanceStudio = true },
                 modifier = Modifier.testTag("adv_cockpit_theme_row"),
             )
             DashDivider()
@@ -771,6 +772,14 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
         CockpitLayoutEditorDialog(
             onDismiss = {
                 showLayoutEditor = false
+                version++
+            },
+        )
+    }
+    if (showAppearanceStudio) {
+        CockpitAppearanceStudioDialog(
+            onDismiss = {
+                showAppearanceStudio = false
                 version++
             },
         )

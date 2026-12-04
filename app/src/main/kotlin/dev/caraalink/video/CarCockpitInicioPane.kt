@@ -25,6 +25,8 @@ import dev.caraalink.audio.AudioOutputTarget
 import dev.caraalink.audio.CarAudioRouter
 import dev.caraalink.cockpit.CockpitTelemetryState
 import dev.caraalink.cockpit.SpeedSource
+import dev.caraalink.media.CarMediaSessionStore
+import dev.caraalink.media.NowPlayingMetadata
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.settings.CockpitElementSize
 import dev.caraalink.settings.CockpitLayoutPrefs
@@ -39,7 +41,7 @@ import kotlin.math.roundToInt
  * Modular car-display `Inicio` pane:
  * - Tesla-inspired perspective highway & curved-lane visualization with rear-chase official Geely car
  * - Live speed HUD with ECU/GPS source indicator, red speed-limit alert, and compact live trip pill
- * - Right stacked quick cards (Time+Weather, crisp vector Media+BT Audio, Open Android Auto CTA)
+ * - Right stacked quick cards (Time+Weather, album-art Media+Progress+BT Audio, Open Android Auto CTA)
  * - Direct on-car size & split editor (`setEditMode`) synced live with phone customizer
  */
 class CarCockpitInicioPane(
@@ -93,9 +95,14 @@ class CarCockpitInicioPane(
     private val weatherDesc: TextView
 
     private val mediaCard: LinearLayout
+    private val mediaArtImage: ImageView
     private val mediaTitle: TextView
     private val mediaArtist: TextView
     private val equalizer: EqualizerBarsView
+    private val mediaProgressBar: ProgressBar
+    private val mediaElapsedText: TextView
+    private val mediaDurationText: TextView
+    private val mediaProgressRow: LinearLayout
     private val prevBtnFrame: FrameLayout
     private val prevBtnIcon: ImageView
     private val playPauseBtnFrame: FrameLayout
@@ -355,7 +362,7 @@ class CarCockpitInicioPane(
         summaryCard.addView(clockCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(10) })
         summaryCard.addView(weatherCluster)
 
-        // Media + BT Audio Card with Crisp Vector Buttons
+        // Media + Album Art + Progress + BT Audio Card
         mediaCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -364,6 +371,13 @@ class CarCockpitInicioPane(
         val mediaTop = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+        }
+        mediaArtImage = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            setImageResource(R.drawable.ic_music_note)
+            contentDescription = context.getString(R.string.cockpit_media_art_desc)
         }
         val mediaTitles = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         mediaTitle = TextView(context).apply {
@@ -382,8 +396,37 @@ class CarCockpitInicioPane(
         mediaTitles.addView(mediaArtist)
 
         equalizer = EqualizerBarsView(context)
+        mediaTop.addView(mediaArtImage, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(10) })
         mediaTop.addView(mediaTitles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
         mediaTop.addView(equalizer, LinearLayout.LayoutParams(dp(26), dp(20)))
+
+        mediaProgressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progress = 0
+        }
+        mediaElapsedText = TextView(context).apply {
+            text = "00:00"
+            textSize = 10f
+            typeface = jakartaTypeface
+            maxLines = 1
+        }
+        mediaDurationText = TextView(context).apply {
+            text = "00:00"
+            textSize = 10f
+            typeface = jakartaTypeface
+            maxLines = 1
+        }
+        mediaProgressRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            addView(mediaElapsedText)
+            addView(mediaProgressBar, LinearLayout.LayoutParams(0, dp(4), 1f).apply {
+                leftMargin = dp(8)
+                rightMargin = dp(8)
+            })
+            addView(mediaDurationText)
+        }
 
         val mediaBtns = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -427,6 +470,9 @@ class CarCockpitInicioPane(
         }
 
         mediaCard.addView(mediaTop)
+        mediaCard.addView(mediaProgressRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(8)
+        })
         mediaCard.addView(mediaBtns, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(10)
             bottomMargin = dp(10)
@@ -609,10 +655,13 @@ class CarCockpitInicioPane(
 
     fun applyPalette(newPalette: CockpitPalette) {
         palette = newPalette
+        val cardRadius = dp(palette.cardCornerDp).toFloat()
+        val pillRadius = dp(palette.pillCornerDp).toFloat()
+
         roadCard.background = GradientDrawable().apply {
             setColor(palette.cardSurface)
             setStroke(if (editMode) dp(2) else 2, if (editMode) palette.accent else palette.cardBorder)
-            cornerRadius = dp(24).toFloat()
+            cornerRadius = cardRadius
         }
         roadView.palette = palette
         loadingSpinner.indeterminateTintList = ColorStateList.valueOf(palette.accent)
@@ -629,21 +678,30 @@ class CarCockpitInicioPane(
             cornerRadius = dp(8).toFloat()
         }
         carModelChip.setTextColor(palette.textPrimary)
-        carModelChip.background = palette.glassCardDrawable(dp(14).toFloat(), elevated = true)
+        carModelChip.background = palette.glassCardDrawable(pillRadius, elevated = true)
         tripBadge.setTextColor(palette.textSecondary)
-        tripBadge.background = palette.glassCardDrawable(dp(12).toFloat(), elevated = true)
+        tripBadge.background = palette.glassCardDrawable(pillRadius, elevated = true)
         applyPreviewButtonStyle()
 
-        summaryCard.background = palette.glassCardDrawable(dp(22).toFloat())
+        summaryCard.background = palette.glassCardDrawable(cardRadius)
         clockView.setTextColor(palette.textPrimary)
         dateView.setTextColor(palette.textSecondary)
         weatherEmblem.palette = palette
         weatherTemp.setTextColor(palette.textPrimary)
         weatherDesc.setTextColor(palette.textSecondary)
 
-        mediaCard.background = palette.glassCardDrawable(dp(22).toFloat())
+        mediaCard.background = palette.glassCardDrawable(cardRadius)
+        mediaArtImage.background = GradientDrawable().apply {
+            setColor(palette.accentSoft)
+            setStroke(1, palette.cardBorder)
+            cornerRadius = dp(10).toFloat()
+        }
         mediaTitle.setTextColor(palette.textPrimary)
         mediaArtist.setTextColor(palette.textSecondary)
+        mediaElapsedText.setTextColor(palette.textSecondary)
+        mediaDurationText.setTextColor(palette.textSecondary)
+        mediaProgressBar.progressTintList = ColorStateList.valueOf(palette.accent)
+        mediaProgressBar.progressBackgroundTintList = ColorStateList.valueOf(palette.cardBorder)
         equalizer.palette = palette
         styleTransportBtn(prevBtnFrame, prevBtnIcon, highlighted = false)
         styleTransportBtn(playPauseBtnFrame, playPauseBtnIcon, highlighted = true)
@@ -651,14 +709,14 @@ class CarCockpitInicioPane(
 
         openAaBtn.background = GradientDrawable().apply {
             setColor(palette.ctaBg)
-            cornerRadius = dp(18).toFloat()
+            cornerRadius = pillRadius
         }
         openAaBtn.setTextColor(palette.ctaText)
 
         editorBar.background = GradientDrawable().apply {
             setColor(palette.headerSurface)
             setStroke(2, palette.accent)
-            cornerRadius = dp(20).toFloat()
+            cornerRadius = cardRadius
         }
         styleEditorChip(editSplitChip, primary = false)
         styleEditorChip(editCarSizeChip, primary = false)
@@ -671,7 +729,7 @@ class CarCockpitInicioPane(
         view.background = GradientDrawable().apply {
             setColor(if (primary) palette.ctaBg else palette.cardElevated)
             setStroke(2, if (primary) palette.ctaBg else palette.cardBorder)
-            cornerRadius = dp(14).toFloat()
+            cornerRadius = dp(palette.pillCornerDp).toFloat()
         }
         view.setTextColor(if (primary) palette.ctaText else palette.textPrimary)
     }
@@ -691,7 +749,7 @@ class CarCockpitInicioPane(
         previewBtn.background = GradientDrawable().apply {
             setColor(if (previewActive) palette.accent else palette.cardElevated)
             setStroke(2, if (previewActive) palette.accent else palette.cardBorder)
-            cornerRadius = dp(14).toFloat()
+            cornerRadius = dp(palette.pillCornerDp).toFloat()
         }
         previewBtn.setTextColor(if (previewActive) palette.ctaText else palette.textPrimary)
     }
@@ -809,6 +867,7 @@ class CarCockpitInicioPane(
         isPlaying: Boolean,
         audioTarget: AudioOutputTarget,
         btDeviceName: String?,
+        mediaMeta: NowPlayingMetadata = CarMediaSessionStore.state.value,
     ) {
         carModelChip.text = modelChipText
         clockView.text = telemetry.clockText.ifBlank { "--:--" }
@@ -819,6 +878,29 @@ class CarCockpitInicioPane(
 
         mediaTitle.text = trackTitle
         mediaArtist.text = trackArtist
+        val art = mediaMeta.albumArt
+        if (art != null) {
+            mediaArtImage.setImageBitmap(art)
+            mediaArtImage.imageTintList = null
+            mediaArtImage.scaleType = ImageView.ScaleType.CENTER_CROP
+            mediaArtImage.setPadding(0, 0, 0, 0)
+        } else {
+            mediaArtImage.setImageResource(R.drawable.ic_music_note)
+            mediaArtImage.imageTintList = ColorStateList.valueOf(palette.accent)
+            mediaArtImage.scaleType = ImageView.ScaleType.FIT_CENTER
+            val p = dp(8)
+            mediaArtImage.setPadding(p, p, p, p)
+        }
+        if (mediaMeta.durationMs > 0L) {
+            mediaProgressRow.visibility = View.VISIBLE
+            val posMs = mediaMeta.currentPositionMs()
+            mediaElapsedText.text = NowPlayingMetadata.formatDurationMs(posMs)
+            mediaDurationText.text = NowPlayingMetadata.formatDurationMs(mediaMeta.durationMs)
+            mediaProgressBar.progress = (mediaMeta.currentProgressFraction() * 1000f).roundToInt().coerceIn(0, 1000)
+        } else {
+            mediaProgressRow.visibility = View.GONE
+        }
+
         equalizer.isPlaying = isPlaying
         playPauseBtnIcon.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow)
         equalizer.stepAnimation()
@@ -848,7 +930,7 @@ class CarCockpitInicioPane(
         btPill.background = GradientDrawable().apply {
             setColor(palette.cardElevated)
             setStroke(2, btTint)
-            cornerRadius = dp(12).toFloat()
+            cornerRadius = dp(palette.pillCornerDp).toFloat()
         }
     }
 
@@ -877,7 +959,7 @@ class CarCockpitInicioPane(
         frame.background = GradientDrawable().apply {
             setColor(if (highlighted) palette.accentSoft else palette.cardElevated)
             setStroke(2, if (highlighted) palette.accent else palette.cardBorder)
-            cornerRadius = dp(14).toFloat()
+            cornerRadius = dp(palette.pillCornerDp).toFloat()
         }
         icon.imageTintList = ColorStateList.valueOf(if (highlighted) palette.accent else palette.textPrimary)
     }

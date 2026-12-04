@@ -43,6 +43,8 @@ object CarProfiles {
         "car_overscan_right",
         "aa_audio_low_latency",
         "cockpit_theme",
+        "cockpit_appearance_prefs_json",
+        "cockpit_layout_prefs_json",
         "car_paint_color",
         "geely_model_key",
         "prefer_official_geely_360",

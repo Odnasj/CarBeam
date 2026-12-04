@@ -793,4 +793,63 @@
     <string name="aa_native_bt_route">Alternar Audio BT</string>
     <string name="aa_native_ready_title">Android Auto nativo listo</string>
     <string name="aa_native_ready_desc">En autos con Android Auto de fábrica (sin mirror), abre CarBeam desde el menú de AA para ver Motor OBD, Viaje, Clima y Voz.</string>
+
+    <string name="cockpit_shell_auto_dock">Dock Automotriz</string>
+    <string name="cockpit_shell_auto_dock_desc">Barra lateral fija + cápsula minimalista</string>
+    <string name="cockpit_shell_tesla_drive">Ruta Tesla</string>
+    <string name="cockpit_shell_tesla_drive_desc">Carretera 3D + tarjetas rápidas</string>
+    <string name="cockpit_shell_bento_studio">Bento Studio</string>
+    <string name="cockpit_shell_bento_studio_desc">Widgets modulares + estudio 360°</string>
+    <string name="cockpit_shell_oem_cluster">Panel OEM</string>
+    <string name="cockpit_shell_oem_cluster_desc">Barra deportiva de telemetría</string>
+
+    <string name="cockpit_theme_nordic_frost">Escarcha Nórdica</string>
+    <string name="cockpit_theme_warm_sand">Arena Cálida</string>
+    <string name="cockpit_theme_daylight_mint">Menta Solar</string>
+    <string name="cockpit_theme_midnight_crimson">Carmesí Nocturno</string>
+    <string name="cockpit_theme_titanium_mono">Titanio Mono</string>
+
+    <string name="cockpit_accent_default">Del tema</string>
+    <string name="cockpit_accent_car_paint">Color auto</string>
+    <string name="cockpit_accent_blue">Cobalto</string>
+    <string name="cockpit_accent_cyan">Cian</string>
+    <string name="cockpit_accent_emerald">Esmeralda</string>
+    <string name="cockpit_accent_amber">Ámbar</string>
+    <string name="cockpit_accent_crimson">Carmesí</string>
+    <string name="cockpit_accent_violet">Violeta</string>
+
+    <string name="cockpit_glass_solid">Sólido</string>
+    <string name="cockpit_glass_frosted">Esmerilado</string>
+    <string name="cockpit_glass_ultra">Cristal</string>
+
+    <string name="cockpit_corner_sharp">Deportivo</string>
+    <string name="cockpit_corner_rounded">Suave</string>
+    <string name="cockpit_corner_pill">Orgánico</string>
+
+    <string name="cockpit_wallpaper_studio_horizon">Horizonte Estudio</string>
+    <string name="cockpit_wallpaper_mesh_aurora">Aurora Mesh</string>
+    <string name="cockpit_wallpaper_carbon_grid">Malla Carbono</string>
+    <string name="cockpit_wallpaper_minimal_solid">Fondo Sólido</string>
+
+    <string name="cockpit_tab_split">Dividida</string>
+    <string name="cockpit_split_web_source">Web / Mapas</string>
+    <string name="cockpit_media_art_desc">Carátula del álbum</string>
+    <string name="cockpit_dock_control_short">Control</string>
+    <string name="cockpit_dock_theme_short">Estilo</string>
+
+    <string name="cockpit_control_center_title">Centro de Control</string>
+    <string name="cockpit_brightness_label">Brillo de proyección</string>
+    <string name="cockpit_screen_clean_btn">Limpiar pantalla (5s)</string>
+    <string name="cockpit_open_studio_btn">Estudio Visual</string>
+    <string name="cockpit_screen_clean_title">Modo Limpieza de Pantalla</string>
+    <string name="cockpit_screen_clean_unlock_hint">Toques bloqueados para limpiar · Mantén pulsado para desbloquear</string>
+
+    <string name="cockpit_studio_title">Estudio Visual e Interfaz</string>
+    <string name="cockpit_studio_shell_section">Estilo de Interfaz OS</string>
+    <string name="cockpit_studio_day_themes">Temas de Día (Claros)</string>
+    <string name="cockpit_studio_night_themes">Temas de Noche (Oscuros)</string>
+    <string name="cockpit_studio_accent_section">Color de Acento</string>
+    <string name="cockpit_studio_wallpaper_section">Fondo Ambiental</string>
+    <string name="cockpit_studio_glass_section">Transparencia</string>
+    <string name="cockpit_studio_corners_section">Bordes</string>
 </resources>

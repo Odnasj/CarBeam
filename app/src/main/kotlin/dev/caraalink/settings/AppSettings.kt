@@ -483,4 +483,11 @@ object AppSettings {
     fun setCockpitLayoutJson(context: Context, json: String) {
         prefs(context).edit().putString("cockpit_layout_prefs_json", json).apply()
     }
+
+    fun cockpitAppearanceJson(context: Context): String =
+        prefs(context).getString("cockpit_appearance_prefs_json", "") ?: ""
+
+    fun setCockpitAppearanceJson(context: Context, json: String) {
+        prefs(context).edit().putString("cockpit_appearance_prefs_json", json).apply()
+    }
 }

@@ -8,12 +8,14 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
 import kotlin.math.min
 
 data class NowPlayingMetadata(
@@ -24,11 +26,48 @@ data class NowPlayingMetadata(
     val isPlaying: Boolean = false,
     val albumArt: Bitmap? = null,
     val hasPermission: Boolean = false,
-)
+    val durationMs: Long = 0L,
+    val positionMs: Long = 0L,
+    val playbackSpeed: Float = 1f,
+    val positionTimestampMs: Long = 0L,
+) {
+    fun interpolatedPositionMs(nowElapsedRealtimeMs: Long): Long {
+        if (durationMs <= 0L) return positionMs.coerceAtLeast(0L)
+        if (!isPlaying || positionTimestampMs <= 0L) {
+            return positionMs.coerceIn(0L, durationMs)
+        }
+        val deltaMs = (nowElapsedRealtimeMs - positionTimestampMs).coerceAtLeast(0L)
+        val effectiveSpeed = if (playbackSpeed > 0f) playbackSpeed else 1f
+        return (positionMs + (deltaMs * effectiveSpeed).toLong()).coerceIn(0L, durationMs)
+    }
+
+    fun currentPositionMs(): Long = interpolatedPositionMs(SystemClock.elapsedRealtime())
+
+    fun progressFraction(nowElapsedRealtimeMs: Long): Float {
+        if (durationMs <= 0L) return 0f
+        return (interpolatedPositionMs(nowElapsedRealtimeMs).toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    }
+
+    fun currentProgressFraction(): Float = progressFraction(SystemClock.elapsedRealtime())
+
+    companion object {
+        fun formatDurationMs(ms: Long): String {
+            val totalSec = (ms.coerceAtLeast(0L) / 1000L)
+            val hours = totalSec / 3600L
+            val mins = (totalSec % 3600L) / 60L
+            val secs = totalSec % 60L
+            return if (hours > 0L) {
+                String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
+            } else {
+                String.format(Locale.US, "%02d:%02d", mins, secs)
+            }
+        }
+    }
+}
 
 /**
  * Optional notification listener that exposes active MediaSession metadata (title, artist,
- * playback state, and downscaled album art) to both Phone and Car Cockpits.
+ * playback state, live duration/position progress, and downscaled album art) to both Phone and Car Cockpits.
  */
 class CarMediaListenerService : NotificationListenerService() {
 
@@ -93,6 +132,7 @@ class CarMediaListenerService : NotificationListenerService() {
         }
 
         val meta = chosen.metadata
+        val pb = chosen.playbackState
         val title = meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
             ?.takeIf { it.isNotBlank() }
             ?: meta?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
@@ -103,14 +143,17 @@ class CarMediaListenerService : NotificationListenerService() {
         val rawArt = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        val scaledArt = rawArt?.let { downscaleArt(it, 192) }
+        val scaledArt = rawArt?.let { downscaleArt(it, 256) }
         val pkg = chosen.packageName
         val appLabel = runCatching {
             val ai = packageManager.getApplicationInfo(pkg, 0)
             packageManager.getApplicationLabel(ai).toString()
         }.getOrNull()
-        val playing = chosen.playbackState?.state == PlaybackState.STATE_PLAYING ||
-            chosen.playbackState?.state == PlaybackState.STATE_BUFFERING
+        val playing = pb?.state == PlaybackState.STATE_PLAYING || pb?.state == PlaybackState.STATE_BUFFERING
+        val durationMs = (meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L).coerceAtLeast(0L)
+        val positionMs = (pb?.position ?: 0L).coerceAtLeast(0L)
+        val speed = pb?.playbackSpeed ?: 1f
+        val timestampMs = (pb?.lastPositionUpdateTime ?: 0L).coerceAtLeast(0L)
 
         CarMediaSessionStore.update(
             NowPlayingMetadata(
@@ -121,6 +164,10 @@ class CarMediaListenerService : NotificationListenerService() {
                 isPlaying = playing,
                 albumArt = scaledArt,
                 hasPermission = true,
+                durationMs = durationMs,
+                positionMs = positionMs,
+                playbackSpeed = speed,
+                positionTimestampMs = timestampMs,
             ),
         )
     }
@@ -138,7 +185,7 @@ class CarMediaListenerService : NotificationListenerService() {
             runCatching { context.startActivity(intent) }
         }
 
-        private fun downscaleArt(src: Bitmap, maxDim: Int): Bitmap {
+        internal fun downscaleArt(src: Bitmap, maxDim: Int): Bitmap {
             val w = src.width
             val h = src.height
             if (w <= maxDim && h <= maxDim) return src
@@ -168,13 +215,19 @@ object CarMediaSessionStore {
             runCatching {
                 val active = mgr.getActiveSessions(cn).firstOrNull() ?: return
                 val meta = active.metadata
+                val pb = active.playbackState
                 val title = meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
                     ?: meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
                 val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
                     ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
-                val playing = active.playbackState?.state == PlaybackState.STATE_PLAYING
-                val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                    ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                val playing = pb?.state == PlaybackState.STATE_PLAYING || pb?.state == PlaybackState.STATE_BUFFERING
+                val art = (meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                    ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART))
+                    ?.let { CarMediaListenerService.downscaleArt(it, 256) }
+                val durationMs = (meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L).coerceAtLeast(0L)
+                val positionMs = (pb?.position ?: 0L).coerceAtLeast(0L)
+                val speed = pb?.playbackSpeed ?: 1f
+                val timestampMs = (pb?.lastPositionUpdateTime ?: 0L).coerceAtLeast(0L)
                 _state.value = _state.value.copy(
                     title = title,
                     artist = artist,
@@ -182,6 +235,10 @@ object CarMediaSessionStore {
                     albumArt = art,
                     packageName = active.packageName,
                     hasPermission = true,
+                    durationMs = durationMs,
+                    positionMs = positionMs,
+                    playbackSpeed = speed,
+                    positionTimestampMs = timestampMs,
                 )
             }
         }

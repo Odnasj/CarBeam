@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -455,11 +458,15 @@ fun CockpitNowPlayingBar(
     val context = LocalContext.current
     val colors = CarBeamThemeTokens.colors
     var musicActive by remember { mutableStateOf(CarAudioRouter.isSystemMusicActive(context)) }
+    val sessionMeta by dev.caraalink.media.CarMediaSessionStore.state.collectAsStateWithLifecycle()
+    var progressTick by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(Unit) {
+        dev.caraalink.media.CarMediaSessionStore.refreshPermission(context)
         while (true) {
             musicActive = CarAudioRouter.isSystemMusicActive(context)
-            delay(1_500L)
+            progressTick++
+            delay(1_000L)
         }
     }
 
@@ -467,18 +474,35 @@ fun CockpitNowPlayingBar(
     val webHost = remember(mediaState.activeWebUrl) {
         mediaState.activeWebUrl?.let { runCatching { Uri.parse(it).host?.removePrefix("www.") }.getOrNull() }
     }
+    val hasSessionTrack = !isWeb && !sessionMeta.title.isNullOrBlank()
+    val playing = when {
+        isWeb -> mediaState.webPlaying
+        sessionMeta.isPlaying -> true
+        else -> musicActive
+    }
     val headline = when {
         isWeb -> mediaState.activeWebTitle ?: webHost ?: stringResource(R.string.streaming_car_active)
+        hasSessionTrack -> sessionMeta.title.orEmpty()
         musicActive -> stringResource(R.string.cockpit_media_playing)
         else -> stringResource(R.string.cockpit_media_ready)
     }
     val subtitle = when {
         isWeb -> webHost ?: stringResource(R.string.streaming_web_badge)
+        hasSessionTrack -> sessionMeta.artist?.takeIf { it.isNotBlank() }
+            ?: sessionMeta.appName?.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.cockpit_media_subtitle)
         mediaState.hasCarDisplay && mediaState.mode == CarDisplay.Mode.COCKPIT ->
             stringResource(R.string.cockpit_car_mode_active)
         mediaState.hasCarDisplay && mediaState.mode == CarDisplay.Mode.AA ->
             stringResource(R.string.home_connected_body)
         else -> stringResource(R.string.cockpit_media_subtitle)
+    }
+    val showProgress = !isWeb && sessionMeta.durationMs > 0L && hasSessionTrack
+    val posMs = remember(sessionMeta, progressTick) { sessionMeta.currentPositionMs() }
+    val progressFraction = if (showProgress) {
+        (posMs.toFloat() / sessionMeta.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
     }
 
     Column(
@@ -487,31 +511,41 @@ fun CockpitNowPlayingBar(
             .bentoCard(cornerRadius = 22.dp)
             .padding(16.dp)
             .testTag("cockpit_now_playing_bar"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val artBitmap = if (!isWeb) sessionMeta.albumArt else null
             Box(
                 Modifier
-                    .size(42.dp)
+                    .size(46.dp)
                     .clip(RoundedCornerShape(13.dp))
-                    .background(if (isWeb || musicActive) colors.accentSoft else colors.canvas)
+                    .background(if (isWeb || playing) colors.accentSoft else colors.canvas)
                     .border(
                         1.dp,
-                        if (isWeb || musicActive) colors.accent.copy(alpha = 0.35f) else colors.cardBorder,
+                        if (isWeb || playing) colors.accent.copy(alpha = 0.35f) else colors.cardBorder,
                         RoundedCornerShape(13.dp),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_play_circle),
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(22.dp),
-                )
+                if (artBitmap != null) {
+                    Image(
+                        bitmap = artBitmap.asImageBitmap(),
+                        contentDescription = headline,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(46.dp),
+                    )
+                } else {
+                    Icon(
+                        painterResource(R.drawable.ic_music_note),
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -528,6 +562,35 @@ fun CockpitNowPlayingBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+
+        if (showProgress) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { progressFraction },
+                    color = colors.accent,
+                    trackColor = colors.cardBorder,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(CircleShape),
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        dev.caraalink.media.NowPlayingMetadata.formatDurationMs(posMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary,
+                    )
+                    Text(
+                        dev.caraalink.media.NowPlayingMetadata.formatDurationMs(sessionMeta.durationMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary,
+                    )
+                }
             }
         }
 
