@@ -246,24 +246,26 @@ class CarCockpitAppsPane(
             val label: String,
             val iconRes: Int,
             val accent: Int,
+            val packageName: String? = null,
+            val tintedMono: Boolean = false,
             val action: () -> Unit,
         )
 
         val entries = mutableListOf(
-            AppEntry("Android Auto", R.drawable.ic_app_aa, Color.parseColor("#38BDF8")) { onOpenAa() },
-            AppEntry("YouTube", R.drawable.ic_app_youtube, Color.parseColor("#EF4444")) { openEmbeddedUrl("https://m.youtube.com") },
-            AppEntry("YT Music", R.drawable.ic_app_yt_music, Color.parseColor("#F97316")) { openEmbeddedUrl("https://music.youtube.com") },
-            AppEntry("Maps", R.drawable.ic_app_maps, Color.parseColor("#22C55E")) { openEmbeddedUrl("https://maps.google.com") },
-            AppEntry("Waze", R.drawable.ic_app_waze, Color.parseColor("#06B6D4")) { openEmbeddedUrl("https://www.waze.com/live-map") },
-            AppEntry("Twitch", R.drawable.ic_app_twitch, Color.parseColor("#8B5CF6")) { openEmbeddedUrl("https://m.twitch.tv") },
-            AppEntry("Plex", R.drawable.ic_app_plex, Color.parseColor("#F59E0B")) { openEmbeddedUrl("https://app.plex.tv") },
-            AppEntry(context.getString(R.string.cockpit_nav_home), R.drawable.ic_home, Color.parseColor("#0EA5E9")) {
+            AppEntry("Android Auto", R.drawable.ic_brand_aa, Color.parseColor("#38BDF8"), "com.google.android.projection.gearhead") { onOpenAa() },
+            AppEntry("YouTube", R.drawable.ic_brand_youtube, Color.parseColor("#EF4444"), "com.google.android.youtube") { openEmbeddedUrl("https://m.youtube.com") },
+            AppEntry("YT Music", R.drawable.ic_brand_yt_music, Color.parseColor("#F97316"), "com.google.android.apps.youtube.music") { openEmbeddedUrl("https://music.youtube.com") },
+            AppEntry("Maps", R.drawable.ic_brand_maps, Color.parseColor("#22C55E"), "com.google.android.apps.maps") { openEmbeddedUrl("https://maps.google.com") },
+            AppEntry("Waze", R.drawable.ic_brand_waze, Color.parseColor("#06B6D4"), "com.waze") { openEmbeddedUrl("https://www.waze.com/live-map") },
+            AppEntry("Twitch", R.drawable.ic_brand_twitch, Color.parseColor("#8B5CF6"), "tv.twitch.android.app") { openEmbeddedUrl("https://m.twitch.tv") },
+            AppEntry("Plex", R.drawable.ic_brand_plex, Color.parseColor("#F59E0B"), "com.plexapp.android") { openEmbeddedUrl("https://app.plex.tv") },
+            AppEntry(context.getString(R.string.cockpit_nav_home), R.drawable.ic_home, Color.parseColor("#0EA5E9"), tintedMono = true) {
                 CarNavigationHelper.navigate(context, NavShortcutKind.HOME)
             },
-            AppEntry(context.getString(R.string.cockpit_nav_work), R.drawable.ic_app_work, Color.parseColor("#6366F1")) {
+            AppEntry(context.getString(R.string.cockpit_nav_work), R.drawable.ic_app_work, Color.parseColor("#6366F1"), tintedMono = true) {
                 CarNavigationHelper.navigate(context, NavShortcutKind.WORK)
             },
-            AppEntry(context.getString(R.string.cockpit_bt_audio_label), R.drawable.ic_headphones, Color.parseColor("#10B981")) {
+            AppEntry(context.getString(R.string.cockpit_bt_audio_label), R.drawable.ic_headphones, Color.parseColor("#10B981"), tintedMono = true) {
                 CarAudioRouter.toggleQuickBluetoothRoute(context)
                 refreshBtButton()
                 onAudioRouteChanged()
@@ -272,8 +274,15 @@ class CarCockpitAppsPane(
 
         val customShortcuts = DashboardConfig.load(context).customShortcuts
         for (shortcut in customShortcuts) {
-            val iconRes = if (shortcut.type == ShortcutType.WEB) R.drawable.ic_play_circle else R.drawable.ic_devices
-            entries += AppEntry(shortcut.label, iconRes, Color.parseColor("#60A5FA")) {
+            val isApp = shortcut.type == ShortcutType.APP
+            val fallbackRes = if (isApp) R.drawable.ic_devices else brandIconForUrl(shortcut.target)
+            entries += AppEntry(
+                label = shortcut.label,
+                iconRes = fallbackRes,
+                accent = Color.parseColor("#60A5FA"),
+                packageName = if (isApp) shortcut.target else null,
+                tintedMono = fallbackRes == R.drawable.ic_play_circle || fallbackRes == R.drawable.ic_devices,
+            ) {
                 when (shortcut.type) {
                     ShortcutType.WEB -> openEmbeddedUrl(shortcut.target)
                     ShortcutType.APP -> runCatching {
@@ -292,7 +301,14 @@ class CarCockpitAppsPane(
                 orientation = LinearLayout.HORIZONTAL
             }
             for ((colIdx, item) in rowEntries.withIndex()) {
-                val tile = buildAppTile(item.label, item.iconRes, item.accent, item.action)
+                val tile = buildAppTile(
+                    label = item.label,
+                    iconRes = item.iconRes,
+                    accentColor = item.accent,
+                    packageName = item.packageName,
+                    tintedMono = item.tintedMono,
+                    onClick = item.action,
+                )
                 row.addView(
                     tile,
                     LinearLayout.LayoutParams(
@@ -316,20 +332,66 @@ class CarCockpitAppsPane(
         }
     }
 
-    private fun buildAppTile(label: String, iconRes: Int, accentColor: Int, onClick: () -> Unit): LinearLayout {
+    private fun brandIconForUrl(url: String): Int {
+        val lower = url.lowercase()
+        return when {
+            "youtube.com" in lower && "music." in lower -> R.drawable.ic_brand_yt_music
+            "youtube.com" in lower || "youtu.be" in lower -> R.drawable.ic_brand_youtube
+            "spotify.com" in lower -> R.drawable.ic_brand_spotify
+            "netflix.com" in lower -> R.drawable.ic_brand_netflix
+            "disneyplus.com" in lower -> R.drawable.ic_brand_disney
+            "primevideo.com" in lower -> R.drawable.ic_brand_prime
+            "max.com" in lower -> R.drawable.ic_brand_max
+            "twitch.tv" in lower -> R.drawable.ic_brand_twitch
+            "plex.tv" in lower -> R.drawable.ic_brand_plex
+            "maps.google" in lower -> R.drawable.ic_brand_maps
+            "waze.com" in lower -> R.drawable.ic_brand_waze
+            else -> R.drawable.ic_play_circle
+        }
+    }
+
+    private fun buildAppTile(
+        label: String,
+        iconRes: Int,
+        accentColor: Int,
+        packageName: String?,
+        tintedMono: Boolean,
+        onClick: () -> Unit,
+    ): LinearLayout {
+        val installedBitmap = dev.caraalink.ui.AppIconResolver.resolveAppIconBitmap(context, packageName)
         val badge = FrameLayout(context).apply {
+            clipToOutline = true
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             background = GradientDrawable().apply {
-                setColor(withAlpha(accentColor, 46))
-                setStroke(2, withAlpha(accentColor, 155))
+                if (installedBitmap != null || !tintedMono) {
+                    setColor(Color.TRANSPARENT)
+                } else {
+                    setColor(withAlpha(accentColor, 46))
+                    setStroke(2, withAlpha(accentColor, 155))
+                }
                 cornerRadius = dp(16).toFloat()
             }
         }
         val icon = ImageView(context).apply {
-            setImageResource(iconRes)
-            imageTintList = ColorStateList.valueOf(accentColor)
-            scaleType = ImageView.ScaleType.FIT_CENTER
+            if (installedBitmap != null) {
+                setImageBitmap(installedBitmap)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            } else {
+                setImageResource(iconRes)
+                if (tintedMono) {
+                    imageTintList = ColorStateList.valueOf(accentColor)
+                }
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
         }
-        badge.addView(icon, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
+        val iconDim = if (installedBitmap != null) {
+            ViewGroup.LayoutParams.MATCH_PARENT
+        } else if (!tintedMono) {
+            dp(50)
+        } else {
+            dp(28)
+        }
+        badge.addView(icon, FrameLayout.LayoutParams(iconDim, iconDim, Gravity.CENTER))
 
         val title = TextView(context).apply {
             text = label

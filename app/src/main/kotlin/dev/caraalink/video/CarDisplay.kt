@@ -12,11 +12,12 @@ import android.view.MotionEvent
 import android.view.Surface
 import android.view.WindowManager
 import dev.caraalink.diagnostics.DiagnosticLogger
+import dev.caraalink.settings.AppSettings
 
 /**
  * Owns what the car sees. One private virtual display (never seen by DeX)
- * renders into the encoder's surface and shows Android Auto, the Car Cockpit,
- * Web Streaming, or a status screen. All work happens on the main thread.
+ * renders into the encoder's surface and shows Android Auto (full-screen or framed
+ * inside the Cockpit), the Car Cockpit, Web Streaming, or a status screen.
  */
 class CarDisplay(
     private val context: Context,
@@ -25,16 +26,32 @@ class CarDisplay(
 ) {
     enum class Mode { STATUS, AA, COCKPIT, MEDIA_WEB }
 
+    data class AaVideoBinding(
+        val videoWidth: Int,
+        val videoHeight: Int,
+        val widthMargin: Int,
+        val heightMargin: Int,
+        val hasReceivedFrames: Boolean,
+        val onSurface: (Surface?) -> Unit,
+        val onTouch: (pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit,
+    )
+
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-display")
     private var carDisplay: VirtualDisplay? = null
     private var presentation: Presentation? = null
+
     @Volatile var mode = Mode.STATUS
         private set
+
     /** Last status screen shown; stays put while Android Auto is on screen. */
     @Volatile var screen = CarScreen.STARTING
         private set
+
     private var touchDownAt = 0L
+
+    val isCockpitAaBound: Boolean
+        get() = mode == Mode.COCKPIT && aaBinding != null
 
     /** Point the car display at a (new) encoder surface of [w]x[h]. */
     fun attach(surface: Surface, w: Int, h: Int) = main.post {
@@ -61,12 +78,53 @@ class CarDisplay(
     fun showCockpit(
         onOpenAa: () -> Unit,
         onOpenWeb: (String) -> Unit,
+        onExpandAaFullscreen: () -> Unit = {},
+        selectAaTab: Boolean = false,
+        embeddedAa: AaVideoBinding? = null,
     ) = main.post {
         cockpitOnOpenAa = onOpenAa
         cockpitOnOpenWeb = onOpenWeb
+        cockpitOnExpandAa = onExpandAaFullscreen
+        cockpitSelectAaOnOpen = selectAaTab
+        if (embeddedAa != null) {
+            aaBinding = embeddedAa
+        }
+        val cur = presentation
+        if (mode == Mode.COCKPIT && cur is CarCockpitPresentation) {
+            if (embeddedAa != null) {
+                cur.bindAaStream(embeddedAa, selectTab = selectAaTab)
+            } else if (selectAaTab) {
+                cur.selectAaTab()
+            }
+            CarMediaBridge.updateMode(Mode.COCKPIT)
+            return@post
+        }
         mode = Mode.COCKPIT
         CarMediaBridge.updateMode(Mode.COCKPIT)
         showCurrent()
+    }
+
+    fun bindCockpitAaStream(binding: AaVideoBinding, selectTab: Boolean = true) = main.post {
+        aaBinding = binding
+        val cur = presentation
+        if (mode == Mode.COCKPIT && cur is CarCockpitPresentation) {
+            cur.bindAaStream(binding, selectTab = selectTab)
+        }
+    }
+
+    fun showCockpitAaStatus(title: String, body: String, buttonLabel: String, selectTab: Boolean = true) = main.post {
+        val cur = presentation
+        if (mode == Mode.COCKPIT && cur is CarCockpitPresentation) {
+            cur.showAaStatus(title, body, buttonLabel, selectTab = selectTab)
+        }
+    }
+
+    fun clearCockpitAaStream() = main.post {
+        aaBinding = null
+        val cur = presentation
+        if (mode == Mode.COCKPIT && cur is CarCockpitPresentation) {
+            cur.clearAaStream()
+        }
     }
 
     fun showAa(
@@ -76,11 +134,18 @@ class CarDisplay(
         heightMargin: Int = 0,
         onSurface: (Surface?) -> Unit,
         onTouch: (pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit,
+        onReturnCockpit: (() -> Unit)? = null,
     ) = main.post {
-        aaVideoSize = videoWidth to videoHeight
-        aaMargin = widthMargin to heightMargin
-        aaOnSurface = onSurface
-        aaOnTouch = onTouch
+        aaBinding = AaVideoBinding(
+            videoWidth = videoWidth,
+            videoHeight = videoHeight,
+            widthMargin = widthMargin,
+            heightMargin = heightMargin,
+            hasReceivedFrames = false,
+            onSurface = onSurface,
+            onTouch = onTouch,
+        )
+        aaReturnCockpit = onReturnCockpit
         mode = Mode.AA
         CarMediaBridge.updateMode(Mode.AA)
         showCurrent()
@@ -100,29 +165,34 @@ class CarDisplay(
         showCurrent()
     }
 
-    private var aaVideoSize: Pair<Int, Int>? = null
-    private var aaMargin: Pair<Int, Int> = 0 to 0
-    private var aaOnSurface: ((Surface?) -> Unit)? = null
-    private var aaOnTouch: ((pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit)? = null
+    private var aaBinding: AaVideoBinding? = null
+    private var aaReturnCockpit: (() -> Unit)? = null
     private var webUrl: String? = null
     private var webOnReturnAa: (() -> Unit)? = null
     private var webOnOpenCockpit: (() -> Unit)? = null
     private var cockpitOnOpenAa: (() -> Unit)? = null
     private var cockpitOnOpenWeb: ((String) -> Unit)? = null
+    private var cockpitOnExpandAa: (() -> Unit)? = null
+    private var cockpitSelectAaOnOpen: Boolean = false
 
     private fun showCurrent() {
         val display = carDisplay?.display ?: return
-        appliedOverscan = dev.caraalink.settings.AppSettings.carOverscan(context)
+        appliedOverscan = AppSettings.carOverscan(context)
         presentation?.dismiss()
         presentation = try {
             when {
-                mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
+                mode == Mode.AA && aaBinding != null -> aaPresentation(display)
                 mode == Mode.COCKPIT -> CarCockpitPresentation(
                     context = context,
                     display = display,
                     onOpenAa = { (cockpitOnOpenAa ?: onOpenAa).invoke() },
                     onOpenWeb = { url -> cockpitOnOpenWeb?.invoke(url) },
-                )
+                    onExpandAaFullscreen = { cockpitOnExpandAa?.invoke() },
+                    initialAaBinding = aaBinding,
+                    startOnAaTab = cockpitSelectAaOnOpen,
+                ).also {
+                    cockpitSelectAaOnOpen = false
+                }
                 mode == Mode.MEDIA_WEB && webUrl != null -> CarWebPresentation(
                     context = context,
                     display = display,
@@ -142,12 +212,17 @@ class CarDisplay(
     }
 
     private fun aaPresentation(display: Display): Presentation {
-        val (w, h) = aaVideoSize!!
-        val (wm, hm) = aaMargin
+        val b = aaBinding!!
         return AaCarPresentation(
-            context, display, w, h, wm, hm,
-            onSurface = { s -> aaOnSurface?.invoke(s) },
-            onTouch = { pointers, actionIndex, action -> aaOnTouch?.invoke(pointers, actionIndex, action) },
+            context = context,
+            display = display,
+            videoWidth = b.videoWidth,
+            videoHeight = b.videoHeight,
+            widthMargin = b.widthMargin,
+            heightMargin = b.heightMargin,
+            onSurface = b.onSurface,
+            onTouch = b.onTouch,
+            onReturnCockpit = aaReturnCockpit ?: onOpenCockpit,
         )
     }
 
@@ -161,17 +236,18 @@ class CarDisplay(
         ev.recycle()
     }
 
-    private var appliedOverscan: dev.caraalink.settings.AppSettings.OverscanInsets? = null
+    private var appliedOverscan: AppSettings.OverscanInsets? = null
 
     /** Draws the current screen again, so a still picture still gives the encoder a fresh frame. */
     fun redraw() = main.post { presentation?.window?.decorView?.invalidate() }
 
-    /** Refreshes cockpit visual theme and overscan margins live without tearing down the encoder. */
+    /** Refreshes cockpit visual theme, layout sizes, and overscan margins live without tearing down the encoder. */
     fun refreshDisplayPrefs() = main.post {
-        val currentOverscan = dev.caraalink.settings.AppSettings.carOverscan(context)
+        val currentOverscan = AppSettings.carOverscan(context)
         val cur = presentation
         if (mode == Mode.COCKPIT && cur is CarCockpitPresentation && appliedOverscan == currentOverscan) {
             cur.applyThemePalette()
+            cur.applyLayoutPrefs()
             cur.refreshDynamicValues()
         } else {
             appliedOverscan = currentOverscan

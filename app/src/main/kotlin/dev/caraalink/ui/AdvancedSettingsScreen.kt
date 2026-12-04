@@ -109,6 +109,7 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
     var showHomeWorkDialog by remember { mutableStateOf(false) }
     var showBtAutoDialog by remember { mutableStateOf(false) }
     var showObdSheet by remember { mutableStateOf(false) }
+    var showLayoutEditor by remember { mutableStateOf(false) }
     val obdState by ObdConnectionManager.state.collectAsStateWithLifecycle()
 
     fun notifyVideoChanged() {
@@ -428,6 +429,13 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
                 title = speedAlertTitle,
                 valueLabel = if (speedAlert <= 0) stringResource(R.string.settings_speed_alert_off) else stringResource(R.string.settings_speed_alert_val, speedAlert, unitLabel),
                 onClick = { picker = ActivePicker.Number("speed_alert_limit", speedAlertTitle, speedAlert.toString(), false) },
+            )
+            DashDivider()
+            ChoiceRow(
+                title = stringResource(R.string.cockpit_layout_title),
+                valueLabel = stringResource(R.string.cockpit_edit_layout),
+                onClick = { showLayoutEditor = true },
+                modifier = Modifier.testTag("adv_layout_editor_row"),
             )
             DashDivider()
             ChoiceRow(
@@ -757,6 +765,14 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
         ObdSettingsSheet(
             onDismiss = { showObdSheet = false },
             onSaved = { version++ },
+        )
+    }
+    if (showLayoutEditor) {
+        CockpitLayoutEditorDialog(
+            onDismiss = {
+                showLayoutEditor = false
+                version++
+            },
         )
     }
 }

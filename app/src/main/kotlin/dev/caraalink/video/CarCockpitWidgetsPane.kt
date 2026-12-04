@@ -27,6 +27,10 @@ import dev.caraalink.cockpit.CockpitTelemetryState
 import dev.caraalink.cockpit.SpeedSource
 import dev.caraalink.cockpit.WeatherCondition
 import dev.caraalink.settings.AppSettings
+import dev.caraalink.settings.CockpitElementSize
+import dev.caraalink.settings.CockpitLayoutPrefs
+import dev.caraalink.settings.CockpitWidgetSlot
+import dev.caraalink.settings.WidgetsSplitPreset
 import dev.caraalink.ui.car3d.Car3DStageView
 import dev.caraalink.ui.car3d.CarPaintColor
 import dev.caraalink.ui.car3d.GeelyOfficial360View
@@ -38,16 +42,18 @@ import kotlin.math.roundToInt
  *   Speed + ECU/GPS link + Speed-limit warning + BT Audio toggle)
  * - Right Hero 360° Vehicle Studio with Geely official 360° frames, spinner during load, and
  *   paint finish selector.
+ * - Direct visual size & split editor (`setEditMode`) synced live with the phone app.
  */
 class CarCockpitWidgetsPane(
     private val context: Context,
-    portrait: Boolean,
-    ultraWide: Boolean,
+    private val portrait: Boolean,
+    @Suppress("unused") private val ultraWide: Boolean,
     private val onOpenModelPicker: () -> Unit,
     private val onRefreshWeather: () -> Unit,
     private val onToggleAudioRoute: () -> Unit,
     private val onSelectPaint: (CarPaintColor) -> Unit,
     private val onOpenAa: () -> Unit,
+    private val onExitEditMode: () -> Unit = {},
 ) {
     private val outfitTypeface: Typeface by lazy {
         ResourcesCompat.getFont(context, R.font.outfit) ?: Typeface.DEFAULT_BOLD
@@ -57,10 +63,16 @@ class CarCockpitWidgetsPane(
     }
 
     private var palette: CockpitPalette = CockpitThemes.resolvePalette(context)
+    private var layoutPrefs: CockpitLayoutPrefs = CockpitLayoutPrefs.load(context)
+    private var editMode = false
 
-    val rootView: View
+    val rootView: FrameLayout
     lateinit var heroCar3dView: Car3DStageView
     lateinit var heroOfficial360View: GeelyOfficial360View
+
+    private lateinit var gridColumn: LinearLayout
+    private lateinit var row1: LinearLayout
+    private lateinit var row2: LinearLayout
 
     private lateinit var clockCard: LinearLayout
     private lateinit var clockTimeView: TextView
@@ -103,11 +115,18 @@ class CarCockpitWidgetsPane(
     private lateinit var heroOpenAaBtn: TextView
     private val paintSwatchViews = LinkedHashMap<CarPaintColor, Pair<FrameLayout, View>>()
 
+    private val slotEditBars = LinkedHashMap<CockpitWidgetSlot, Pair<LinearLayout, Map<CockpitElementSize, TextView>>>()
+    private val editorOverlayScroll: HorizontalScrollView
+    private val editorBar: LinearLayout
+    private val editSplitChip: TextView
+    private val editResetChip: TextView
+    private val editDoneChip: TextView
+
     init {
-        val gridColumn = buildBentoGridColumn(compact = portrait)
+        gridColumn = buildBentoGridColumn(compact = portrait)
         val hero = buildHeroCarCard()
 
-        rootView = if (portrait) {
+        val mainContent: View = if (portrait) {
             val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
             val stack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             stack.addView(hero, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250)).apply { bottomMargin = dp(10) })
@@ -115,20 +134,65 @@ class CarCockpitWidgetsPane(
             scroll.addView(stack)
             scroll
         } else {
-            val leftWeight = if (ultraWide) 0.56f else 0.54f
-            val rightWeight = 1f - leftWeight
             LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(
                     gridColumn,
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, leftWeight).apply { rightMargin = dp(12) },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, layoutPrefs.widgetsSplit.bentoWeight).apply { rightMargin = dp(12) },
                 )
                 addView(
                     hero,
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, rightWeight),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, layoutPrefs.widgetsSplit.studioWeight),
                 )
             }
         }
+
+        editorBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+        }
+        editSplitChip = editorActionChip {
+            val list = WidgetsSplitPreset.entries
+            val next = list[(layoutPrefs.widgetsSplit.ordinal + 1) % list.size]
+            updateLayoutPrefs(layoutPrefs.copy(widgetsSplit = next))
+        }
+        editResetChip = editorActionChip {
+            updateLayoutPrefs(
+                layoutPrefs.copy(
+                    widgetsSplit = WidgetsSplitPreset.BALANCED,
+                    clockSize = CockpitElementSize.MEDIUM,
+                    weatherSize = CockpitElementSize.MEDIUM,
+                    musicSize = CockpitElementSize.MEDIUM,
+                    driveSize = CockpitElementSize.MEDIUM,
+                ),
+            )
+        }
+        editDoneChip = editorActionChip {
+            setEditMode(false)
+            onExitEditMode()
+        }
+        editorBar.addView(editSplitChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+        editorBar.addView(editResetChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+        editorBar.addView(editDoneChip)
+
+        editorOverlayScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+            elevation = dp(10).toFloat()
+            addView(editorBar, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+        rootView = FrameLayout(context)
+        rootView.addView(mainContent, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        rootView.addView(
+            editorOverlayScroll,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = dp(10)
+            },
+        )
+
+        applyLayoutPrefs(layoutPrefs)
     }
 
     private fun buildBentoGridColumn(compact: Boolean): LinearLayout {
@@ -137,32 +201,75 @@ class CarCockpitWidgetsPane(
         musicCard = buildMusicCard()
         driveCard = buildDriveCard()
 
-        val row1 = LinearLayout(context).apply {
+        val (w1L, w1R) = layoutPrefs.row1CardWeights()
+        val (w2L, w2R) = layoutPrefs.row2CardWeights()
+        val (r1W, r2W) = layoutPrefs.rowWeights()
+
+        row1 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(clockCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.12f).apply { rightMargin = dp(10) })
-            addView(weatherCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.88f))
+            addView(clockCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w1L).apply { rightMargin = dp(10) })
+            addView(weatherCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w1R))
         }
-        val row2 = LinearLayout(context).apply {
+        row2 = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(musicCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.12f).apply { rightMargin = dp(10) })
-            addView(driveCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.88f))
+            addView(musicCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w2L).apply { rightMargin = dp(10) })
+            addView(driveCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w2R))
         }
 
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             val hParam = if (compact) ViewGroup.LayoutParams.WRAP_CONTENT else 0
-            addView(row1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hParam, if (compact) 0f else 1f).apply {
+            addView(row1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hParam, if (compact) 0f else r1W).apply {
                 bottomMargin = dp(10)
             })
-            addView(row2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hParam, if (compact) 0f else 1f))
+            addView(row2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hParam, if (compact) 0f else r2W))
         }
+    }
+
+    private fun buildSlotSizeStrip(slot: CockpitWidgetSlot): LinearLayout {
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+        }
+        val chips = LinkedHashMap<CockpitElementSize, TextView>()
+        for ((idx, size) in CockpitElementSize.entries.withIndex()) {
+            val pill = TextView(context).apply {
+                text = size.badge
+                textSize = 11f
+                typeface = outfitTypeface
+                gravity = Gravity.CENTER
+                minWidth = dp(40)
+                minHeight = dp(36)
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    updateLayoutPrefs(layoutPrefs.withWidgetSize(slot, size))
+                }
+            }
+            chips[size] = pill
+            bar.addView(
+                pill,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (idx > 0) leftMargin = dp(4)
+                },
+            )
+        }
+        slotEditBars[slot] = bar to chips
+        return bar
     }
 
     private fun buildClockCard(): LinearLayout {
         val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val sizeBar = buildSlotSizeStrip(CockpitWidgetSlot.CLOCK)
+        val contentRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         val left = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         clockTimeView = TextView(context).apply {
@@ -181,8 +288,11 @@ class CarCockpitWidgetsPane(
         left.addView(clockDateView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
 
         analogClockView = AnalogClockView(context)
-        card.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(10) })
-        card.addView(analogClockView, LinearLayout.LayoutParams(dp(66), dp(66)))
+        contentRow.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(10) })
+        contentRow.addView(analogClockView, LinearLayout.LayoutParams(dp(66), dp(66)))
+
+        card.addView(sizeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
+        card.addView(contentRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return card
     }
 
@@ -190,11 +300,14 @@ class CarCockpitWidgetsPane(
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
             isClickable = true
             isFocusable = true
-            setOnClickListener { onRefreshWeather() }
+            setOnClickListener {
+                if (!editMode) onRefreshWeather()
+            }
         }
+        val sizeBar = buildSlotSizeStrip(CockpitWidgetSlot.WEATHER)
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -216,8 +329,9 @@ class CarCockpitWidgetsPane(
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
+        card.addView(sizeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
         card.addView(top)
-        card.addView(weatherDescView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        card.addView(weatherDescView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         return card
     }
 
@@ -227,6 +341,7 @@ class CarCockpitWidgetsPane(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
+        val sizeBar = buildSlotSizeStrip(CockpitWidgetSlot.MUSIC)
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -279,8 +394,9 @@ class CarCockpitWidgetsPane(
         controls.addView(playPauseBtnFrame, LinearLayout.LayoutParams(0, dp(48), 1.2f).apply { rightMargin = dp(8) })
         controls.addView(nextBtnFrame, LinearLayout.LayoutParams(0, dp(48), 1f))
 
+        card.addView(sizeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
         card.addView(top)
-        card.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        card.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         return card
     }
 
@@ -291,8 +407,11 @@ class CarCockpitWidgetsPane(
             setPadding(dp(16), dp(12), dp(16), dp(12))
             isClickable = true
             isFocusable = true
-            setOnClickListener { onToggleAudioRoute() }
+            setOnClickListener {
+                if (!editMode) onToggleAudioRoute()
+            }
         }
+        val sizeBar = buildSlotSizeStrip(CockpitWidgetSlot.DRIVE)
         val speedRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.BOTTOM
@@ -352,9 +471,10 @@ class CarCockpitWidgetsPane(
             setPadding(dp(10), dp(6), dp(10), dp(6))
         }
 
+        card.addView(sizeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
         card.addView(speedRow)
         card.addView(linkStateView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
-        card.addView(btAudioPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        card.addView(btAudioPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         return card
     }
 
@@ -498,19 +618,133 @@ class CarCockpitWidgetsPane(
         return heroCard
     }
 
+    fun setEditMode(enabled: Boolean) {
+        if (editMode == enabled) return
+        editMode = enabled
+        editorOverlayScroll.visibility = if (enabled) View.VISIBLE else View.GONE
+        for ((_, pair) in slotEditBars) {
+            pair.first.visibility = if (enabled) View.VISIBLE else View.GONE
+        }
+        applyPalette(palette)
+        refreshEditorStyles()
+    }
+
+    fun applyLayoutPrefs(prefs: CockpitLayoutPrefs = CockpitLayoutPrefs.load(context)) {
+        layoutPrefs = prefs
+        val (w1L, w1R) = prefs.row1CardWeights()
+        val (w2L, w2R) = prefs.row2CardWeights()
+        val (r1W, r2W) = prefs.rowWeights()
+
+        updateWeight(clockCard, w1L)
+        updateWeight(weatherCard, w1R)
+        updateWeight(musicCard, w2L)
+        updateWeight(driveCard, w2R)
+
+        if (portrait) {
+            val heroLp = heroCard.layoutParams as? LinearLayout.LayoutParams
+            if (heroLp != null) {
+                heroLp.height = when (prefs.widgetsSplit) {
+                    WidgetsSplitPreset.COMPACT_BENTO -> dp(270)
+                    WidgetsSplitPreset.BALANCED -> dp(245)
+                    WidgetsSplitPreset.WIDE_BENTO -> dp(210)
+                }
+                heroCard.layoutParams = heroLp
+            }
+        } else {
+            updateWeight(gridColumn, prefs.widgetsSplit.bentoWeight)
+            updateWeight(heroCard, prefs.widgetsSplit.studioWeight)
+            updateWeight(row1, r1W)
+            updateWeight(row2, r2W)
+        }
+
+        val cScale = prefs.clockSize.scale
+        clockTimeView.textSize = 38f * cScale
+        clockDateView.textSize = 13f * cScale
+        resizeView(analogClockView, (66 * cScale).roundToInt(), (66 * cScale).roundToInt())
+
+        val wScale = prefs.weatherSize.scale
+        weatherTempView.textSize = 30f * wScale
+        weatherDescView.textSize = 13f * wScale
+        resizeView(weatherEmblemView, (46 * wScale).roundToInt(), (46 * wScale).roundToInt())
+
+        val mScale = prefs.musicSize.scale
+        musicTitleView.textSize = 15f * mScale
+        musicArtistView.textSize = 12f * mScale
+
+        val dScale = prefs.driveSize.scale
+        speedValueView.textSize = 32f * dScale
+        speedUnitView.textSize = 12f * dScale
+
+        refreshEditorStyles()
+    }
+
+    private fun updateLayoutPrefs(updated: CockpitLayoutPrefs) {
+        CockpitLayoutPrefs.save(context, updated)
+        applyLayoutPrefs(updated)
+        CarMediaBridge.notifyDisplayPrefsChanged()
+    }
+
+    private fun refreshEditorStyles() {
+        editSplitChip.text = "${context.getString(R.string.cockpit_layout_bento_split)}: ${layoutPrefs.widgetsSplit.ratioLabel}"
+        editResetChip.text = context.getString(R.string.cockpit_edit_reset)
+        editDoneChip.text = context.getString(R.string.cockpit_edit_done)
+        for ((slot, pair) in slotEditBars) {
+            val activeSize = layoutPrefs.sizeOf(slot)
+            for ((size, chip) in pair.second) {
+                val selected = size == activeSize
+                chip.background = GradientDrawable().apply {
+                    setColor(if (selected) palette.ctaBg else palette.cardElevated)
+                    setStroke(2, if (selected) palette.ctaBg else palette.cardBorder)
+                    cornerRadius = dp(10).toFloat()
+                }
+                chip.setTextColor(if (selected) palette.ctaText else palette.textPrimary)
+            }
+        }
+    }
+
+    private fun updateWeight(view: View, weight: Float) {
+        val lp = view.layoutParams as? LinearLayout.LayoutParams ?: return
+        if (lp.weight != weight) {
+            lp.weight = weight
+            view.layoutParams = lp
+        }
+    }
+
+    private fun resizeView(view: View, widthDp: Int, heightDp: Int) {
+        val lp = view.layoutParams as? LinearLayout.LayoutParams ?: return
+        val newW = dp(widthDp)
+        val newH = dp(heightDp)
+        if (lp.width != newW || lp.height != newH) {
+            lp.width = newW
+            lp.height = newH
+            view.layoutParams = lp
+        }
+    }
+
+    private fun editorActionChip(onClick: () -> Unit): TextView = TextView(context).apply {
+        textSize = 12f
+        typeface = outfitTypeface
+        gravity = Gravity.CENTER
+        minHeight = dp(48)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
     fun applyPalette(newPalette: CockpitPalette) {
         palette = newPalette
-        clockCard.background = palette.glassCardDrawable(dp(22).toFloat())
+        clockCard.background = cardDrawable()
         clockTimeView.setTextColor(palette.textPrimary)
         clockDateView.setTextColor(palette.textSecondary)
         analogClockView.palette = palette
 
-        weatherCard.background = palette.glassCardDrawable(dp(22).toFloat())
+        weatherCard.background = cardDrawable()
         weatherEmblemView.palette = palette
         weatherTempView.setTextColor(palette.textPrimary)
         weatherDescView.setTextColor(palette.textSecondary)
 
-        musicCard.background = palette.glassCardDrawable(dp(22).toFloat())
+        musicCard.background = cardDrawable()
         musicTitleView.setTextColor(palette.textPrimary)
         musicArtistView.setTextColor(palette.textSecondary)
         equalizerView.palette = palette
@@ -518,13 +752,13 @@ class CarCockpitWidgetsPane(
         styleTransportBtn(playPauseBtnFrame, playPauseBtnIcon, highlighted = true)
         styleTransportBtn(nextBtnFrame, nextBtnIcon, highlighted = false)
 
-        driveCard.background = palette.glassCardDrawable(dp(22).toFloat())
+        driveCard.background = cardDrawable()
         speedUnitView.setTextColor(palette.textSecondary)
         linkStateView.setTextColor(palette.textSecondary)
 
         heroCard.background = GradientDrawable().apply {
             setColor(palette.cardSurface)
-            setStroke(2, palette.cardBorder)
+            setStroke(if (editMode) dp(2) else 2, if (editMode) palette.accent else palette.cardBorder)
             cornerRadius = dp(24).toFloat()
         }
         heroBackdrop.palette = palette
@@ -545,6 +779,31 @@ class CarCockpitWidgetsPane(
             cornerRadius = dp(16).toFloat()
         }
         heroOpenAaBtn.setTextColor(palette.ctaText)
+
+        editorBar.background = GradientDrawable().apply {
+            setColor(palette.headerSurface)
+            setStroke(2, palette.accent)
+            cornerRadius = dp(20).toFloat()
+        }
+        styleEditorChip(editSplitChip, primary = false)
+        styleEditorChip(editResetChip, primary = false)
+        styleEditorChip(editDoneChip, primary = true)
+        refreshEditorStyles()
+    }
+
+    private fun cardDrawable(): GradientDrawable = GradientDrawable().apply {
+        setColor(palette.cardSurface)
+        setStroke(if (editMode) dp(2) else 2, if (editMode) palette.accent else palette.cardBorder)
+        cornerRadius = dp(22).toFloat()
+    }
+
+    private fun styleEditorChip(view: TextView, primary: Boolean) {
+        view.background = GradientDrawable().apply {
+            setColor(if (primary) palette.ctaBg else palette.cardElevated)
+            setStroke(2, if (primary) palette.ctaBg else palette.cardBorder)
+            cornerRadius = dp(14).toFloat()
+        }
+        view.setTextColor(if (primary) palette.ctaText else palette.textPrimary)
     }
 
     fun updatePaintSwatches(selected: CarPaintColor) {

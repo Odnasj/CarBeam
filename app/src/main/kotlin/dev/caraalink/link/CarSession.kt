@@ -197,29 +197,44 @@ class CarSession(
         )
     }
 
-    private fun openCockpit() {
+    private fun openCockpit(selectAaTab: Boolean = false) {
         if (released) return
-        logger.log("openCockpit: showing car cockpit presentation")
+        logger.log("openCockpit: showing car cockpit presentation (selectAaTab=$selectAaTab)")
         aaWatchdog.removeCallbacks(aaWatchdogTick)
         pollThread?.interrupt()
         pollThread = null
-        dev.caraalink.aa.AaSessionProbe.active?.stop()
+        val activeProbe = dev.caraalink.aa.AaSessionProbe.active
+        val binding = if (activeProbe != null) buildAaBinding(activeProbe) else null
+        if (activeProbe != null) {
+            aaWatchdog.postDelayed(aaWatchdogTick, AA_WATCHDOG_CHECK_MS)
+        }
         display.showCockpit(
-            onOpenAa = { openAndroidAuto() },
+            onOpenAa = { openAndroidAuto(preferEmbedded = true) },
             onOpenWeb = { url -> openWebMedia(url) },
+            onExpandAaFullscreen = {
+                if (dev.caraalink.aa.AaSessionProbe.active != null) {
+                    showAaSurface(embedded = false)
+                } else {
+                    openAndroidAuto(preferEmbedded = false)
+                }
+            },
+            selectAaTab = selectAaTab,
+            embeddedAa = binding,
         )
     }
 
     private fun returnFromWebMedia() {
         if (released) return
         logger.log("returnFromWebMedia: returning to Android Auto")
-        openAndroidAuto()
+        openAndroidAuto(preferEmbedded = false)
     }
 
-    private fun openAndroidAuto() {
+    private fun openAndroidAuto(preferEmbedded: Boolean = false) {
         if (released) return
-        if (dev.caraalink.aa.AaSessionProbe.active != null) {
-            showAaSurface()
+        val embed = preferEmbedded || display.mode == CarDisplay.Mode.COCKPIT
+        val existing = dev.caraalink.aa.AaSessionProbe.active
+        if (existing != null) {
+            showAaSurface(embedded = embed)
             return
         }
         synchronized(this) {
@@ -229,15 +244,33 @@ class CarSession(
             }
             openingAa = true
         }
-        display.showStatus(CarScreen.STARTING)
-        logger.log("openAndroidAuto: checking 127.0.0.1:5277 before starting")
+        if (embed && display.mode == CarDisplay.Mode.COCKPIT) {
+            display.showCockpitAaStatus(
+                title = context.getString(dev.caraalink.R.string.car_starting),
+                body = context.getString(dev.caraalink.R.string.cockpit_aa_standby_hint),
+                buttonLabel = context.getString(dev.caraalink.R.string.cockpit_aa_retry),
+                selectTab = true,
+            )
+        } else {
+            display.showStatus(CarScreen.STARTING)
+        }
+        logger.log("openAndroidAuto: checking 127.0.0.1:5277 before starting (embed=$embed)")
         Thread({
             if (!AndroidAutoServer.isRunning()) {
                 logger.log("openAndroidAuto: server not listening -- waiting for the driver to start it")
                 openingAa = false
                 main.post {
                     if (released) return@post
-                    display.showStatus(CarScreen.WAITING)
+                    if (embed && display.mode == CarDisplay.Mode.COCKPIT) {
+                        display.showCockpitAaStatus(
+                            title = context.getString(dev.caraalink.R.string.car_waiting_title),
+                            body = context.getString(dev.caraalink.R.string.cockpit_aa_waiting_hint),
+                            buttonLabel = context.getString(dev.caraalink.R.string.cockpit_aa_retry),
+                            selectTab = true,
+                        )
+                    } else {
+                        display.showStatus(CarScreen.WAITING)
+                    }
                     AndroidAutoServer.notifyNeedsTap(context)
                     startServerPoll(SERVER_POLL_MS)
                 }
@@ -256,18 +289,26 @@ class CarSession(
             probe.onGaveUp = { main.post { onAaNotResponding() } }
             probe.start()
             openingAa = false
-            main.post { if (!released) showAaSurface() }
+            main.post { if (!released) showAaSurface(embedded = embed || display.mode == CarDisplay.Mode.COCKPIT) }
         }, "AA-server-check").start()
     }
 
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     @Volatile private var pollThread: Thread? = null
 
-    /** Server listening but every handshake failed: tell the driver, keep retrying. */
     private fun onAaNotResponding() {
         if (!mayAutoOpenAa(released, display.screen)) return
         logger.log("AA handshake retries used up -- server not responding")
-        display.showStatus(CarScreen.NOT_RESPONDING)
+        if (display.mode == CarDisplay.Mode.COCKPIT) {
+            display.showCockpitAaStatus(
+                title = context.getString(dev.caraalink.R.string.car_not_responding_title),
+                body = context.getString(dev.caraalink.R.string.cockpit_aa_waiting_hint),
+                buttonLabel = context.getString(dev.caraalink.R.string.cockpit_aa_retry),
+                selectTab = true,
+            )
+        } else {
+            display.showStatus(CarScreen.NOT_RESPONDING)
+        }
         AndroidAutoServer.notifyNeedsTap(context, notResponding = true)
         startServerPoll(NOT_RESPONDING_RETRY_MS)
     }
@@ -334,29 +375,31 @@ class CarSession(
         override fun run() {
             logStats()
             val probe = dev.caraalink.aa.AaSessionProbe.active
-            if (!helpedMarked && display.mode == CarDisplay.Mode.AA && probe?.hasReceivedVideo == true) {
+            val aaActiveOnDisplay = display.mode == CarDisplay.Mode.AA || display.isCockpitAaBound
+            if (!helpedMarked && aaActiveOnDisplay && probe?.hasReceivedVideo == true) {
                 helpedMarked = true
                 dev.caraalink.settings.AppSettings.setSupportHelped(context)
             }
-            if (display.mode == CarDisplay.Mode.AA) {
+            if (aaActiveOnDisplay) {
                 if (probe == null) {
-                    // Session ended on its own (AA's Exit sends SHUTDOWN_REQUEST); don't leave a frozen frame up.
-                    logger.log("AA watchdog: session ended on its own -- showing Closed")
+                    logger.log("AA watchdog: session ended on its own")
                     watchdogRestartStreak = 0
-                    display.showStatus(CarScreen.CLOSED)
+                    if (display.mode == CarDisplay.Mode.COCKPIT) {
+                        display.clearCockpitAaStream()
+                    } else {
+                        display.showStatus(CarScreen.CLOSED)
+                    }
                 } else {
                     val staleMs = System.currentTimeMillis() - probe.lastVideoFrameAt
                     if (probe.isConnectionActive) inactiveSince = 0L
                     if (probe.hasReceivedVideo && !probe.isConnectionActive) {
-                        // The probe owns reconnect backoff, but if it lasts this long the server is gone:
-                        // fall back to the Waiting flow instead of leaving the last frame frozen.
                         val now = System.currentTimeMillis()
                         if (inactiveSince == 0L) inactiveSince = now
                         if (lostServer(connectionActive = false, inactiveForMs = now - inactiveSince)) {
                             logger.log("AA watchdog: no connection for ${now - inactiveSince}ms -- server lost")
                             inactiveSince = 0L
                             probe.stop()
-                            if (mayAutoOpenAa(released, display.screen)) openAndroidAuto()
+                            if (mayAutoOpenAa(released, display.screen)) openAndroidAuto(preferEmbedded = display.mode == CarDisplay.Mode.COCKPIT)
                             return
                         }
                         aaWatchdog.postDelayed(this, AA_WATCHDOG_CHECK_MS)
@@ -365,7 +408,6 @@ class CarSession(
                     if (!probe.hasReceivedVideo) {
                         val startupMs = staleMs
                         if (startupMs > AA_WATCHDOG_STARTUP_MS) {
-                            // The server accepts but never answers ("goes deaf"); say so instead of a black screen.
                             logger.log("AA watchdog: no video after ${startupMs}ms startup grace -- not responding")
                             dev.caraalink.diagnostics.PerfStats.aaReconnects++
                             probe.stop()
@@ -377,7 +419,6 @@ class CarSession(
                     }
                     val stallThreshold = (AA_WATCHDOG_STALL_MS * (1 shl watchdogRestartStreak.coerceAtMost(3)))
                         .coerceAtMost(AA_WATCHDOG_STALL_MAX_MS)
-                    // Read before the ping goes out: its answer counts on the next tick.
                     val silentMs = System.currentTimeMillis() - probe.lastMessageAt
                     if (staleMs >= AA_WATCHDOG_CHECK_MS) probe.ping()
                     if (aaStalled(silentMs, staleMs, stallThreshold)) {
@@ -386,11 +427,8 @@ class CarSession(
                         dev.caraalink.diagnostics.PerfStats.aaReconnects++
                         watchdogRestartStreak++
                         probe.stop()
-                        if (mayAutoOpenAa(released, display.screen)) openAndroidAuto()
+                        if (mayAutoOpenAa(released, display.screen)) openAndroidAuto(preferEmbedded = display.mode == CarDisplay.Mode.COCKPIT)
                     } else if (staleMs < AA_WATCHDOG_CHECK_MS) {
-                        // A frame actually arrived since the last tick -- the
-                        // session is genuinely healthy again, not just early
-                        // in its grace window. Reset the backoff.
                         watchdogRestartStreak = 0
                     }
                 }
@@ -399,27 +437,61 @@ class CarSession(
         }
     }
 
-    private fun showAaSurface() {
+    private fun buildAaBinding(myProbe: dev.caraalink.aa.AaSessionProbe?): CarDisplay.AaVideoBinding {
+        val config = dev.caraalink.aa.AaServiceDiscovery.configFromSettings(context)
+        var attachedDecoder: dev.caraalink.aa.AaVideoDecoder? = null
+        return CarDisplay.AaVideoBinding(
+            videoWidth = config.resolution.width,
+            videoHeight = config.resolution.height,
+            widthMargin = config.widthMargin,
+            heightMargin = config.heightMargin,
+            hasReceivedFrames = myProbe?.hasReceivedVideo == true,
+            onSurface = { surface ->
+                if (surface != null) {
+                    val dec = dev.caraalink.aa.AaVideoDecoder(config.resolution.width, config.resolution.height)
+                    dec.start(surface)
+                    attachedDecoder = dec
+                    aaDecoder = dec
+                    myProbe?.attachVideoSink { ts, nal -> dec.feed(ts, nal) }
+                } else {
+                    if (aaDecoder === attachedDecoder) {
+                        aaDecoder?.stop()
+                        aaDecoder = null
+                    } else {
+                        attachedDecoder?.stop()
+                    }
+                    attachedDecoder = null
+                    if (display.mode != CarDisplay.Mode.AA &&
+                        !display.isCockpitAaBound &&
+                        dev.caraalink.aa.AaSessionProbe.active === myProbe
+                    ) {
+                        myProbe?.stop()
+                    }
+                }
+            },
+            onTouch = { pointers, actionIndex, action ->
+                dev.caraalink.aa.AaSessionProbe.active?.sendTouch(pointers, actionIndex, action)
+            },
+        )
+    }
+
+    private fun showAaSurface(embedded: Boolean = false) {
         aaWatchdog.removeCallbacks(aaWatchdogTick)
         aaWatchdog.postDelayed(aaWatchdogTick, AA_WATCHDOG_CHECK_MS)
-        // No mid-session resolution/DPI renegotiation exists in AA (confirmed,
-        // see roadmap.md) -- the only way to apply a changed video setting is
-        // a full reconnect, so arm the bus SettingsActivity signals through.
         dev.caraalink.aa.AaReconnectBus.onVideoSettingsChanged = {
-            if (display.mode == CarDisplay.Mode.MEDIA_WEB || display.mode == CarDisplay.Mode.COCKPIT) {
+            if (display.mode == CarDisplay.Mode.MEDIA_WEB || (display.mode == CarDisplay.Mode.COCKPIT && !display.isCockpitAaBound)) {
                 logger.log("AA video settings changed while ${display.mode} active -- keeping current display")
             } else {
                 logger.log("AA video settings changed -- reconnecting session")
-                // A tick before the reopen would take the stopped session for an exit and stay on Closed.
+                val stayEmbedded = display.mode == CarDisplay.Mode.COCKPIT
                 aaWatchdog.removeCallbacks(aaWatchdogTick)
                 dev.caraalink.aa.AaSessionProbe.active?.stop()
-                // A warm restart needs a moment for gearhead to tear down the old session.
                 aaWatchdog.postDelayed({
                     if (mayAutoOpenAa(released, display.screen) &&
                         display.mode != CarDisplay.Mode.MEDIA_WEB &&
-                        display.mode != CarDisplay.Mode.COCKPIT
+                        (display.mode == CarDisplay.Mode.AA || display.isCockpitAaBound)
                     ) {
-                        openAndroidAuto()
+                        openAndroidAuto(preferEmbedded = stayEmbedded)
                     }
                 }, 1500)
             }
@@ -431,37 +503,27 @@ class CarSession(
                 "fps=${config.frameRate} density=${config.density} " +
                 "widthMargin=${config.widthMargin} heightMargin=${config.heightMargin} " +
                 "autoCrop=${dev.caraalink.settings.AppSettings.aaAutoCrop(context)} fillMode=$fillMode " +
-                "carScreen=${dev.caraalink.link.CarScreenInfo.width}x${dev.caraalink.link.CarScreenInfo.height}",
+                "carScreen=${CarScreenInfo.width}x${CarScreenInfo.height} embedded=$embedded",
         )
-        // A restart dismisses the old presentation while staying in AA; only a real exit
-        // (showStatus sets mode away from AA first) should stop the probe in onSurface(null).
         val myProbe = dev.caraalink.aa.AaSessionProbe.active
-        display.showAa(
-            videoWidth = config.resolution.width,
-            videoHeight = config.resolution.height,
-            widthMargin = config.widthMargin,
-            heightMargin = config.heightMargin,
-            onSurface = { surface ->
-                if (surface != null) {
-                    val dec = dev.caraalink.aa.AaVideoDecoder(config.resolution.width, config.resolution.height)
-                    dec.start(surface)
-                    aaDecoder = dec
-                    myProbe?.attachVideoSink { ts, nal -> aaDecoder?.feed(ts, nal) }
-                } else {
-                    // End the session for real when leaving AA, not on a restart's teardown.
-                    if (display.mode != dev.caraalink.video.CarDisplay.Mode.AA &&
-                        dev.caraalink.aa.AaSessionProbe.active === myProbe
-                    ) {
-                        myProbe?.stop()
-                    }
-                    aaDecoder?.stop()
-                    aaDecoder = null
-                }
-            },
-            onTouch = { pointers, actionIndex, action ->
-                dev.caraalink.aa.AaSessionProbe.active?.sendTouch(pointers, actionIndex, action)
-            },
-        )
+        val binding = buildAaBinding(myProbe)
+        if (embedded) {
+            if (display.mode == CarDisplay.Mode.COCKPIT) {
+                display.bindCockpitAaStream(binding, selectTab = true)
+            } else {
+                openCockpit(selectAaTab = true)
+            }
+        } else {
+            display.showAa(
+                videoWidth = binding.videoWidth,
+                videoHeight = binding.videoHeight,
+                widthMargin = binding.widthMargin,
+                heightMargin = binding.heightMargin,
+                onSurface = binding.onSurface,
+                onTouch = binding.onTouch,
+                onReturnCockpit = { openCockpit(selectAaTab = true) },
+            )
+        }
     }
 
     // --- MirrorHost ---

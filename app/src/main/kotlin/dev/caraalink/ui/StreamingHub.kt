@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,12 +51,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -516,7 +514,8 @@ private fun StreamingAppCard(
             StreamingAppEmblem(
                 emblem = app.emblem,
                 accent = app.accentColor,
-                modifier = Modifier.size(38.dp),
+                packageName = app.packageName,
+                modifier = Modifier.size(40.dp),
             )
             Column(Modifier.weight(1f)) {
                 Text(
@@ -663,111 +662,47 @@ private fun StreamingAppCard(
 fun StreamingAppEmblem(
     emblem: StreamingEmblem,
     accent: Color,
+    packageName: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val installedBitmap = remember(packageName) {
+        AppIconResolver.resolveAppIconBitmap(context, packageName)
+    }
+    val fallbackRes = remember(emblem) {
+        when (emblem) {
+            StreamingEmblem.YOUTUBE -> R.drawable.ic_brand_youtube
+            StreamingEmblem.YT_MUSIC -> R.drawable.ic_brand_yt_music
+            StreamingEmblem.SPOTIFY -> R.drawable.ic_brand_spotify
+            StreamingEmblem.TWITCH -> R.drawable.ic_brand_twitch
+            StreamingEmblem.PLEX -> R.drawable.ic_brand_plex
+            StreamingEmblem.NETFLIX -> R.drawable.ic_brand_netflix
+            StreamingEmblem.DISNEY -> R.drawable.ic_brand_disney
+            StreamingEmblem.PRIME -> R.drawable.ic_brand_prime
+            StreamingEmblem.MAX -> R.drawable.ic_brand_max
+            StreamingEmblem.VLC -> R.drawable.ic_brand_vlc
+        }
+    }
     Box(
         modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(accent.copy(alpha = 0.14f))
-            .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.fillMaxSize().padding(8.dp)) {
-            val w = size.width
-            val h = size.height
-            when (emblem) {
-                StreamingEmblem.YOUTUBE -> {
-                    val path = Path().apply {
-                        moveTo(w * 0.28f, h * 0.18f)
-                        lineTo(w * 0.85f, h * 0.5f)
-                        lineTo(w * 0.28f, h * 0.82f)
-                        close()
-                    }
-                    drawPath(path, accent)
-                }
-                StreamingEmblem.YT_MUSIC -> {
-                    drawCircle(accent, radius = w * 0.44f, style = Stroke(width = w * 0.12f))
-                    val path = Path().apply {
-                        moveTo(w * 0.40f, h * 0.30f)
-                        lineTo(w * 0.72f, h * 0.50f)
-                        lineTo(w * 0.40f, h * 0.70f)
-                        close()
-                    }
-                    drawPath(path, accent)
-                }
-                StreamingEmblem.SPOTIFY -> {
-                    for ((idx, y) in listOf(0.32f, 0.52f, 0.72f).withIndex()) {
-                        val inset = idx * 0.09f
-                        drawLine(
-                            color = accent,
-                            start = Offset(w * (0.14f + inset), h * y),
-                            end = Offset(w * (0.86f - inset), h * (y - 0.04f)),
-                            strokeWidth = h * 0.12f,
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                }
-                StreamingEmblem.TWITCH -> {
-                    drawRect(
-                        color = accent,
-                        topLeft = Offset(w * 0.16f, h * 0.16f),
-                        size = androidx.compose.ui.geometry.Size(w * 0.68f, h * 0.64f),
-                        style = Stroke(width = w * 0.12f),
-                    )
-                    drawLine(accent, Offset(w * 0.42f, h * 0.34f), Offset(w * 0.42f, h * 0.56f), strokeWidth = w * 0.11f, cap = StrokeCap.Round)
-                    drawLine(accent, Offset(w * 0.62f, h * 0.34f), Offset(w * 0.62f, h * 0.56f), strokeWidth = w * 0.11f, cap = StrokeCap.Round)
-                }
-                StreamingEmblem.PLEX -> {
-                    val path = Path().apply {
-                        moveTo(w * 0.24f, h * 0.16f)
-                        lineTo(w * 0.52f, h * 0.16f)
-                        lineTo(w * 0.80f, h * 0.50f)
-                        lineTo(w * 0.52f, h * 0.84f)
-                        lineTo(w * 0.24f, h * 0.84f)
-                        lineTo(w * 0.50f, h * 0.50f)
-                        close()
-                    }
-                    drawPath(path, accent)
-                }
-                StreamingEmblem.NETFLIX -> {
-                    drawLine(accent, Offset(w * 0.24f, h * 0.85f), Offset(w * 0.24f, h * 0.15f), strokeWidth = w * 0.14f, cap = StrokeCap.Round)
-                    drawLine(accent, Offset(w * 0.24f, h * 0.15f), Offset(w * 0.76f, h * 0.85f), strokeWidth = w * 0.14f, cap = StrokeCap.Round)
-                    drawLine(accent, Offset(w * 0.76f, h * 0.85f), Offset(w * 0.76f, h * 0.15f), strokeWidth = w * 0.14f, cap = StrokeCap.Round)
-                }
-                StreamingEmblem.DISNEY -> {
-                    drawArc(
-                        color = accent,
-                        startAngle = 195f,
-                        sweepAngle = 150f,
-                        useCenter = false,
-                        style = Stroke(width = w * 0.12f, cap = StrokeCap.Round),
-                    )
-                    drawCircle(accent, radius = w * 0.14f, center = Offset(w * 0.5f, h * 0.64f))
-                }
-                StreamingEmblem.PRIME -> {
-                    drawArc(
-                        color = accent,
-                        startAngle = 20f,
-                        sweepAngle = 140f,
-                        useCenter = false,
-                        style = Stroke(width = w * 0.13f, cap = StrokeCap.Round),
-                    )
-                    drawCircle(accent, radius = w * 0.12f, center = Offset(w * 0.5f, h * 0.34f))
-                }
-                StreamingEmblem.MAX -> {
-                    drawCircle(accent, radius = w * 0.38f, style = Stroke(width = w * 0.13f))
-                    drawCircle(accent, radius = w * 0.14f)
-                }
-                StreamingEmblem.VLC -> {
-                    val path = Path().apply {
-                        moveTo(w * 0.50f, h * 0.12f)
-                        lineTo(w * 0.84f, h * 0.84f)
-                        lineTo(w * 0.16f, h * 0.84f)
-                        close()
-                    }
-                    drawPath(path, accent)
-                }
-            }
+        if (installedBitmap != null) {
+            Image(
+                bitmap = installedBitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Image(
+                painter = painterResource(fallbackRes),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -25,6 +26,9 @@ import dev.caraalink.audio.CarAudioRouter
 import dev.caraalink.cockpit.CockpitTelemetryState
 import dev.caraalink.cockpit.SpeedSource
 import dev.caraalink.settings.AppSettings
+import dev.caraalink.settings.CockpitElementSize
+import dev.caraalink.settings.CockpitLayoutPrefs
+import dev.caraalink.settings.InicioSplitPreset
 import dev.caraalink.ui.car3d.Car3DStageView
 import dev.caraalink.ui.car3d.CarPaintColor
 import dev.caraalink.ui.car3d.GeelyOfficial360View
@@ -34,19 +38,20 @@ import kotlin.math.roundToInt
 /**
  * Modular car-display `Inicio` pane:
  * - Tesla-inspired perspective highway & curved-lane visualization with rear-chase official Geely car
- * - Clean loading spinner (no generic 3D car flash while official 360° loads)
  * - Live speed HUD with ECU/GPS source indicator, red speed-limit alert, and compact live trip pill
  * - Right stacked quick cards (Time+Weather, crisp vector Media+BT Audio, Open Android Auto CTA)
+ * - Direct on-car size & split editor (`setEditMode`) synced live with phone customizer
  */
 class CarCockpitInicioPane(
     private val context: Context,
-    portrait: Boolean,
+    private val portrait: Boolean,
     private val onOpenModelPicker: () -> Unit,
     private val onRefreshWeather: () -> Unit,
     private val onToggleAudioRoute: () -> Unit,
     private val onOpenAa: () -> Unit,
     private val onTogglePreview: (Boolean) -> Unit,
     private val onMotionFrame: (effSpeed: Int, smoothedCurve: Float, moving: Boolean) -> Unit,
+    private val onExitEditMode: () -> Unit = {},
 ) {
     private val outfitTypeface: Typeface by lazy {
         ResourcesCompat.getFont(context, R.font.outfit) ?: Typeface.DEFAULT_BOLD
@@ -56,8 +61,10 @@ class CarCockpitInicioPane(
     }
 
     private var palette: CockpitPalette = CockpitThemes.resolvePalette(context)
+    private var layoutPrefs: CockpitLayoutPrefs = CockpitLayoutPrefs.load(context)
+    private var editMode = false
 
-    val rootView: View
+    val rootView: FrameLayout
     val roadView: CarTeslaRoadView
     val car3dView: Car3DStageView
     val official360View: GeelyOfficial360View
@@ -66,6 +73,8 @@ class CarCockpitInicioPane(
     private val loadingSpinner: ProgressBar
 
     private val roadCard: FrameLayout
+    private val quickStack: LinearLayout
+    private val carSlot: FrameLayout
     private val speedValue: TextView
     private val speedUnitView: TextView
     private val speedLimitBadge: TextView
@@ -95,6 +104,15 @@ class CarCockpitInicioPane(
     private val nextBtnIcon: ImageView
     private val btPill: TextView
     private val openAaBtn: TextView
+
+    // Direct visual layout editor bar
+    private val editorOverlayScroll: HorizontalScrollView
+    private val editorBar: LinearLayout
+    private val editSplitChip: TextView
+    private val editCarSizeChip: TextView
+    private val editHudSizeChip: TextView
+    private val editResetChip: TextView
+    private val editDoneChip: TextView
 
     private var previewActive = false
 
@@ -138,7 +156,7 @@ class CarCockpitInicioPane(
         loadingSpinner = ProgressBar(context).apply { isIndeterminate = true }
         loadingContainer.addView(loadingSpinner, LinearLayout.LayoutParams(dp(40), dp(40)))
 
-        val carSlot = FrameLayout(context)
+        carSlot = FrameLayout(context)
         carSlot.addView(car3dView, FrameLayout.LayoutParams(dp(230), dp(148), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         carSlot.addView(official360View, FrameLayout.LayoutParams(dp(256), dp(164), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         carSlot.addView(carImage, FrameLayout.LayoutParams(dp(226), dp(144), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
@@ -283,7 +301,7 @@ class CarCockpitInicioPane(
         )
 
         // Right Quick Stack
-        val quickStack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        quickStack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
         summaryCard = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -431,7 +449,7 @@ class CarCockpitInicioPane(
         quickStack.addView(mediaCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { bottomMargin = dp(10) })
         quickStack.addView(openAaBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        rootView = if (portrait) {
+        val mainContent: View = if (portrait) {
             val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
             val stack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             stack.addView(roadCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250)).apply { bottomMargin = dp(10) })
@@ -441,17 +459,159 @@ class CarCockpitInicioPane(
         } else {
             LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(roadCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.58f).apply { rightMargin = dp(12) })
-                addView(quickStack, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f))
+                addView(roadCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, layoutPrefs.inicioSplit.roadWeight).apply { rightMargin = dp(12) })
+                addView(quickStack, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, layoutPrefs.inicioSplit.stackWeight))
             }
         }
+
+        // Direct on-car floating size & split editor toolbar
+        editorBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+        }
+        editSplitChip = editorActionChip {
+            val list = InicioSplitPreset.entries
+            val next = list[(layoutPrefs.inicioSplit.ordinal + 1) % list.size]
+            updateLayoutPrefs(layoutPrefs.copy(inicioSplit = next))
+        }
+        editCarSizeChip = editorActionChip {
+            val list = CockpitElementSize.entries
+            val next = list[(layoutPrefs.inicioCarSize.ordinal + 1) % list.size]
+            updateLayoutPrefs(layoutPrefs.copy(inicioCarSize = next))
+        }
+        editHudSizeChip = editorActionChip {
+            val list = CockpitElementSize.entries
+            val next = list[(layoutPrefs.inicioHudSize.ordinal + 1) % list.size]
+            updateLayoutPrefs(layoutPrefs.copy(inicioHudSize = next))
+        }
+        editResetChip = editorActionChip {
+            updateLayoutPrefs(
+                layoutPrefs.copy(
+                    inicioSplit = InicioSplitPreset.BALANCED,
+                    inicioCarSize = CockpitElementSize.MEDIUM,
+                    inicioHudSize = CockpitElementSize.MEDIUM,
+                ),
+            )
+        }
+        editDoneChip = editorActionChip {
+            setEditMode(false)
+            onExitEditMode()
+        }
+
+        editorBar.addView(editSplitChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+        editorBar.addView(editCarSizeChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+        editorBar.addView(editHudSizeChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+        editorBar.addView(editResetChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+        editorBar.addView(editDoneChip)
+
+        editorOverlayScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+            elevation = dp(10).toFloat()
+            addView(editorBar, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+        rootView = FrameLayout(context)
+        rootView.addView(mainContent, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        rootView.addView(
+            editorOverlayScroll,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = dp(10)
+            },
+        )
+
+        applyLayoutPrefs(layoutPrefs)
+    }
+
+    fun setEditMode(enabled: Boolean) {
+        if (editMode == enabled) return
+        editMode = enabled
+        editorOverlayScroll.visibility = if (enabled) View.VISIBLE else View.GONE
+        previewBtn.visibility = if (enabled) View.GONE else View.VISIBLE
+        tripBadge.visibility = if (enabled) View.GONE else View.VISIBLE
+        applyPalette(palette)
+        refreshEditorLabels()
+    }
+
+    fun applyLayoutPrefs(prefs: CockpitLayoutPrefs = CockpitLayoutPrefs.load(context)) {
+        layoutPrefs = prefs
+        val carScale = prefs.inicioCarSize.scale
+        val hudScale = prefs.inicioHudSize.scale
+
+        if (portrait) {
+            val roadLp = roadCard.layoutParams as? LinearLayout.LayoutParams
+            if (roadLp != null) {
+                roadLp.height = when (prefs.inicioSplit) {
+                    InicioSplitPreset.COMPACT_ROAD -> dp(215)
+                    InicioSplitPreset.BALANCED -> dp(250)
+                    InicioSplitPreset.WIDE_ROAD -> dp(295)
+                }
+                roadCard.layoutParams = roadLp
+            }
+        } else {
+            val roadLp = roadCard.layoutParams as? LinearLayout.LayoutParams
+            val stackLp = quickStack.layoutParams as? LinearLayout.LayoutParams
+            if (roadLp != null && stackLp != null) {
+                roadLp.weight = prefs.inicioSplit.roadWeight
+                stackLp.weight = prefs.inicioSplit.stackWeight
+                roadCard.layoutParams = roadLp
+                quickStack.layoutParams = stackLp
+            }
+        }
+
+        resizeCarStageChild(car3dView, (230 * carScale).roundToInt(), (148 * carScale).roundToInt())
+        resizeCarStageChild(official360View, (256 * carScale).roundToInt(), (164 * carScale).roundToInt())
+        resizeCarStageChild(carImage, (226 * carScale).roundToInt(), (144 * carScale).roundToInt())
+        resizeCarStageChild(loadingContainer, (230 * carScale).roundToInt(), (148 * carScale).roundToInt())
+
+        speedValue.textSize = 40f * hudScale
+        speedUnitView.textSize = 12f * hudScale
+        motionBadge.textSize = 11f * hudScale
+        refreshEditorLabels()
+    }
+
+    private fun updateLayoutPrefs(updated: CockpitLayoutPrefs) {
+        CockpitLayoutPrefs.save(context, updated)
+        applyLayoutPrefs(updated)
+        CarMediaBridge.notifyDisplayPrefsChanged()
+    }
+
+    private fun refreshEditorLabels() {
+        editSplitChip.text = "${context.getString(R.string.cockpit_layout_road_split)}: ${layoutPrefs.inicioSplit.ratioLabel}"
+        editCarSizeChip.text = "${context.getString(R.string.cockpit_layout_car_size)}: ${layoutPrefs.inicioCarSize.badge}"
+        editHudSizeChip.text = "${context.getString(R.string.cockpit_layout_hud_size)}: ${layoutPrefs.inicioHudSize.badge}"
+        editResetChip.text = context.getString(R.string.cockpit_edit_reset)
+        editDoneChip.text = context.getString(R.string.cockpit_edit_done)
+    }
+
+    private fun resizeCarStageChild(child: View, widthDp: Int, heightDp: Int) {
+        val lp = child.layoutParams as? FrameLayout.LayoutParams ?: return
+        val newW = dp(widthDp)
+        val newH = dp(heightDp)
+        if (lp.width != newW || lp.height != newH) {
+            lp.width = newW
+            lp.height = newH
+            child.layoutParams = lp
+        }
+    }
+
+    private fun editorActionChip(onClick: () -> Unit): TextView = TextView(context).apply {
+        textSize = 12f
+        typeface = outfitTypeface
+        gravity = Gravity.CENTER
+        minHeight = dp(48)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
     }
 
     fun applyPalette(newPalette: CockpitPalette) {
         palette = newPalette
         roadCard.background = GradientDrawable().apply {
             setColor(palette.cardSurface)
-            setStroke(2, palette.cardBorder)
+            setStroke(if (editMode) dp(2) else 2, if (editMode) palette.accent else palette.cardBorder)
             cornerRadius = dp(24).toFloat()
         }
         roadView.palette = palette
@@ -494,6 +654,26 @@ class CarCockpitInicioPane(
             cornerRadius = dp(18).toFloat()
         }
         openAaBtn.setTextColor(palette.ctaText)
+
+        editorBar.background = GradientDrawable().apply {
+            setColor(palette.headerSurface)
+            setStroke(2, palette.accent)
+            cornerRadius = dp(20).toFloat()
+        }
+        styleEditorChip(editSplitChip, primary = false)
+        styleEditorChip(editCarSizeChip, primary = false)
+        styleEditorChip(editHudSizeChip, primary = false)
+        styleEditorChip(editResetChip, primary = false)
+        styleEditorChip(editDoneChip, primary = true)
+    }
+
+    private fun styleEditorChip(view: TextView, primary: Boolean) {
+        view.background = GradientDrawable().apply {
+            setColor(if (primary) palette.ctaBg else palette.cardElevated)
+            setStroke(2, if (primary) palette.ctaBg else palette.cardBorder)
+            cornerRadius = dp(14).toFloat()
+        }
+        view.setTextColor(if (primary) palette.ctaText else palette.textPrimary)
     }
 
     fun setPreviewActive(active: Boolean) {

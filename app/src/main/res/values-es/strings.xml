@@ -750,4 +750,47 @@
     <string name="help_obd_a">Entra a Diagnóstico rápido → Adaptador OBD-II (o Ajustes avanzados) para emparejar tu lector ELM327 Bluetooth Clásico o BLE. Si no tienes adaptador, la pestaña Motor se oculta y se usa GPS sin estorbar.</string>
     <string name="help_xiaomi_q">Desconexiones en Xiaomi, Redmi o POCO (MIUI / HyperOS)</string>
     <string name="help_xiaomi_a">MIUI y HyperOS pueden cerrar enlaces en segundo plano al apagar la pantalla. Abre Diagnóstico rápido y toca el acceso directo de batería para activar Inicio automático y elegir "Sin restricciones".</string>
+
+    <string name="cockpit_tab_aa">AA</string>
+    <string name="cockpit_aa_fullscreen">Pantalla completa</string>
+    <string name="cockpit_aa_back_bar">Cabina</string>
+    <string name="cockpit_aa_standby_title">Android Auto dentro de CarBeam</string>
+    <string name="cockpit_aa_standby_hint">Mantén visible la barra superior de CarBeam mientras navegas y escuchas música. Toca abajo para iniciar Android Auto o ampliar a pantalla completa.</string>
+    <string name="cockpit_aa_waiting_hint">Asegúrate de que el servidor de Android Auto esté activo en tu teléfono o toca abajo para reintentar dentro de CarBeam.</string>
+    <string name="cockpit_aa_retry">Reintentar Android Auto</string>
+
+    <string name="cockpit_edit_layout">Editar tamaños</string>
+    <string name="cockpit_edit_done">Listo</string>
+    <string name="cockpit_edit_reset">Restablecer</string>
+    <string name="cockpit_layout_title">Tamaños de Inicio y Widgets</string>
+    <string name="cockpit_layout_subtitle">Toca cualquier bloque en la vista previa o ajusta su tamaño — cambia en vivo en la pantalla del auto.</string>
+    <string name="cockpit_layout_inicio_section">Vista Inicio</string>
+    <string name="cockpit_layout_widgets_section">Vista Widgets</string>
+    <string name="cockpit_layout_road_split">Carretera vs Tarjetas</string>
+    <string name="cockpit_layout_car_size">Tamaño del Auto</string>
+    <string name="cockpit_layout_hud_size">Velocímetro HUD</string>
+    <string name="cockpit_layout_bento_split">Tarjetas vs Estudio 360°</string>
+    <string name="cockpit_widget_clock">Reloj</string>
+    <string name="cockpit_widget_weather">Clima</string>
+    <string name="cockpit_widget_music">Música</string>
+    <string name="cockpit_widget_drive">Velocidad y BT</string>
+    <string name="cockpit_size_small">S</string>
+    <string name="cockpit_size_medium">M</string>
+    <string name="cockpit_size_large">L</string>
+    <string name="cockpit_size_small_full">Chico</string>
+    <string name="cockpit_size_medium_full">Medio</string>
+    <string name="cockpit_size_large_full">Grande</string>
+
+    <string name="aa_native_tab_motor">Motor</string>
+    <string name="aa_native_tab_trip">Viaje</string>
+    <string name="aa_native_tab_weather">Clima</string>
+    <string name="aa_native_tab_voice">Voz</string>
+    <string name="aa_native_motor_no_obd_title">Sin adaptador OBD-II conectado</string>
+    <string name="aa_native_motor_no_obd_body">Vincula un adaptador ELM327 en tu teléfono para ver RPM, refrigerante y voltaje ECU. La velocidad GPS funciona sola.</string>
+    <string name="aa_native_reset_trip">Reiniciar viaje</string>
+    <string name="aa_native_voice_trigger">Comando de voz</string>
+    <string name="aa_native_open_diag">Reconectar OBD</string>
+    <string name="aa_native_bt_route">Alternar Audio BT</string>
+    <string name="aa_native_ready_title">Android Auto nativo listo</string>
+    <string name="aa_native_ready_desc">En autos con Android Auto de fábrica (sin mirror), abre CarBeam desde el menú de AA para ver Motor OBD, Viaje, Clima y Voz.</string>
 </resources>

@@ -1,0 +1,29 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M10,2 H38 A8,8 0 0,1 46,10 V38 A8,8 0 0,1 38,46 H10 A8,8 0 0,1 2,38 V10 A8,8 0 0,1 10,2 Z" />
+    <!-- Top-left Red Pin Arc -->
+    <path
+        android:fillColor="#EA4335"
+        android:pathData="M24,8 C17.4,8 12,13.4 12,20 C12,22.9 13.1,25.5 14.8,27.5 L24,18.3 L30.2,10.2 C28.4,8.8 26.3,8 24,8 Z" />
+    <!-- Top-right Blue Pin Arc -->
+    <path
+        android:fillColor="#4285F4"
+        android:pathData="M30.2,10.2 L24,18.3 L33.5,26.8 C35,24.8 36,22.5 36,20 C36,15.8 33.7,12.2 30.2,10.2 Z" />
+    <!-- Bottom-left Yellow -->
+    <path
+        android:fillColor="#FBBC04"
+        android:pathData="M14.8,27.5 C17.6,31.1 21.8,36.2 24,40 L24,18.3 L14.8,27.5 Z" />
+    <!-- Bottom-right Green -->
+    <path
+        android:fillColor="#34A853"
+        android:pathData="M24,18.3 V40 C26.2,36.2 30.6,30.6 33.5,26.8 L24,18.3 Z" />
+    <!-- Center white circle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,14.5 A5.5,5.5 0 1,1 23.99,14.5 Z" />
+</vector>

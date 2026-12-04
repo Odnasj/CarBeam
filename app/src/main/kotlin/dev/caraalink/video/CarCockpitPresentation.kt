@@ -53,25 +53,30 @@ import kotlinx.coroutines.launch
 
 /**
  * Modular Car Display Cockpit coordinator rendered on the head unit:
- * - Single compact header: Vehicle identity + link FPS on left; Voice, Theme switcher,
- *   and segmented `Inicio | Widgets | [Motor] | Apps` tabs on right (`Motor` appears automatically
- *   when an ELM327 OBD-II adapter is configured/active or pinned).
- * - Delegates UI to [CarCockpitInicioPane], [CarCockpitWidgetsPane], [CarCockpitMotorPane], and
- *   [CarCockpitAppsPane], plus in-cockpit model+paint picker and hands-free voice banner.
+ * - Single compact header: Vehicle identity + link FPS on left; Voice, Edit Layout, Theme switcher,
+ *   and segmented `AA | Inicio | Widgets | [Motor] | Apps` tabs on right (`Motor` appears
+ *   automatically when an ELM327 OBD-II adapter is configured/active or pinned).
+ * - Delegates UI to [CarCockpitAaPane], [CarCockpitInicioPane], [CarCockpitWidgetsPane],
+ *   [CarCockpitMotorPane], and [CarCockpitAppsPane], plus in-cockpit model+paint picker and
+ *   hands-free voice banner.
  */
 class CarCockpitPresentation(
     context: Context,
     display: Display,
     private val onOpenAa: () -> Unit,
     private val onOpenWeb: (String) -> Unit,
+    private val onExpandAaFullscreen: () -> Unit = {},
+    private val initialAaBinding: CarDisplay.AaVideoBinding? = null,
+    private val startOnAaTab: Boolean = false,
 ) : Presentation(context, display) {
 
-    private enum class CockpitTab { INICIO, WIDGETS, MOTOR, APPS }
+    private enum class CockpitTab { AA, INICIO, WIDGETS, MOTOR, APPS }
 
     private val main = Handler(Looper.getMainLooper())
     private val presentationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val telemetryMonitor = CockpitTelemetryMonitor(context)
-    private var activeTab = CockpitTab.INICIO
+    private var activeTab = if (startOnAaTab) CockpitTab.AA else CockpitTab.INICIO
+    private var layoutEditActive = false
     private var palette: CockpitPalette = CockpitThemes.resolvePalette(context)
 
     private val outfitTypeface: Typeface by lazy {
@@ -92,12 +97,16 @@ class CarCockpitPresentation(
     private lateinit var themeBtn: LinearLayout
     private lateinit var themeBtnIcon: ImageView
     private lateinit var themeBtnText: TextView
+    private lateinit var editLayoutBtn: LinearLayout
+    private lateinit var editLayoutBtnIcon: ImageView
     private lateinit var tabSegmentContainer: LinearLayout
+    private lateinit var tabAaBtn: TextView
     private lateinit var tabInicioBtn: TextView
     private lateinit var tabWidgetsBtn: TextView
     private lateinit var tabMotorBtn: TextView
     private lateinit var tabAppsBtn: TextView
 
+    private lateinit var aaPane: CarCockpitAaPane
     private lateinit var inicioPane: CarCockpitInicioPane
     private lateinit var widgetsPane: CarCockpitWidgetsPane
     private lateinit var motorPane: CarCockpitMotorPane
@@ -173,6 +182,11 @@ class CarCockpitPresentation(
         )
 
         val contentFrame = FrameLayout(context)
+        aaPane = CarCockpitAaPane(
+            context = context,
+            onStartOrRetryAa = onOpenAa,
+            onExpandFullscreen = onExpandAaFullscreen,
+        )
         inicioPane = CarCockpitInicioPane(
             context = context,
             portrait = portrait,
@@ -217,6 +231,7 @@ class CarCockpitPresentation(
                 )
                 inicioPane.updateCarMotion(smoothedCurve)
             },
+            onExitEditMode = { setLayoutEditActive(false) },
         )
         widgetsPane = CarCockpitWidgetsPane(
             context = context,
@@ -233,6 +248,7 @@ class CarCockpitPresentation(
             },
             onSelectPaint = { paint -> selectPaintFromCar(paint) },
             onOpenAa = onOpenAa,
+            onExitEditMode = { setLayoutEditActive(false) },
         )
         motorPane = CarCockpitMotorPane(
             context = context,
@@ -250,6 +266,7 @@ class CarCockpitPresentation(
 
         modelPickerOverlay = buildModelPickerOverlay()
         voiceBannerCard = buildVoiceBannerCard()
+        contentFrame.addView(aaPane.rootView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         contentFrame.addView(inicioPane.rootView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         contentFrame.addView(widgetsPane.rootView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         contentFrame.addView(motorPane.rootView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -265,6 +282,18 @@ class CarCockpitPresentation(
 
         rootContainer.addView(contentFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(rootContainer)
+
+        initialAaBinding?.let { binding ->
+            aaPane.bindAaStream(
+                videoWidth = binding.videoWidth,
+                videoHeight = binding.videoHeight,
+                widthMargin = binding.widthMargin,
+                heightMargin = binding.heightMargin,
+                hasReceivedFrames = binding.hasReceivedFrames,
+                onSurface = binding.onSurface,
+                onTouch = binding.onTouch,
+            )
+        }
 
         syncMotorTabVisibility()
         applyActiveTab()
@@ -389,23 +418,40 @@ class CarCockpitPresentation(
         themeBtn.addView(themeBtnIcon, LinearLayout.LayoutParams(dp(18), dp(18)))
         themeBtn.addView(themeBtnText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(5) })
 
+        editLayoutBtn = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            contentDescription = context.getString(R.string.cockpit_edit_layout)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { setLayoutEditActive(!layoutEditActive) }
+        }
+        editLayoutBtnIcon = ImageView(context).apply { setImageResource(R.drawable.ic_edit_layout) }
+        editLayoutBtn.addView(editLayoutBtnIcon, LinearLayout.LayoutParams(dp(18), dp(18)))
+
         tabSegmentContainer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        tabAaBtn = segmentTabButton(context.getString(R.string.cockpit_tab_aa)) { switchTab(CockpitTab.AA) }
         tabInicioBtn = segmentTabButton(context.getString(R.string.cockpit_tab_inicio)) { switchTab(CockpitTab.INICIO) }
         tabWidgetsBtn = segmentTabButton(context.getString(R.string.cockpit_tab_widgets)) { switchTab(CockpitTab.WIDGETS) }
         tabMotorBtn = segmentTabButton(context.getString(R.string.cockpit_tab_motor)) { switchTab(CockpitTab.MOTOR) }
         tabAppsBtn = segmentTabButton(context.getString(R.string.cockpit_tab_apps)) { switchTab(CockpitTab.APPS) }
 
-        val gap = if (compact) dp(6) else dp(8)
-        tabSegmentContainer.addView(tabInicioBtn)
+        val gap = if (compact) dp(5) else dp(8)
+        tabSegmentContainer.addView(tabAaBtn)
+        tabSegmentContainer.addView(tabInicioBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = gap })
         tabSegmentContainer.addView(tabWidgetsBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = gap })
         tabSegmentContainer.addView(tabMotorBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = gap })
         tabSegmentContainer.addView(tabAppsBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = gap })
 
         bar.addView(leftCluster, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
         bar.addView(voiceBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+        bar.addView(editLayoutBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
         bar.addView(themeBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
         bar.addView(tabSegmentContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return bar
@@ -689,18 +735,88 @@ class CarCockpitPresentation(
         )
     }
 
+    fun bindAaStream(binding: CarDisplay.AaVideoBinding, selectTab: Boolean = true) {
+        if (!::aaPane.isInitialized) return
+        aaPane.bindAaStream(
+            videoWidth = binding.videoWidth,
+            videoHeight = binding.videoHeight,
+            widthMargin = binding.widthMargin,
+            heightMargin = binding.heightMargin,
+            hasReceivedFrames = binding.hasReceivedFrames,
+            onSurface = binding.onSurface,
+            onTouch = binding.onTouch,
+        )
+        if (selectTab) {
+            switchTab(CockpitTab.AA)
+        } else {
+            applyActiveTab()
+        }
+    }
+
+    fun showAaStatus(title: String, body: String, buttonLabel: String, selectTab: Boolean = true) {
+        if (!::aaPane.isInitialized) return
+        aaPane.showStatus(title, body, buttonLabel, keepSurface = false)
+        if (selectTab) {
+            switchTab(CockpitTab.AA)
+        } else {
+            applyActiveTab()
+        }
+    }
+
+    fun clearAaStream() {
+        if (!::aaPane.isInitialized) return
+        aaPane.clearStream()
+        applyActiveTab()
+    }
+
+    fun selectAaTab() {
+        switchTab(CockpitTab.AA)
+    }
+
+    fun applyLayoutPrefs() {
+        if (!::inicioPane.isInitialized || !::widgetsPane.isInitialized) return
+        val prefs = dev.caraalink.settings.CockpitLayoutPrefs.load(context)
+        inicioPane.applyLayoutPrefs(prefs)
+        widgetsPane.applyLayoutPrefs(prefs)
+    }
+
+    private fun setLayoutEditActive(active: Boolean) {
+        layoutEditActive = active
+        if (::inicioPane.isInitialized) {
+            inicioPane.setEditMode(active && activeTab == CockpitTab.INICIO)
+        }
+        if (::widgetsPane.isInitialized) {
+            widgetsPane.setEditMode(active && activeTab == CockpitTab.WIDGETS)
+        }
+        applyEditButtonStyle()
+    }
+
     private fun switchTab(tab: CockpitTab) {
         closeModelPicker()
         if (activeTab == tab) return
+        setLayoutEditActive(false)
         activeTab = tab
         applyActiveTab()
     }
 
     private fun applyActiveTab() {
+        // Keep TextureView surface warm via INVISIBLE when AA stream is active so switching tabs resumes in 0ms
+        aaPane.rootView.visibility = when {
+            activeTab == CockpitTab.AA -> View.VISIBLE
+            aaPane.isStreamBound -> View.INVISIBLE
+            else -> View.GONE
+        }
         inicioPane.rootView.visibility = if (activeTab == CockpitTab.INICIO) View.VISIBLE else View.GONE
         widgetsPane.rootView.visibility = if (activeTab == CockpitTab.WIDGETS) View.VISIBLE else View.GONE
         motorPane.rootView.visibility = if (activeTab == CockpitTab.MOTOR) View.VISIBLE else View.GONE
         appsPane.rootView.visibility = if (activeTab == CockpitTab.APPS) View.VISIBLE else View.GONE
+
+        val editableTab = activeTab == CockpitTab.INICIO || activeTab == CockpitTab.WIDGETS
+        editLayoutBtn.visibility = if (editableTab) View.VISIBLE else View.GONE
+        if (!editableTab && layoutEditActive) {
+            layoutEditActive = false
+        }
+        applyEditButtonStyle()
         applyTabChipStyles()
     }
 
@@ -728,6 +844,8 @@ class CarCockpitPresentation(
         voiceBtnText.setTextColor(palette.textPrimary)
         renderVoiceState(latestVoiceState)
 
+        applyEditButtonStyle()
+
         themeBtn.background = palette.glassCardDrawable(dp(14).toFloat(), elevated = true)
         themeBtnIcon.imageTintList = ColorStateList.valueOf(palette.accent)
         themeBtnText.setTextColor(palette.textPrimary)
@@ -736,6 +854,7 @@ class CarCockpitPresentation(
         tabSegmentContainer.background = null
         applyTabChipStyles()
 
+        aaPane.applyPalette(palette)
         inicioPane.applyPalette(palette)
         widgetsPane.applyPalette(palette)
         motorPane.applyPalette(palette)
@@ -744,7 +863,18 @@ class CarCockpitPresentation(
         applyModelPickerStyles()
     }
 
+    private fun applyEditButtonStyle() {
+        if (!::editLayoutBtn.isInitialized) return
+        editLayoutBtn.background = GradientDrawable().apply {
+            setColor(if (layoutEditActive) palette.ctaBg else palette.cardElevated)
+            setStroke(2, if (layoutEditActive) palette.ctaBg else palette.cardBorder)
+            cornerRadius = dp(14).toFloat()
+        }
+        editLayoutBtnIcon.imageTintList = ColorStateList.valueOf(if (layoutEditActive) palette.ctaText else palette.accent)
+    }
+
     private fun applyTabChipStyles() {
+        styleSegmentChip(tabAaBtn, selected = activeTab == CockpitTab.AA)
         styleSegmentChip(tabInicioBtn, selected = activeTab == CockpitTab.INICIO)
         styleSegmentChip(tabWidgetsBtn, selected = activeTab == CockpitTab.WIDGETS)
         styleSegmentChip(tabMotorBtn, selected = activeTab == CockpitTab.MOTOR)
@@ -1034,6 +1164,7 @@ class CarCockpitPresentation(
         main.removeCallbacks(refreshTick)
         presentationScope.cancel()
         telemetryMonitor.stop()
+        if (::aaPane.isInitialized) aaPane.clearStream()
         appsPane.destroy()
         super.dismiss()
     }

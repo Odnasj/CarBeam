@@ -476,4 +476,11 @@ object AppSettings {
     fun setObdKeepMotorTabVisible(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean("obd_keep_motor_tab_visible", enabled).apply()
     }
+
+    fun cockpitLayoutJson(context: Context): String =
+        prefs(context).getString("cockpit_layout_prefs_json", "") ?: ""
+
+    fun setCockpitLayoutJson(context: Context, json: String) {
+        prefs(context).edit().putString("cockpit_layout_prefs_json", json).apply()
+    }
 }

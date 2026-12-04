@@ -755,4 +755,47 @@
     <string name="help_obd_a">Open Quick Diagnostics → OBD-II Engine Adapter (or Advanced Settings) to pair any ELM327 Bluetooth Classic or BLE reader. When no adapter is paired, the Engine tab stays hidden and GPS speed is used seamlessly.</string>
     <string name="help_xiaomi_q">Disconnections on Xiaomi, Redmi or POCO (MIUI / HyperOS)</string>
     <string name="help_xiaomi_a">MIUI and HyperOS can stop background services when the screen locks. Open Quick Diagnostics and use the Battery / Autostart shortcut to enable Autostart and set Battery saver to "No restrictions".</string>
+
+    <string name="cockpit_tab_aa">AA</string>
+    <string name="cockpit_aa_fullscreen">Fullscreen</string>
+    <string name="cockpit_aa_back_bar">Cockpit</string>
+    <string name="cockpit_aa_standby_title">Android Auto inside CarBeam</string>
+    <string name="cockpit_aa_standby_hint">Keep CarBeam\'s top bar visible while navigating and listening. Tap below to start Android Auto or expand fullscreen anytime.</string>
+    <string name="cockpit_aa_waiting_hint">Make sure Android Auto\'s head unit server is running, or tap below to retry inside CarBeam.</string>
+    <string name="cockpit_aa_retry">Retry Android Auto</string>
+
+    <string name="cockpit_edit_layout">Edit sizes</string>
+    <string name="cockpit_edit_done">Done</string>
+    <string name="cockpit_edit_reset">Reset</string>
+    <string name="cockpit_layout_title">Cockpit Layout &amp; Sizes</string>
+    <string name="cockpit_layout_subtitle">Tap any block in the preview or adjust sizes directly — updates live on the car screen.</string>
+    <string name="cockpit_layout_inicio_section">Home View</string>
+    <string name="cockpit_layout_widgets_section">Widgets View</string>
+    <string name="cockpit_layout_road_split">Road vs Quick Cards</string>
+    <string name="cockpit_layout_car_size">Vehicle Visual Size</string>
+    <string name="cockpit_layout_hud_size">Speed HUD Size</string>
+    <string name="cockpit_layout_bento_split">Bento Grid vs 360° Studio</string>
+    <string name="cockpit_widget_clock">Clock</string>
+    <string name="cockpit_widget_weather">Weather</string>
+    <string name="cockpit_widget_music">Music</string>
+    <string name="cockpit_widget_drive">Speed &amp; BT</string>
+    <string name="cockpit_size_small">S</string>
+    <string name="cockpit_size_medium">M</string>
+    <string name="cockpit_size_large">L</string>
+    <string name="cockpit_size_small_full">Small</string>
+    <string name="cockpit_size_medium_full">Medium</string>
+    <string name="cockpit_size_large_full">Large</string>
+
+    <string name="aa_native_tab_motor">Engine</string>
+    <string name="aa_native_tab_trip">Trip</string>
+    <string name="aa_native_tab_weather">Weather</string>
+    <string name="aa_native_tab_voice">Voice</string>
+    <string name="aa_native_motor_no_obd_title">No OBD-II adapter connected</string>
+    <string name="aa_native_motor_no_obd_body">Pair an ELM327 adapter on your phone to see live RPM, coolant, and ECU voltage. GPS speed works automatically.</string>
+    <string name="aa_native_reset_trip">Reset trip</string>
+    <string name="aa_native_voice_trigger">Run voice command</string>
+    <string name="aa_native_open_diag">Reconnect OBD</string>
+    <string name="aa_native_bt_route">Toggle BT Audio</string>
+    <string name="aa_native_ready_title">Native Android Auto ready</string>
+    <string name="aa_native_ready_desc">In cars with built-in Android Auto (no CarbitLink needed), open CarBeam from the AA app launcher for Engine OBD, Trip, Weather &amp; Voice.</string>
 </resources>

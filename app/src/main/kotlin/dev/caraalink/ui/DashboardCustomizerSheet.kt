@@ -164,8 +164,16 @@ fun DashboardCustomizerSheet(
             }
 
             Spacer(Modifier.height(18.dp))
+            CockpitLayoutEditorCard()
+
+            Spacer(Modifier.height(18.dp))
+            val context = androidx.compose.ui.platform.LocalContext.current
             OutlinedButton(
-                onClick = { onUpdateConfig(DashboardConfig.default()) },
+                onClick = {
+                    dev.caraalink.settings.CockpitLayoutPrefs.save(context, dev.caraalink.settings.CockpitLayoutPrefs.default())
+                    dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
+                    onUpdateConfig(DashboardConfig.default())
+                },
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, colors.cardBorder),
                 modifier = Modifier.fillMaxWidth().height(50.dp),

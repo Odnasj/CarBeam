@@ -1,5 +1,6 @@
 package dev.caraalink.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -363,6 +364,36 @@ fun TelemetryModuleCard(
                 accent = if (connection.reconnectAttempts + PerfStats.aaReconnects > 0) colors.warning else colors.textPrimary,
                 modifier = Modifier.weight(0.85f),
             )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (colors.isDark) colors.cardElevated else colors.canvas)
+                .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .testTag("home_aa_native_ready_badge"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_brand_aa),
+                contentDescription = null,
+                modifier = Modifier.size(26.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.aa_native_ready_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    text = stringResource(R.string.aa_native_ready_desc),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary,
+                )
+            }
         }
     }
 }
