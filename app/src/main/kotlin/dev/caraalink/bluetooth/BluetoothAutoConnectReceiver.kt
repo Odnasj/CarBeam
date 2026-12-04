@@ -16,6 +16,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
+import androidx.core.content.IntentCompat
 import dev.caraalink.MainActivity
 import dev.caraalink.R
 import dev.caraalink.audio.CarAudioRouter
@@ -54,8 +55,7 @@ class BluetoothAutoConnectReceiver : BroadcastReceiver() {
             return
         }
 
-        @Suppress("DEPRECATION")
-        val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
+        val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
         if (!device.address.equals(targetAddr, ignoreCase = true)) return
 
         val log = DiagnosticLogger(context, "bt-autoconnect")
@@ -71,8 +71,14 @@ class BluetoothAutoConnectReceiver : BroadcastReceiver() {
         }
 
         // Prefer permitted USB accessory if plugged in; otherwise start wireless to remembered car.
-        if (UsbAccessoryHelper.startIfPermittedAccessoryPresent(context)) {
-            maybeOpenAppUi(context, device.name ?: targetAddr)
+        val usbPort = UsbAccessoryHelper.inspectPort(context)
+        if (usbPort.hasAccessory && usbPort.hasPermissionForFirst) {
+            if (UsbAccessoryHelper.startIfPermittedAccessoryPresent(context)) {
+                maybeOpenAppUi(context, device.name ?: targetAddr)
+            } else {
+                log.log("Background USB FGS blocked; posting tap-to-connect notification")
+                postLaunchNotification(context, device.name ?: targetAddr)
+            }
             return
         }
 

@@ -241,11 +241,7 @@ object VoiceCommandExecutor {
             }
 
             VoiceActionType.DISCONNECT_CAR -> {
-                runCatching {
-                    appCtx.startService(
-                        Intent(appCtx, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_STOP),
-                    )
-                }
+                UsbLinkForegroundService.stopIfRunning(appCtx)
                 VoiceExecutionResult(command.actionType, appCtx.getString(R.string.voice_fb_disconnect))
             }
         }

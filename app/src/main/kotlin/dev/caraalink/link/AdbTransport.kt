@@ -92,7 +92,9 @@ class AdbTransport(
     private val nextLocalId = AtomicInteger(1)
     private val writeLock = Any()
     @Volatile private var maxData = 4096
+    @Volatile private var cnxnReceived = false
     private var readThread: Thread? = null
+    private var watchdogThread: Thread? = null
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
@@ -127,6 +129,7 @@ class AdbTransport(
             // way out was force-quitting the app. Skip readLoop() entirely
             // when the handshake write itself never got through.
             if (sendZeroKick()) {
+                startCnxnWatchdog()
                 readLoop()
             } else {
                 // Phrasing matches UsbLinkForegroundService.isTransportIoFailure()
@@ -140,6 +143,8 @@ class AdbTransport(
 
     override fun stop(reason: String) {
         if (!running.compareAndSet(true, false)) return
+        watchdogThread?.interrupt()
+        watchdogThread = null
         streams.values.toList().forEach { it.closedByRemote() }
         conn.close()
         readThread?.interrupt()
@@ -162,33 +167,74 @@ class AdbTransport(
         return false
     }
 
+    private fun startCnxnWatchdog() {
+        watchdogThread?.interrupt()
+        watchdogThread = Thread({
+            try {
+                for (delayMs in CNXN_RETRY_DELAYS_MS) {
+                    Thread.sleep(delayMs)
+                    if (!running.get() || cnxnReceived) return@Thread
+                    logger.log("CNXN not received yet -- sending retry zero kick")
+                    try {
+                        synchronized(writeLock) {
+                            conn.output.write(ByteArray(24))
+                            conn.output.flush()
+                        }
+                    } catch (e: IOException) {
+                        stop("write failed: ${e.message ?: "io error"}")
+                        return@Thread
+                    }
+                }
+                Thread.sleep(CNXN_FINAL_WAIT_MS)
+                if (running.get() && !cnxnReceived) {
+                    stop("watchdog: no CNXN from head unit after ${CNXN_TOTAL_TIMEOUT_MS / 1000}s")
+                }
+            } catch (_: InterruptedException) {
+            }
+        }, "AdbTransport-watchdog").also {
+            it.isDaemon = true
+            it.start()
+        }
+    }
+
     private fun readLoop() {
         // 16 KB = the accessory driver's bulk buffer; the probe that worked live used this size.
         val buffer = ByteArray(16 * 1024)
         var pending = ByteArray(0)
-        var reason = "eof"
+        var reason = "read failed: end of stream"
         try {
             while (running.get()) {
                 val n = conn.input.read(buffer)
                 if (n < 0) break
                 if (n == 0) continue
                 pending += buffer.copyOfRange(0, n)
-                while (true) {
-                    while (pending.size >= 24 && !headerValid(pending)) pending = pending.copyOfRange(1, pending.size)
-                    if (pending.size < 24) break
-                    val hb = ByteBuffer.wrap(pending, 0, 24).order(ByteOrder.LITTLE_ENDIAN)
-                    val len = hb.getInt(12)
-                    if (len < 0 || pending.size < 24 + len) break
-                    val payload = pending.copyOfRange(24, 24 + len)
-                    handlePacket(hb.getInt(0), hb.getInt(4), hb.getInt(8), payload)
-                    pending = pending.copyOfRange(24 + len, pending.size)
+                var offset = 0
+                while (offset + 24 <= pending.size) {
+                    if (!headerValid(pending, offset)) {
+                        offset++
+                        continue
+                    }
+                    val hb = ByteBuffer.wrap(pending, offset, 24).order(ByteOrder.LITTLE_ENDIAN)
+                    val len = hb.getInt(offset + 12)
+                    if (!isPayloadLengthValid(len)) {
+                        // Corrupted or accidental magic match: advance past header byte to resync.
+                        offset++
+                        continue
+                    }
+                    if (pending.size - offset < 24 + len) break
+                    val payload = pending.copyOfRange(offset + 24, offset + 24 + len)
+                    handlePacket(hb.getInt(offset), hb.getInt(offset + 4), hb.getInt(offset + 8), payload)
+                    offset += 24 + len
+                }
+                if (offset > 0) {
+                    pending = if (offset >= pending.size) EMPTY else pending.copyOfRange(offset, pending.size)
                 }
             }
         } catch (e: IOException) {
-            reason = e.message ?: "io error"
+            reason = formatReadFailure(e)
         } catch (e: Exception) {
             Log.e(TAG, "readLoop crashed", e)
-            reason = "crash: ${e.message}"
+            reason = "read failed: crash ${e.message}"
         }
         stop(reason)
     }
@@ -196,6 +242,9 @@ class AdbTransport(
     private fun handlePacket(cmd: Int, arg0: Int, arg1: Int, payload: ByteArray) {
         when (cmd) {
             CMD_CNXN -> {
+                cnxnReceived = true
+                watchdogThread?.interrupt()
+                watchdogThread = null
                 // Values per libjadbd TransportBase::handleConn (claude/roadmap.md).
                 val isNew = (arg0 == VERSION || arg0 == VERSION_SKIP_CHECKSUM) && arg1 != 0x1000
                 maxData = if (isNew) arg1 else 4096
@@ -257,13 +306,15 @@ class AdbTransport(
             }
         } catch (e: IOException) {
             logger.log("write failed: ${e.message}")
-            Thread { stop("write failed: ${e.message}") }.start()
+            if (running.get()) {
+                Thread { stop("write failed: ${e.message}") }.start()
+            }
         }
     }
 
-    private fun headerValid(b: ByteArray): Boolean {
-        val bb = ByteBuffer.wrap(b, 0, 24).order(ByteOrder.LITTLE_ENDIAN)
-        return bb.getInt(20) == bb.getInt(0) xor -1
+    private fun headerValid(b: ByteArray, offset: Int = 0): Boolean {
+        val bb = ByteBuffer.wrap(b, offset, 24).order(ByteOrder.LITTLE_ENDIAN)
+        return bb.getInt(offset + 20) == bb.getInt(offset) xor -1
     }
 
     private fun ascii(b: ByteArray) = String(b, Charsets.US_ASCII)
@@ -272,8 +323,17 @@ class AdbTransport(
         private const val TAG = "AdbTransport"
         private const val VERSION = 0x01000000
         private const val VERSION_SKIP_CHECKSUM = 0x01000001
+        internal const val MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
+        private val CNXN_RETRY_DELAYS_MS = longArrayOf(3_000L, 3_000L)
+        private const val CNXN_FINAL_WAIT_MS = 6_000L
+        private const val CNXN_TOTAL_TIMEOUT_MS = 12_000L
         private val EMPTY = ByteArray(0)
         private val BANNER = "device::ro.product.name=jadbd".toByteArray(Charsets.US_ASCII)
+
+        internal fun isPayloadLengthValid(len: Int): Boolean = len in 0..MAX_PAYLOAD_BYTES
+
+        internal fun formatReadFailure(e: IOException?): String =
+            "read failed: ${e?.message?.takeIf { it.isNotBlank() } ?: "io error"}"
 
         private fun cmd(s: String) = s[0].code or (s[1].code shl 8) or (s[2].code shl 16) or (s[3].code shl 24)
         val CMD_CNXN = cmd("CNXN")

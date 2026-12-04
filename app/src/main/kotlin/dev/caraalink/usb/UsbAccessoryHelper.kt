@@ -13,6 +13,7 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import dev.caraalink.connection.ConnectionPhase
 import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.service.UsbLinkForegroundService
@@ -72,13 +73,12 @@ object UsbAccessoryHelper {
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != ACTION_USB_PERMISSION) return
-            @Suppress("DEPRECATION")
-            val accessory = intent.getParcelableExtra<UsbAccessory>(UsbManager.EXTRA_ACCESSORY)
+            val accessory = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)
                 ?: (context.getSystemService(Context.USB_SERVICE) as? UsbManager)?.accessoryList?.firstOrNull()
             val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
             Log.i(TAG, "USB permission result granted=$granted accessory=${accessory?.manufacturer}/${accessory?.model}")
             if (granted && accessory != null) {
-                startUsbSession(context, accessory)
+                startUsbSession(context, accessory, forceRestart = false)
             } else if (!granted) {
                 ConnectionStateHolder.update {
                     it.copy(phase = ConnectionPhase.ERROR, lastError = "USB accessory permission denied")
@@ -154,7 +154,7 @@ object UsbAccessoryHelper {
             ?: return UsbConnectResult.NoAccessory(status.usbDevicesCount)
 
         if (usbManager.hasPermission(target)) {
-            startUsbSession(context, target)
+            startUsbSession(context, target, forceRestart = true)
             return UsbConnectResult.Started(target)
         }
 
@@ -172,19 +172,29 @@ object UsbAccessoryHelper {
 
     /** Auto-attaches silently if a permitted USB accessory is already connected when the app opens. */
     fun startIfPermittedAccessoryPresent(context: Context): Boolean {
+        if (UsbLinkForegroundService.isUsbSessionActiveOrStarting()) return true
         val status = inspectPort(context)
         val first = status.firstAccessory ?: return false
         if (!status.hasPermissionForFirst) return false
-        startUsbSession(context, first)
-        return true
+        return startUsbSession(context, first, forceRestart = false)
     }
 
-    fun startUsbSession(context: Context, accessory: UsbAccessory) {
+    fun startUsbSession(
+        context: Context,
+        accessory: UsbAccessory,
+        forceRestart: Boolean = true,
+    ): Boolean {
         val appCtx = context.applicationContext
         val serviceIntent = Intent(appCtx, UsbLinkForegroundService::class.java)
             .setAction(UsbLinkForegroundService.ACTION_START_SESSION)
             .putExtra(UsbManager.EXTRA_ACCESSORY, accessory)
-        ContextCompat.startForegroundService(appCtx, serviceIntent)
+            .putExtra(UsbLinkForegroundService.EXTRA_FORCE_RESTART, forceRestart)
+        return runCatching {
+            ContextCompat.startForegroundService(appCtx, serviceIntent)
+            true
+        }.onFailure {
+            Log.w(TAG, "Unable to start USB foreground service (${it.javaClass.simpleName}): ${it.message}")
+        }.getOrDefault(false)
     }
 
     private fun ensurePermissionReceiver(appContext: Context) {

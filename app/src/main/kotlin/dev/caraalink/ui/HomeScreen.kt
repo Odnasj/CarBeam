@@ -168,7 +168,7 @@ private fun retryWireless(context: Context, connection: ConnectionSnapshot) {
 }
 
 private fun stopLink(context: Context) {
-    context.startService(Intent(context, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_STOP))
+    UsbLinkForegroundService.stopIfRunning(context)
 }
 
 @Composable
@@ -748,7 +748,13 @@ fun HomeScreen(
                             },
                             highlighted = (carConnected && connection.link == CarLink.CABLE) || usbPort.hasAccessory,
                             tag = "home_connect_usb_button",
-                            onClick = openUsbConnect,
+                            onClick = {
+                                if (carConnected && connection.link == CarLink.CABLE) {
+                                    showUsbSheet = true
+                                } else {
+                                    openUsbConnect()
+                                }
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),

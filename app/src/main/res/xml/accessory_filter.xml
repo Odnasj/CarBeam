@@ -14,6 +14,10 @@
         manufacturer="Carbit"
         model="CarbitDriverOversea" />
     <usb-accessory
+        manufacturer="Carbit" />
+    <usb-accessory
         manufacturer="Neusoft"
         model="QDriveLink" />
+    <usb-accessory
+        manufacturer="Neusoft" />
 </resources>

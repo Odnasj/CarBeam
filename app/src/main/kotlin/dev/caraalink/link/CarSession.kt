@@ -51,6 +51,7 @@ class CarSession(
     }
 
     @Volatile private var released = false
+    @Volatile private var userStopped = false
 
     private val frameLock = Any()
     @Volatile private var dataStream: MirrorStream? = null
@@ -75,7 +76,7 @@ class CarSession(
                 accessoryModel = accessory.model, lastError = null)
         }
         features.start()
-        transport = if (accessory.manufacturer == QdTransport.MANUFACTURER) {
+        transport = if (accessory.manufacturer?.equals(QdTransport.MANUFACTURER, ignoreCase = true) == true) {
             QdTransport(conn, logger, this, ::onTransportClosed).also { it.start() }
         } else {
             AdbTransport(conn, logger, channels(), ::onTransportClosed).also { it.start() }
@@ -106,17 +107,29 @@ class CarSession(
     private fun onTransportClosed(reason: String) {
         Log.i(TAG, "transport closed: $reason")
         release()
-        ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = reason) }
+        if (userStopped || reason == REASON_USER_STOP) {
+            ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.DISCONNECTED, lastError = null) }
+        } else {
+            ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = reason) }
+        }
         onEnded(reason)
     }
 
     fun stop() {
-        transport?.stop("stopped by user") ?: release()
+        userStopped = true
+        val activeTransport = transport
+        if (activeTransport != null) {
+            activeTransport.stop(REASON_USER_STOP)
+        } else {
+            release()
+            ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.DISCONNECTED, lastError = null) }
+        }
     }
 
     private fun release() {
         released = true
         aaWatchdog.removeCallbacksAndMessages(null)
+        watchdog.removeCallbacksAndMessages(null)
         pollThread?.interrupt()
         pollThread = null
         AndroidAutoServer.cancelNeedsTap(context)
@@ -529,6 +542,10 @@ class CarSession(
     // --- MirrorHost ---
 
     override fun onCaptureConfig(config: CaptureConfig) {
+        if (config.encodeWidth <= 0 || config.encodeHeight <= 0) {
+            logger.log("ignoring invalid capture size ${config.encodeWidth}x${config.encodeHeight}")
+            return
+        }
         val previous = this.config
         this.config = config
         CarScreenInfo.update(config.width, config.height)
@@ -551,11 +568,13 @@ class CarSession(
         }
         lastBitRate = bitRate
         encoder?.release()
+        encoder = null
         val enc = CarVideoEncoder(config.encodeWidth, config.encodeHeight, fps, bitRate, ::onEncodedFrame, logger::log)
         try {
             enc.start()
         } catch (e: Exception) {
             logger.log("encoder start failed: $e")
+            runCatching { enc.release() }
             return
         }
         synchronized(frameLock) {
@@ -763,6 +782,7 @@ class CarSession(
 
     companion object {
         private const val TAG = "CarSession"
+        private const val REASON_USER_STOP = "stopped by user"
         private const val APPSTATUS_BACKGROUND = 0x20030
         private const val MAX_PULL_QUEUE = 2
         private const val ENCODER_STALL_MS = 200L

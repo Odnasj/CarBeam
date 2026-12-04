@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.caraalink.R
+import dev.caraalink.connection.CarLink
+import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.ui.theme.CarBeamThemeTokens
 import dev.caraalink.usb.UsbAccessoryHelper
 import dev.caraalink.usb.UsbConnectResult
@@ -54,6 +57,31 @@ fun UsbConnectSheet(
     val context = LocalContext.current
     val colors = CarBeamThemeTokens.colors
     var portStatus by remember { mutableStateOf(UsbAccessoryHelper.inspectPort(context)) }
+    var connection by remember { mutableStateOf(ConnectionStateHolder.snapshot) }
+    val wasInitiallyConnected = remember {
+        ConnectionStateHolder.snapshot.link == CarLink.CABLE && ConnectionStateHolder.snapshot.phase.isCarConnected()
+    }
+
+    DisposableEffect(Unit) {
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val listener: (dev.caraalink.connection.ConnectionSnapshot) -> Unit = { snap ->
+            mainHandler.post { connection = snap }
+        }
+        ConnectionStateHolder.addListener(listener)
+        connection = ConnectionStateHolder.snapshot
+        onDispose {
+            ConnectionStateHolder.removeListener(listener)
+            mainHandler.removeCallbacksAndMessages(null)
+        }
+    }
+
+    val cableConnected = connection.link == CarLink.CABLE && connection.phase.isCarConnected()
+
+    LaunchedEffect(cableConnected) {
+        if (!wasInitiallyConnected && cableConnected) {
+            onDismiss()
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {

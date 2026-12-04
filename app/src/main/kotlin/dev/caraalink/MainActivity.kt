@@ -72,6 +72,8 @@ class MainActivity : AppCompatActivity() {
     private var supportPopup by mutableStateOf(false)
     // Set where the intent arrives (onCreate/onNewIntent), read in onResume: onStart runs before onNewIntent.
     private var carLaunchPending = false
+    // Avoids firing a second ACTION_START_SESSION from onStart() right after maybeAutoStartOnAttach() already started the service.
+    private var skipNextAutoUsbCheck = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -401,19 +403,30 @@ class MainActivity : AppCompatActivity() {
         if (intent?.action != UsbManager.ACTION_USB_ACCESSORY_ATTACHED) return
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (dev.caraalink.ui.isRepeatedAttach(recreated || fromRecents, dev.caraalink.connection.ConnectionStateHolder.snapshot)) return
-        @Suppress("DEPRECATION")
-        val accessory = intent.getParcelableExtra<UsbAccessory>(UsbManager.EXTRA_ACCESSORY) ?: return
+        val accessory = androidx.core.content.IntentCompat.getParcelableExtra(
+            intent,
+            UsbManager.EXTRA_ACCESSORY,
+            UsbAccessory::class.java,
+        ) ?: return
+        if (recreated || fromRecents) {
+            val usbManager = getSystemService(UsbManager::class.java)
+            val stillAttached = runCatching { usbManager?.accessoryList?.contains(accessory) == true }.getOrDefault(false)
+            if (!stillAttached) {
+                Log.i(TAG, "maybeAutoStartOnAttach: ignoring stale attach intent (recreated=$recreated fromRecents=$fromRecents)")
+                return
+            }
+        }
         Log.i(TAG, "maybeAutoStartOnAttach: launched via attach intent, starting car session")
-        val serviceIntent = Intent(this, UsbLinkForegroundService::class.java)
-            .setAction(UsbLinkForegroundService.ACTION_START_SESSION)
-            .putExtra(UsbManager.EXTRA_ACCESSORY, accessory)
-        startForegroundService(serviceIntent)
+        if (dev.caraalink.usb.UsbAccessoryHelper.startUsbSession(this, accessory, forceRestart = false)) {
+            skipNextAutoUsbCheck = true
+        }
     }
 
     // When the app is already running, picking it in the USB chooser delivers
     // the attach intent here instead of onCreate.
     override fun onResume() {
         super.onResume()
+        skipNextAutoUsbCheck = false
         UsbLinkForegroundService.requestMicrophoneUpgradeIfRunning(this)
         UsbLinkForegroundService.requestLocationUpgradeIfRunning(this)
         val helped = AppSettings.supportHelped(this)
@@ -430,7 +443,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        val justHandledAttach = skipNextAutoUsbCheck
+        skipNextAutoUsbCheck = false
         val snap = dev.caraalink.connection.ConnectionStateHolder.snapshot
+        if (justHandledAttach) return
         if (snap.link == dev.caraalink.connection.CarLink.NONE &&
             !snap.phase.isCarConnected() &&
             dev.caraalink.usb.UsbAccessoryHelper.startIfPermittedAccessoryPresent(this)

@@ -55,7 +55,7 @@ class CarBeamTileService : TileService() {
             snap.wireless == WirelessPhase.RECONNECTING
 
         if (busy) {
-            startService(Intent(this, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_STOP))
+            UsbLinkForegroundService.stopIfRunning(this)
             return
         }
 
