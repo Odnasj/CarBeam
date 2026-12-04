@@ -1,6 +1,10 @@
 # Vistas previas de la pantalla del auto (CarBeam)
 
-1. **Inicio — Oscuro Obsidiana (Curva estilo Tesla)**: `docs/previews/inicio_obsidian.jpg`
-2. **Inicio — Claro Limpio (Recta de día)**: `docs/previews/inicio_clarity.jpg`
-3. **Widgets — Cobalto Pro (Estudio 360° limpio)**: `docs/previews/widgets_cobalt.jpg`
-4. **Apps — Esmeralda Pro (Cuadrícula 5×2)**: `docs/previews/apps_emerald.jpg`
+Las pestañas de la consola proyectada en la pantalla del vehículo (**Inicio | Widgets | Motor | Apps**) se adaptan a los 4 temas visuales integrados (**Claro Limpio**, **Oscuro Obsidiana**, **Cobalto Pro**, **Esmeralda Pro**):
+
+1. **Inicio — Oscuro Obsidiana (Curva estilo Tesla + HUD ECU/GPS + Viaje en vivo)**: `docs/previews/inicio_obsidian.jpg`
+2. **Inicio — Claro Limpio (Recta de día con silueta trasera Geely 360°)**: `docs/previews/inicio_clarity.jpg`
+3. **Widgets — Cobalto Pro (Tarjetas Bento + Estudio 360° y selección de pintura)**: `docs/previews/widgets_cobalt.jpg`
+4. **Apps — Esmeralda Pro (Cuadrícula simétrica 5×2 + Web Theater)**: `docs/previews/apps_emerald.jpg`
+
+> **Nota sobre la pestaña Motor (OBD-II):** La pestaña **Motor** aparece automáticamente entre *Widgets* y *Apps* cuando configuras o conectas un adaptador OBD-II ELM327 (Bluetooth Clásico o BLE). Si no hay adaptador OBD conectado, se oculta automáticamente y la app usa **GPS** sin estorbar la vista de conducción.

@@ -309,6 +309,7 @@ fun SetupScreen(
                                     ) {
                                         FeatureTag(R.string.module_profiles, colors.accent)
                                         FeatureTag(R.string.module_streaming, colors.info)
+                                        FeatureTag(R.string.diagnostics_obd_title, colors.success)
                                         FeatureTag(R.string.module_diagnostics, colors.success)
                                         FeatureTag(R.string.bug_report_title, colors.warning)
                                     }

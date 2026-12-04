@@ -1,0 +1,708 @@
+package dev.caraalink.video
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.content.res.ResourcesCompat
+import dev.caraalink.R
+import dev.caraalink.audio.AudioOutputTarget
+import dev.caraalink.audio.CarAudioRouter
+import dev.caraalink.cockpit.CockpitTelemetryState
+import dev.caraalink.cockpit.SpeedSource
+import dev.caraalink.settings.AppSettings
+import dev.caraalink.ui.car3d.Car3DStageView
+import dev.caraalink.ui.car3d.CarPaintColor
+import dev.caraalink.ui.car3d.GeelyOfficial360View
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * Modular car-display `Inicio` pane:
+ * - Tesla-inspired perspective highway & curved-lane visualization with rear-chase official Geely car
+ * - Clean loading spinner (no generic 3D car flash while official 360° loads)
+ * - Live speed HUD with ECU/GPS source indicator, red speed-limit alert, and compact live trip pill
+ * - Right stacked quick cards (Time+Weather, crisp vector Media+BT Audio, Open Android Auto CTA)
+ */
+class CarCockpitInicioPane(
+    private val context: Context,
+    portrait: Boolean,
+    private val onOpenModelPicker: () -> Unit,
+    private val onRefreshWeather: () -> Unit,
+    private val onToggleAudioRoute: () -> Unit,
+    private val onOpenAa: () -> Unit,
+    private val onTogglePreview: (Boolean) -> Unit,
+    private val onMotionFrame: (effSpeed: Int, smoothedCurve: Float, moving: Boolean) -> Unit,
+) {
+    private val outfitTypeface: Typeface by lazy {
+        ResourcesCompat.getFont(context, R.font.outfit) ?: Typeface.DEFAULT_BOLD
+    }
+    private val jakartaTypeface: Typeface by lazy {
+        ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) ?: Typeface.DEFAULT
+    }
+
+    private var palette: CockpitPalette = CockpitThemes.resolvePalette(context)
+
+    val rootView: View
+    val roadView: CarTeslaRoadView
+    val car3dView: Car3DStageView
+    val official360View: GeelyOfficial360View
+    val carImage: ImageView
+    private val loadingContainer: LinearLayout
+    private val loadingSpinner: ProgressBar
+
+    private val roadCard: FrameLayout
+    private val speedValue: TextView
+    private val speedUnitView: TextView
+    private val speedLimitBadge: TextView
+    private val sourceBadge: TextView
+    private val motionBadge: TextView
+    private val previewBadge: TextView
+    private val carModelChip: TextView
+    private val previewBtn: TextView
+    private val tripBadge: TextView
+
+    private val summaryCard: LinearLayout
+    private val clockView: TextView
+    private val dateView: TextView
+    private val weatherEmblem: WeatherEmblemView
+    private val weatherTemp: TextView
+    private val weatherDesc: TextView
+
+    private val mediaCard: LinearLayout
+    private val mediaTitle: TextView
+    private val mediaArtist: TextView
+    private val equalizer: EqualizerBarsView
+    private val prevBtnFrame: FrameLayout
+    private val prevBtnIcon: ImageView
+    private val playPauseBtnFrame: FrameLayout
+    private val playPauseBtnIcon: ImageView
+    private val nextBtnFrame: FrameLayout
+    private val nextBtnIcon: ImageView
+    private val btPill: TextView
+    private val openAaBtn: TextView
+
+    private var previewActive = false
+
+    init {
+        roadCard = FrameLayout(context).apply {
+            clipToOutline = true
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+        }
+
+        roadView = CarTeslaRoadView(context).apply {
+            onMotionFrameListener = { effSpeed, smoothedCurve, moving ->
+                onMotionFrame(effSpeed, smoothedCurve, moving)
+            }
+        }
+        roadCard.addView(roadView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val initialPaint = CarPaintColor.fromKey(AppSettings.carPaintColorKey(context))
+        car3dView = Car3DStageView(context).apply {
+            paintColor = initialPaint
+            lightsOn = true
+            drivingChaseMode = true
+            isClickable = false
+            isFocusable = false
+            visibility = View.GONE
+        }
+        official360View = GeelyOfficial360View(context).apply {
+            paintColor = initialPaint
+            chaseDriveMode = true
+            showBadge = false
+            visibility = View.GONE
+        }
+        carImage = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            visibility = View.GONE
+        }
+        loadingContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        loadingSpinner = ProgressBar(context).apply { isIndeterminate = true }
+        loadingContainer.addView(loadingSpinner, LinearLayout.LayoutParams(dp(40), dp(40)))
+
+        val carSlot = FrameLayout(context)
+        carSlot.addView(car3dView, FrameLayout.LayoutParams(dp(230), dp(148), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        carSlot.addView(official360View, FrameLayout.LayoutParams(dp(256), dp(164), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        carSlot.addView(carImage, FrameLayout.LayoutParams(dp(226), dp(144), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        carSlot.addView(loadingContainer, FrameLayout.LayoutParams(dp(230), dp(148), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+
+        roadCard.addView(
+            carSlot,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                bottomMargin = dp(38)
+            },
+        )
+
+        // Top HUD Strip
+        val topHud = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+            setPadding(dp(16), dp(12), dp(16), dp(8))
+        }
+        val speedCluster = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val speedNumRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+        }
+        speedValue = TextView(context).apply {
+            text = "--"
+            textSize = 40f
+            typeface = outfitTypeface
+            includeFontPadding = false
+            maxLines = 1
+        }
+        speedUnitView = TextView(context).apply {
+            text = context.getString(R.string.cockpit_speed_unit_kmh)
+            textSize = 12f
+            typeface = jakartaTypeface
+        }
+        speedLimitBadge = TextView(context).apply {
+            textSize = 10f
+            typeface = outfitTypeface
+            visibility = View.GONE
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+        }
+        speedNumRow.addView(speedValue)
+        speedNumRow.addView(speedUnitView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(5)
+            bottomMargin = dp(5)
+        })
+        speedNumRow.addView(speedLimitBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(8)
+            bottomMargin = dp(6)
+        })
+
+        val badgeRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        motionBadge = TextView(context).apply {
+            text = context.getString(R.string.cockpit_road_parked)
+            textSize = 11f
+            typeface = outfitTypeface
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+        }
+        sourceBadge = TextView(context).apply {
+            textSize = 10f
+            typeface = outfitTypeface
+            setPadding(dp(7), dp(3), dp(7), dp(3))
+            visibility = View.GONE
+        }
+        previewBadge = TextView(context).apply {
+            text = context.getString(R.string.cockpit_road_preview_badge)
+            textSize = 10f
+            typeface = outfitTypeface
+            setPadding(dp(7), dp(3), dp(7), dp(3))
+            visibility = View.GONE
+        }
+        badgeRow.addView(motionBadge)
+        badgeRow.addView(sourceBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(6)
+        })
+        badgeRow.addView(previewBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(6)
+        })
+
+        speedCluster.addView(speedNumRow)
+        speedCluster.addView(badgeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(4)
+        })
+
+        carModelChip = TextView(context).apply {
+            textSize = 11f
+            typeface = outfitTypeface
+            gravity = Gravity.CENTER
+            minHeight = dp(40)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onOpenModelPicker() }
+        }
+
+        topHud.addView(speedCluster, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        topHud.addView(carModelChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        roadCard.addView(topHud, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+
+        // Bottom-left Preview button & Bottom-right Live Trip pill
+        previewBtn = TextView(context).apply {
+            text = context.getString(R.string.cockpit_preview_drive)
+            textSize = 12f
+            typeface = outfitTypeface
+            gravity = Gravity.CENTER
+            minHeight = dp(44)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                previewActive = !previewActive
+                roadView.previewEnabled = previewActive
+                applyPreviewButtonStyle()
+                onTogglePreview(previewActive)
+            }
+        }
+        roadCard.addView(
+            previewBtn,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
+                leftMargin = dp(14)
+                bottomMargin = dp(12)
+            },
+        )
+
+        tripBadge = TextView(context).apply {
+            textSize = 11f
+            typeface = jakartaTypeface
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+        }
+        roadCard.addView(
+            tripBadge,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
+                rightMargin = dp(14)
+                bottomMargin = dp(14)
+            },
+        )
+
+        // Right Quick Stack
+        val quickStack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+        summaryCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onRefreshWeather() }
+        }
+        val clockCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        clockView = TextView(context).apply {
+            text = "--:--"
+            textSize = 30f
+            typeface = outfitTypeface
+            includeFontPadding = false
+            maxLines = 1
+        }
+        dateView = TextView(context).apply {
+            textSize = 12f
+            typeface = jakartaTypeface
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        clockCol.addView(clockView)
+        clockCol.addView(dateView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+
+        val weatherCluster = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        weatherEmblem = WeatherEmblemView(context)
+        val weatherTextCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        weatherTemp = TextView(context).apply {
+            text = "--°"
+            textSize = 22f
+            typeface = outfitTypeface
+            includeFontPadding = false
+            maxLines = 1
+        }
+        weatherDesc = TextView(context).apply {
+            textSize = 11f
+            typeface = jakartaTypeface
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        weatherTextCol.addView(weatherTemp)
+        weatherTextCol.addView(weatherDesc)
+        weatherCluster.addView(weatherEmblem, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(8) })
+        weatherCluster.addView(weatherTextCol)
+
+        summaryCard.addView(clockCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(10) })
+        summaryCard.addView(weatherCluster)
+
+        // Media + BT Audio Card with Crisp Vector Buttons
+        mediaCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val mediaTop = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val mediaTitles = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        mediaTitle = TextView(context).apply {
+            textSize = 14f
+            typeface = outfitTypeface
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        mediaArtist = TextView(context).apply {
+            textSize = 11f
+            typeface = jakartaTypeface
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        mediaTitles.addView(mediaTitle)
+        mediaTitles.addView(mediaArtist)
+
+        equalizer = EqualizerBarsView(context)
+        mediaTop.addView(mediaTitles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
+        mediaTop.addView(equalizer, LinearLayout.LayoutParams(dp(26), dp(20)))
+
+        val mediaBtns = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val (prevF, prevI) = vectorTransportBtn(R.drawable.ic_skip_previous, context.getString(R.string.cockpit_media_prev)) {
+            CarAudioRouter.dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+        }
+        prevBtnFrame = prevF
+        prevBtnIcon = prevI
+
+        val (playF, playI) = vectorTransportBtn(R.drawable.ic_play_arrow, context.getString(R.string.cockpit_media_play_pause)) {
+            if (!CarMediaBridge.sendWebCommand(WebMediaCommand.PLAY_PAUSE)) {
+                CarAudioRouter.dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            }
+        }
+        playPauseBtnFrame = playF
+        playPauseBtnIcon = playI
+
+        val (nextF, nextI) = vectorTransportBtn(R.drawable.ic_skip_next, context.getString(R.string.cockpit_media_next)) {
+            CarAudioRouter.dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
+        }
+        nextBtnFrame = nextF
+        nextBtnIcon = nextI
+
+        mediaBtns.addView(prevBtnFrame, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) })
+        mediaBtns.addView(playPauseBtnFrame, LinearLayout.LayoutParams(0, dp(48), 1.2f).apply { rightMargin = dp(6) })
+        mediaBtns.addView(nextBtnFrame, LinearLayout.LayoutParams(0, dp(48), 1f))
+
+        btPill = TextView(context).apply {
+            textSize = 12f
+            typeface = outfitTypeface
+            gravity = Gravity.CENTER
+            minHeight = dp(38)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onToggleAudioRoute() }
+        }
+
+        mediaCard.addView(mediaTop)
+        mediaCard.addView(mediaBtns, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10)
+            bottomMargin = dp(10)
+        })
+        mediaCard.addView(btPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        openAaBtn = TextView(context).apply {
+            text = context.getString(R.string.cockpit_open_aa_cta)
+            textSize = 15f
+            typeface = outfitTypeface
+            gravity = Gravity.CENTER
+            minHeight = dp(52)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onOpenAa() }
+        }
+
+        quickStack.addView(summaryCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        quickStack.addView(mediaCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { bottomMargin = dp(10) })
+        quickStack.addView(openAaBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        rootView = if (portrait) {
+            val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
+            val stack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            stack.addView(roadCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250)).apply { bottomMargin = dp(10) })
+            stack.addView(quickStack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            scroll.addView(stack)
+            scroll
+        } else {
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(roadCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.58f).apply { rightMargin = dp(12) })
+                addView(quickStack, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f))
+            }
+        }
+    }
+
+    fun applyPalette(newPalette: CockpitPalette) {
+        palette = newPalette
+        roadCard.background = GradientDrawable().apply {
+            setColor(palette.cardSurface)
+            setStroke(2, palette.cardBorder)
+            cornerRadius = dp(24).toFloat()
+        }
+        roadView.palette = palette
+        loadingSpinner.indeterminateTintList = ColorStateList.valueOf(palette.accent)
+        speedUnitView.setTextColor(palette.textSecondary)
+        motionBadge.setTextColor(palette.accent)
+        motionBadge.background = GradientDrawable().apply {
+            setColor(palette.accentSoft)
+            setStroke(1, palette.accent)
+            cornerRadius = dp(10).toFloat()
+        }
+        previewBadge.setTextColor(palette.ctaText)
+        previewBadge.background = GradientDrawable().apply {
+            setColor(palette.warning)
+            cornerRadius = dp(8).toFloat()
+        }
+        carModelChip.setTextColor(palette.textPrimary)
+        carModelChip.background = palette.glassCardDrawable(dp(14).toFloat(), elevated = true)
+        tripBadge.setTextColor(palette.textSecondary)
+        tripBadge.background = palette.glassCardDrawable(dp(12).toFloat(), elevated = true)
+        applyPreviewButtonStyle()
+
+        summaryCard.background = palette.glassCardDrawable(dp(22).toFloat())
+        clockView.setTextColor(palette.textPrimary)
+        dateView.setTextColor(palette.textSecondary)
+        weatherEmblem.palette = palette
+        weatherTemp.setTextColor(palette.textPrimary)
+        weatherDesc.setTextColor(palette.textSecondary)
+
+        mediaCard.background = palette.glassCardDrawable(dp(22).toFloat())
+        mediaTitle.setTextColor(palette.textPrimary)
+        mediaArtist.setTextColor(palette.textSecondary)
+        equalizer.palette = palette
+        styleTransportBtn(prevBtnFrame, prevBtnIcon, highlighted = false)
+        styleTransportBtn(playPauseBtnFrame, playPauseBtnIcon, highlighted = true)
+        styleTransportBtn(nextBtnFrame, nextBtnIcon, highlighted = false)
+
+        openAaBtn.background = GradientDrawable().apply {
+            setColor(palette.ctaBg)
+            cornerRadius = dp(18).toFloat()
+        }
+        openAaBtn.setTextColor(palette.ctaText)
+    }
+
+    fun setPreviewActive(active: Boolean) {
+        if (previewActive != active) {
+            previewActive = active
+            roadView.previewEnabled = active
+            applyPreviewButtonStyle()
+        }
+    }
+
+    fun applyPreviewButtonStyle() {
+        previewBtn.text = context.getString(
+            if (previewActive) R.string.cockpit_preview_stop else R.string.cockpit_preview_drive,
+        )
+        previewBtn.background = GradientDrawable().apply {
+            setColor(if (previewActive) palette.accent else palette.cardElevated)
+            setStroke(2, if (previewActive) palette.accent else palette.cardBorder)
+            cornerRadius = dp(14).toFloat()
+        }
+        previewBtn.setTextColor(if (previewActive) palette.ctaText else palette.textPrimary)
+    }
+
+    fun updateCarVisualStage(
+        hasCustomPhoto: Boolean,
+        customBitmap: Bitmap?,
+        hasOfficialFrame: Boolean,
+        isOfficialLoading: Boolean,
+    ) {
+        if (hasCustomPhoto && customBitmap != null) {
+            carImage.setImageBitmap(customBitmap)
+            carImage.visibility = View.VISIBLE
+            official360View.visibility = View.GONE
+            loadingContainer.visibility = View.GONE
+            car3dView.visibility = View.GONE
+        } else if (hasOfficialFrame) {
+            carImage.visibility = View.GONE
+            official360View.visibility = View.VISIBLE
+            loadingContainer.visibility = View.GONE
+            car3dView.visibility = View.GONE
+        } else if (isOfficialLoading) {
+            carImage.visibility = View.GONE
+            official360View.visibility = View.GONE
+            loadingContainer.visibility = View.VISIBLE
+            car3dView.visibility = View.GONE
+        } else {
+            carImage.visibility = View.GONE
+            official360View.visibility = View.GONE
+            loadingContainer.visibility = View.GONE
+            car3dView.visibility = View.VISIBLE
+        }
+    }
+
+    fun updateCarMotion(curvature: Float) {
+        val clamped = curvature.coerceIn(-1f, 1f)
+        car3dView.updateDrivingTurn(clamped)
+        official360View.updateDrivingTurn(clamped)
+        carImage.translationX = clamped * dp(10).toFloat()
+        carImage.rotationY = clamped * 8f
+    }
+
+    fun updateMotionHud(
+        speedKmh: Int?,
+        speedSource: SpeedSource,
+        curvature: Float,
+        moving: Boolean,
+        isPreview: Boolean,
+        hasLocationPermission: Boolean,
+        gpsEnabled: Boolean,
+    ) {
+        val speedUnit = AppSettings.speedUnit(context)
+        val convertedSpeed = speedKmh?.let { kmh ->
+            if (speedUnit == AppSettings.SpeedUnit.MPH) (kmh * 0.621371f).roundToInt() else kmh
+        }
+        val unitLabel = context.getString(
+            if (speedUnit == AppSettings.SpeedUnit.MPH) R.string.cockpit_speed_unit_mph else R.string.cockpit_speed_unit_kmh,
+        )
+        val speedLimit = AppSettings.speedAlertLimit(context)
+        val overLimit = !isPreview && convertedSpeed != null && speedLimit > 0 && convertedSpeed > speedLimit
+
+        speedValue.text = convertedSpeed?.toString() ?: "--"
+        speedValue.setTextColor(if (overLimit) palette.danger else palette.textPrimary)
+        speedUnitView.text = unitLabel
+
+        if (overLimit) {
+            speedLimitBadge.visibility = View.VISIBLE
+            speedLimitBadge.text = context.getString(R.string.cockpit_speed_limit_over, speedLimit, unitLabel)
+            speedLimitBadge.setTextColor(palette.ctaText)
+            speedLimitBadge.background = GradientDrawable().apply {
+                setColor(palette.danger)
+                cornerRadius = dp(8).toFloat()
+            }
+        } else {
+            speedLimitBadge.visibility = View.GONE
+        }
+
+        if (!isPreview && speedSource != SpeedSource.NONE) {
+            sourceBadge.visibility = View.VISIBLE
+            sourceBadge.text = context.getString(
+                if (speedSource == SpeedSource.ECU) R.string.cockpit_source_ecu else R.string.cockpit_source_gps,
+            )
+            val srcTint = if (speedSource == SpeedSource.ECU) palette.success else palette.textSecondary
+            sourceBadge.setTextColor(srcTint)
+            sourceBadge.background = GradientDrawable().apply {
+                setColor(palette.cardElevated)
+                setStroke(1, srcTint)
+                cornerRadius = dp(8).toFloat()
+            }
+        } else {
+            sourceBadge.visibility = View.GONE
+        }
+
+        val curveThresh = 0.14f
+        val statusRes = when {
+            !isPreview && speedSource != SpeedSource.ECU && !hasLocationPermission -> R.string.cockpit_gps_no_perm
+            !isPreview && speedSource != SpeedSource.ECU && !gpsEnabled -> R.string.cockpit_gps_off
+            curvature <= -curveThresh -> R.string.cockpit_road_turning_left
+            curvature >= curveThresh -> R.string.cockpit_road_turning_right
+            moving -> R.string.cockpit_road_cruising
+            else -> R.string.cockpit_road_parked
+        }
+        motionBadge.text = context.getString(statusRes)
+        previewBadge.visibility = if (isPreview) View.VISIBLE else View.GONE
+    }
+
+    fun refreshDynamicValues(
+        telemetry: CockpitTelemetryState,
+        modelChipText: String,
+        tempText: String,
+        weatherDescText: String,
+        weatherCondition: dev.caraalink.cockpit.WeatherCondition?,
+        trackTitle: String,
+        trackArtist: String,
+        isPlaying: Boolean,
+        audioTarget: AudioOutputTarget,
+        btDeviceName: String?,
+    ) {
+        carModelChip.text = modelChipText
+        clockView.text = telemetry.clockText.ifBlank { "--:--" }
+        dateView.text = telemetry.dateText
+        weatherEmblem.condition = weatherCondition
+        weatherTemp.text = tempText
+        weatherDesc.text = weatherDescText
+
+        mediaTitle.text = trackTitle
+        mediaArtist.text = trackArtist
+        equalizer.isPlaying = isPlaying
+        playPauseBtnIcon.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow)
+        equalizer.stepAnimation()
+
+        val speedUnit = AppSettings.speedUnit(context)
+        val distVal = if (speedUnit == AppSettings.SpeedUnit.MPH) telemetry.tripDistanceKm * 0.621371 else telemetry.tripDistanceKm
+        val distUnit = if (speedUnit == AppSettings.SpeedUnit.MPH) "mi" else "km"
+        val distStr = String.format(Locale.US, "%.1f %s", distVal, distUnit)
+        val dur = telemetry.tripDurationSec
+        val durStr = if (dur >= 3600L) {
+            String.format(Locale.US, "%dh %02dm", dur / 3600L, (dur % 3600L) / 60L)
+        } else {
+            String.format(Locale.US, "%02d:%02d", dur / 60L, dur % 60L)
+        }
+        val avgVal = if (speedUnit == AppSettings.SpeedUnit.MPH) (telemetry.tripAvgSpeedKmh * 0.621371f).roundToInt() else telemetry.tripAvgSpeedKmh
+        tripBadge.text = context.getString(R.string.cockpit_trip_summary, distStr, durStr, avgVal)
+
+        val btActive = audioTarget == AudioOutputTarget.BLUETOOTH_A2DP || audioTarget == AudioOutputTarget.BLUETOOTH_BLE
+        val btLabel = if (btActive) {
+            "BT · ${(btDeviceName ?: "Auto").take(14)}"
+        } else {
+            context.getString(R.string.cockpit_audio_speaker_short)
+        }
+        val btTint = if (btActive) palette.success else palette.warning
+        btPill.text = btLabel
+        btPill.setTextColor(btTint)
+        btPill.background = GradientDrawable().apply {
+            setColor(palette.cardElevated)
+            setStroke(2, btTint)
+            cornerRadius = dp(12).toFloat()
+        }
+    }
+
+    private fun vectorTransportBtn(
+        iconRes: Int,
+        desc: String,
+        onClick: () -> Unit,
+    ): Pair<FrameLayout, ImageView> {
+        val icon = ImageView(context).apply {
+            setImageResource(iconRes)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = desc
+        }
+        val frame = FrameLayout(context).apply {
+            minimumHeight = dp(48)
+            isClickable = true
+            isFocusable = true
+            contentDescription = desc
+            setOnClickListener { onClick() }
+            addView(icon, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        }
+        return frame to icon
+    }
+
+    private fun styleTransportBtn(frame: FrameLayout, icon: ImageView, highlighted: Boolean) {
+        frame.background = GradientDrawable().apply {
+            setColor(if (highlighted) palette.accentSoft else palette.cardElevated)
+            setStroke(2, if (highlighted) palette.accent else palette.cardBorder)
+            cornerRadius = dp(14).toFloat()
+        }
+        icon.imageTintList = ColorStateList.valueOf(if (highlighted) palette.accent else palette.textPrimary)
+    }
+
+    private fun dp(v: Int) = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics,
+    ).toInt()
+}

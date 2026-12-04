@@ -91,6 +91,7 @@ class UsbLinkForegroundService : Service() {
     private var wirelessTimeout: Runnable? = null
     private var reconnectUntil = 0L
     private var hasMicrophoneForegroundType = false
+    private var hasLocationForegroundType = false
 
     private var destroyed = false
 
@@ -165,6 +166,7 @@ class UsbLinkForegroundService : Service() {
                 beginWireless(target)
             }
             ACTION_UPGRADE_MICROPHONE -> maybeUpgradeForegroundWithMic()
+            ACTION_UPGRADE_LOCATION -> maybeUpgradeForegroundWithLocation()
             ACTION_STOP -> {
                 Log.i(TAG, "onStartCommand: ACTION_STOP")
                 stopping = true
@@ -281,13 +283,16 @@ class UsbLinkForegroundService : Service() {
             }
             return
         }
+        dev.caraalink.obd.ObdConnectionManager.startIfAutoConnectEnabled(this)
     }
 
     override fun onDestroy() {
         destroyed = true
         isServiceRunning = false
         hasMicrophoneForegroundType = false
+        hasLocationForegroundType = false
         handler.removeCallbacksAndMessages(null)
+        dev.caraalink.obd.ObdConnectionManager.disconnect()
         closeWireless(disconnect = true)
         session?.stop()
         session = null
@@ -341,34 +346,77 @@ class UsbLinkForegroundService : Service() {
         }
     }
 
+    private fun maybeUpgradeForegroundWithLocation() {
+        if (hasLocationForegroundType || stopping || destroyed) return
+        if (!hasAnyLocationPermission()) return
+        if (session == null && wirelessLink == null && pendingAccessory == null) return
+        val isWireless = ConnectionStateHolder.snapshot.link == CarLink.WIRELESS
+        try {
+            startForegroundWithMic(wireless = isWireless)
+        } catch (e: Exception) {
+            Log.w(TAG, "maybeUpgradeForegroundWithLocation skipped: ${e.message}")
+        }
+    }
+
     private fun startForegroundWithMic(wireless: Boolean = false) {
         val notification = buildNotification(ConnectionStateHolder.snapshot)
         val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        // Wi-Fi Direct scans count as location access up to Android 12, so a reconnect mid-drive needs this type.
-        val location = if (wireless && needsLocationForWifiDirect() && hasFineLocation()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+        val locGranted = hasAnyLocationPermission()
+        val locationType = if (locGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        } else {
+            0
+        }
+
         // The microphone type only exists from Android 11; on 10 it's an undeclared type and throws.
         if (micGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
-                startForeground(NOTIFICATION_ID, notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or location)
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                        locationType,
+                )
                 hasMicrophoneForegroundType = true
+                hasLocationForegroundType = locationType != 0
                 isServiceRunning = true
-                phoneLog.log("service started with microphone")
+                phoneLog.log("service started with microphone (location=${hasLocationForegroundType}, wireless=$wireless)")
                 return
             } catch (e: SecurityException) {
-                Log.w(TAG, "startForeground with microphone refused -- retrying connectedDevice only", e)
+                Log.w(TAG, "startForeground with microphone+location refused -- retrying fallback", e)
             }
         }
         hasMicrophoneForegroundType = false
+        if (locationType != 0) {
+            try {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or locationType,
+                )
+                hasLocationForegroundType = true
+                isServiceRunning = true
+                phoneLog.log("service started with connectedDevice+location (wireless=$wireless)")
+                return
+            } catch (e: SecurityException) {
+                Log.w(TAG, "startForeground with location refused -- retrying connectedDevice only", e)
+            }
+        }
+        hasLocationForegroundType = false
         isServiceRunning = true
-        phoneLog.log("service started without microphone (permission=$micGranted)")
-        startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or location)
+        phoneLog.log("service started without microphone/location (mic=$micGranted, loc=$locGranted)")
+        startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
     }
 
     private fun needsLocationForWifiDirect() = Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2
 
     private fun hasFineLocation() =
         checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun hasAnyLocationPermission() =
+        hasFineLocation() ||
+            checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     // --- wireless ---
 
@@ -410,6 +458,7 @@ class UsbLinkForegroundService : Service() {
                 phase = ConnectionPhase.DISCONNECTED, target = target)
         }
         startWirelessSession(fresh = true)
+        dev.caraalink.obd.ObdConnectionManager.startIfAutoConnectEnabled(this)
         wirelessLink = WirelessLink(this, wirelessLog, wirelessListener).also { it.scan() }
         armWirelessTimeout(SEARCH_TIMEOUT_MS) { endWireless(WirelessPhase.NOT_FOUND) }
     }
@@ -741,6 +790,7 @@ class UsbLinkForegroundService : Service() {
 
         const val ACTION_START_WIRELESS = "dev.caraalink.service.action.START_WIRELESS"
         const val ACTION_UPGRADE_MICROPHONE = "dev.caraalink.service.action.UPGRADE_MICROPHONE"
+        const val ACTION_UPGRADE_LOCATION = "dev.caraalink.service.action.UPGRADE_LOCATION"
         const val EXTRA_CAR_ADDRESS = "car_address"
         const val EXTRA_CAR_NAME = "car_name"
 
@@ -756,6 +806,22 @@ class UsbLinkForegroundService : Service() {
             runCatching {
                 ctx.startService(
                     Intent(ctx, UsbLinkForegroundService::class.java).setAction(ACTION_UPGRADE_MICROPHONE),
+                )
+            }
+        }
+
+        fun requestLocationUpgradeIfRunning(context: Context) {
+            if (!isServiceRunning) return
+            val ctx = context.applicationContext
+            val locGranted =
+                ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                    ctx.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!locGranted) return
+            runCatching {
+                ctx.startService(
+                    Intent(ctx, UsbLinkForegroundService::class.java).setAction(ACTION_UPGRADE_LOCATION),
                 )
             }
         }

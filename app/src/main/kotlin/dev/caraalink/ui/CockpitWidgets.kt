@@ -61,9 +61,11 @@ import dev.caraalink.audio.AudioRouteSnapshot
 import dev.caraalink.audio.CarAudioRouter
 import dev.caraalink.cockpit.CarWeatherRepository
 import dev.caraalink.cockpit.CockpitTelemetryMonitor
+import dev.caraalink.cockpit.SpeedSource
 import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.ConnectionSnapshot
 import dev.caraalink.diagnostics.PerfStats
+import dev.caraalink.obd.ObdConnectionManager
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.ui.theme.CarBeamThemeTokens
 import dev.caraalink.ui.theme.OutfitFontFamily
@@ -72,6 +74,7 @@ import dev.caraalink.video.CarMediaBridge
 import dev.caraalink.video.CarMediaState
 import dev.caraalink.video.WebMediaCommand
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 /**
  * EV Bento telemetry card: live GPS speed, digital clock, link & FPS status,
@@ -86,6 +89,7 @@ fun CockpitTelemetryRibbon(
     val colors = CarBeamThemeTokens.colors
     val monitor = remember(context) { CockpitTelemetryMonitor(context) }
     val telemetry by monitor.state.collectAsStateWithLifecycle()
+    val obd by ObdConnectionManager.state.collectAsStateWithLifecycle()
     val audioRoute by CarAudioRouter.state.collectAsStateWithLifecycle()
 
     DisposableEffect(monitor) {
@@ -123,6 +127,7 @@ fun CockpitTelemetryRibbon(
     )
 
     val trackBg = if (colors.isDark) colors.cardElevated else colors.canvas
+    val speedUnit = remember(perfTick) { AppSettings.speedUnit(context) }
 
     Column(
         modifier
@@ -137,7 +142,8 @@ fun CockpitTelemetryRibbon(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Live GPS speed tile
+            // Live ECU/GPS speed tile
+            val speedOk = telemetry.speedSource == SpeedSource.ECU || telemetry.hasLocationPermission
             Column(
                 Modifier
                     .weight(1.1f)
@@ -146,7 +152,7 @@ fun CockpitTelemetryRibbon(
                     .background(trackBg)
                     .border(
                         1.dp,
-                        if (telemetry.hasLocationPermission) colors.cardBorder else colors.warning.copy(alpha = 0.55f),
+                        if (speedOk) colors.cardBorder else colors.warning.copy(alpha = 0.55f),
                         RoundedCornerShape(14.dp),
                     )
                     .clickable {
@@ -157,7 +163,7 @@ fun CockpitTelemetryRibbon(
                                     Manifest.permission.ACCESS_COARSE_LOCATION,
                                 ),
                             )
-                        } else if (!telemetry.gpsEnabled) {
+                        } else if (!telemetry.gpsEnabled && telemetry.speedSource != SpeedSource.ECU) {
                             runCatching {
                                 context.startActivity(
                                     Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -168,7 +174,6 @@ fun CockpitTelemetryRibbon(
                     .padding(horizontal = 10.dp, vertical = 8.dp)
                     .testTag("cockpit_speed_tile"),
             ) {
-                val speedUnit = remember(perfTick) { AppSettings.speedUnit(context) }
                 val displaySpeed = telemetry.speedKmh?.let { kmh ->
                     if (speedUnit == AppSettings.SpeedUnit.MPH) (kmh * 0.621371f).toInt() else kmh
                 }
@@ -191,12 +196,17 @@ fun CockpitTelemetryRibbon(
                 }
                 Text(
                     when {
+                        telemetry.speedSource == SpeedSource.ECU -> stringResource(R.string.cockpit_source_ecu)
                         !telemetry.hasLocationPermission -> stringResource(R.string.cockpit_tap_gps)
                         !telemetry.gpsEnabled -> stringResource(R.string.cockpit_gps_off)
                         else -> stringResource(R.string.cockpit_gps_live)
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (telemetry.hasLocationPermission) colors.textSecondary else colors.warning,
+                    color = when {
+                        telemetry.speedSource == SpeedSource.ECU -> colors.success
+                        telemetry.hasLocationPermission -> colors.textSecondary
+                        else -> colors.warning
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -261,6 +271,63 @@ fun CockpitTelemetryRibbon(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+
+        // Compact live Trip Summary + optional OBD Engine badge
+        val tripDistValue = if (speedUnit == AppSettings.SpeedUnit.MPH) {
+            telemetry.tripDistanceKm * 0.621371
+        } else {
+            telemetry.tripDistanceKm
+        }
+        val distUnit = if (speedUnit == AppSettings.SpeedUnit.MPH) "mi" else "km"
+        val distText = String.format(Locale.US, "%.1f %s", tripDistValue, distUnit)
+        val durSec = telemetry.tripDurationSec
+        val durText = if (durSec >= 3600L) {
+            String.format(Locale.US, "%dh %02dm", durSec / 3600L, (durSec % 3600L) / 60L)
+        } else {
+            String.format(Locale.US, "%02d:%02d", durSec / 60L, durSec % 60L)
+        }
+        val avgDisplay = if (speedUnit == AppSettings.SpeedUnit.MPH) {
+            (telemetry.tripAvgSpeedKmh * 0.621371f).toInt()
+        } else {
+            telemetry.tripAvgSpeedKmh
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(trackBg)
+                .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                stringResource(R.string.cockpit_trip_label) + " · " +
+                    stringResource(R.string.cockpit_trip_summary, distText, durText, avgDisplay),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (obd.isConnected) {
+                val obdMini = listOfNotNull(
+                    obd.rpm?.let { "${it}rpm" },
+                    obd.coolantTempC?.let { "${it}°C" },
+                    obd.voltageV?.let { String.format(Locale.US, "%.1fV", it) },
+                ).joinToString(" · ")
+                if (obdMini.isNotBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        obdMini,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.success,
+                        maxLines = 1,
+                    )
+                }
             }
         }
 
@@ -470,7 +537,7 @@ fun CockpitNowPlayingBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TransportButton(
-                label = "⏮",
+                iconRes = R.drawable.ic_skip_previous,
                 contentDescription = stringResource(R.string.cockpit_media_prev),
                 tag = "cockpit_media_prev",
                 modifier = Modifier.weight(1f),
@@ -479,7 +546,11 @@ fun CockpitNowPlayingBar(
             }
 
             TransportButton(
-                label = if ((isWeb && mediaState.webPlaying) || (!isWeb && musicActive)) "⏸" else "▶",
+                iconRes = if ((isWeb && mediaState.webPlaying) || (!isWeb && musicActive)) {
+                    R.drawable.ic_pause
+                } else {
+                    R.drawable.ic_play_arrow
+                },
                 contentDescription = stringResource(R.string.cockpit_media_play_pause),
                 highlighted = true,
                 tag = "cockpit_media_play_pause",
@@ -493,7 +564,7 @@ fun CockpitNowPlayingBar(
             }
 
             TransportButton(
-                label = "⏭",
+                iconRes = R.drawable.ic_skip_next,
                 contentDescription = stringResource(R.string.cockpit_media_next),
                 tag = "cockpit_media_next",
                 modifier = Modifier.weight(1f),
@@ -540,7 +611,7 @@ fun CockpitNowPlayingBar(
 
 @Composable
 private fun TransportButton(
-    label: String,
+    iconRes: Int,
     contentDescription: String,
     tag: String,
     modifier: Modifier = Modifier,
@@ -562,11 +633,11 @@ private fun TransportButton(
             .semantics { this.contentDescription = contentDescription }
             .testTag(tag),
     ) {
-        Text(
-            label,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
+        Icon(
+            painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = if (highlighted) colors.accent else colors.textPrimary,
+            modifier = Modifier.size(22.dp),
         )
     }
 }

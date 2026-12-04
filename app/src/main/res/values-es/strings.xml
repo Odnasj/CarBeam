@@ -160,8 +160,8 @@
     <string name="setup_step2_tip">Toca Abrir Android Auto, baja hasta el final, pulsa 10 veces sobre Versión y acepta los ajustes de desarrollador.</string>
     <string name="setup_step3_tip">En ajustes de Android Auto, toca ⋮ arriba a la derecha y elige Start head unit server. CarBeam lo detecta automáticamente.</string>
     <string name="setup_step4_tip">Conecta el cable USB y elige CarBeam → Siempre, o usa Coches cercanos sin cable. Luego podrás guardar perfiles por auto desde Inicio.</string>
-    <string name="setup_step5_title">Personaliza, streaming y diagnóstico</string>
-    <string name="setup_step5_body">Ordena los módulos de tu pantalla, cambia perfiles de auto, proyecta streaming web y usa el diagnóstico rápido o reportes de falla locales.</string>
+    <string name="setup_step5_title">Cabina, OBD-II, Voz y Diagnóstico</string>
+    <string name="setup_step5_body">Personaliza tus módulos, explora la cabina estilo Tesla y estudio Geely 360°, vincula un adaptador OBD-II opcional para telemetría de Motor o ejecuta el Diagnóstico rápido.</string>
     <string name="setup_finish_home">Finalizar e ir al inicio</string>
 
     <string name="streaming_title">Streaming y Multimedia</string>
@@ -632,6 +632,7 @@
     <string name="cockpit_road_turning_left">GIRO IZQ</string>
     <string name="cockpit_road_turning_right">GIRO DER</string>
     <string name="cockpit_road_preview_badge">VISTA PREVIA</string>
+    <string name="cockpit_gps_no_perm">SIN PERMISO GPS</string>
     <string name="cockpit_open_aa_cta">Abrir Android Auto</string>
     <string name="cockpit_theme_cycle_desc">Cambiar tema de cabina</string>
     <string name="cockpit_voice_short">Voz</string>
@@ -671,4 +672,82 @@
     <string name="diagnostics_mic_test_ok">Audio detectado por %1$s (nivel %2$d%%)</string>
     <string name="diagnostics_mic_test_silent">Mic abierto (%1$s) con 0%% de audio — revisa silencio o BT</string>
     <string name="diagnostics_mic_test_fail">Error en prueba de mic: %1$s</string>
+
+    <string name="cockpit_tab_motor">Motor</string>
+    <string name="cockpit_source_ecu">ECU OBD</string>
+    <string name="cockpit_source_gps">GPS</string>
+    <string name="cockpit_trip_label">Viaje</string>
+    <string name="cockpit_trip_summary">%1$s · %2$s · Prom %3$d</string>
+    <string name="cockpit_trip_max">Máx %1$d %2$s</string>
+    <string name="cockpit_picker_paint_title">Color de pintura</string>
+
+    <string name="obd_settings_title">Adaptador OBD-II (ELM327)</string>
+    <string name="obd_settings_none">Sin configurar — lector Bluetooth Clásico o BLE</string>
+    <string name="obd_settings_connected_fmt">%1$s · Conectado (%2$s)</string>
+    <string name="obd_settings_configured_fmt">%1$s · %2$s</string>
+    <string name="obd_sheet_subtitle">Conecta un adaptador ELM327 Bluetooth Clásico o BLE para ver RPM, temperatura, voltaje y velocidad ECU.</string>
+    <string name="obd_scan_button">Buscar adaptadores</string>
+    <string name="obd_scanning">Buscando Bluetooth Clásico y BLE…</string>
+    <string name="obd_permission_needed">Permite acceso Bluetooth para buscar y conectar adaptadores OBD-II</string>
+    <string name="obd_permission_btn">Permitir Bluetooth</string>
+    <string name="obd_transport_label">Tipo de conexión</string>
+    <string name="obd_transport_auto">Auto</string>
+    <string name="obd_transport_classic">BT Clásico</string>
+    <string name="obd_transport_ble">BLE</string>
+    <string name="obd_auto_connect_title">Conectar OBD al iniciar el auto</string>
+    <string name="obd_auto_connect_desc">Inicia la lectura OBD automáticamente junto con Android Auto / Cabina</string>
+    <string name="obd_keep_tab_title">Mostrar siempre pestaña Motor en el auto</string>
+    <string name="obd_keep_tab_desc">Mantiene visible la pestaña Motor en la pantalla aunque no haya adaptador guardado</string>
+    <string name="obd_candidates_title">Adaptadores detectados</string>
+    <string name="obd_no_candidates">No se detectaron adaptadores OBD aún. Conecta tu ELM327 con ignición activa y toca Buscar.</string>
+    <string name="obd_badge_recommended">OBD Detectado</string>
+    <string name="obd_badge_bonded">Emparejado</string>
+    <string name="obd_connect_now">Conectar ahora</string>
+    <string name="obd_disconnect">Desconectar</string>
+    <string name="obd_forget">Olvidar adaptador</string>
+
+    <string name="obd_state_disconnected">En espera</string>
+    <string name="obd_state_connecting">Conectando OBD…</string>
+    <string name="obd_state_initializing">Iniciando ECU…</string>
+    <string name="obd_state_connected">ECU Activa</string>
+    <string name="obd_state_error">Adaptador en reposo / Error</string>
+    <string name="obd_sleep_hint">Ignición apagada o adaptador dormido. Los datos del motor volverán solos al encender.</string>
+    <string name="obd_reconnect_btn">Reconectar OBD</string>
+    <string name="obd_dtc_scan_btn">Escanear fallas</string>
+    <string name="obd_dtc_scanning">Leyendo Modo 03…</string>
+    <string name="obd_dtc_none">0 códigos de falla (MIL apagado)</string>
+    <string name="obd_dtc_mil_active">Check Engine (MIL) · %1$d código(s)</string>
+    <string name="obd_dtc_found_title">Códigos de falla (%1$d)</string>
+    <string name="obd_metric_rpm">Revoluciones</string>
+    <string name="obd_metric_speed">Velocidad ECU</string>
+    <string name="obd_metric_load">Carga motor</string>
+    <string name="obd_metric_throttle">Acelerador</string>
+    <string name="obd_metric_coolant">Refrigerante</string>
+    <string name="obd_metric_voltage">Batería</string>
+    <string name="obd_metric_fuel">Combustible</string>
+    <string name="obd_metric_intake">Aire admisión</string>
+    <string name="obd_metric_ambient">Temp. exterior</string>
+    <string name="obd_metric_oil">Temp. aceite</string>
+    <string name="obd_metric_map">Presión MAP</string>
+    <string name="obd_metric_maf">Flujo MAF</string>
+    <string name="obd_metric_fuel_rate">Consumo</string>
+    <string name="obd_metric_hybrid_soc">Batería HV</string>
+
+    <string name="adv_search_hint">Buscar ajuste…</string>
+    <string name="adv_trip_reset_title">Reiniciar resumen del viaje</string>
+    <string name="adv_trip_reset_done">Contadores del viaje reiniciados</string>
+    <string name="diagnostics_obd_title">Adaptador OBD-II del Motor</string>
+    <string name="diagnostics_obd_unconfigured">Opcional — toca para vincular ELM327 Clásico o BLE</string>
+    <string name="diagnostics_obd_configure">Configurar OBD</string>
+
+    <string name="about_highlights_title">Novedades en CarBeam v%1$s</string>
+    <string name="about_hl_cockpit">Cabina proyectada estilo Tesla (Inicio, Widgets, Motor, Apps) con resumen de viaje y alertas de velocidad</string>
+    <string name="about_hl_geely">Vista trasera Geely 360° oficial, selector de pintura y showroom 3D interactivo</string>
+    <string name="about_hl_obd">OBD-II ELM327 (BT Clásico y BLE): tacómetro RPM, sensores ECU y escaneo de códigos de falla DTC</string>
+    <string name="about_hl_voice">Comandos de voz manos libres con mic Bluetooth del auto y control remoto Web Theater</string>
+    <string name="about_hl_diag">Diagnóstico rápido, asistente anti-cierre Xiaomi/Redmi (MIUI/HyperOS) y exportación .zip</string>
+    <string name="help_obd_q">¿Cómo funciona la pestaña Motor / OBD-II?</string>
+    <string name="help_obd_a">Entra a Diagnóstico rápido → Adaptador OBD-II (o Ajustes avanzados) para emparejar tu lector ELM327 Bluetooth Clásico o BLE. Si no tienes adaptador, la pestaña Motor se oculta y se usa GPS sin estorbar.</string>
+    <string name="help_xiaomi_q">Desconexiones en Xiaomi, Redmi o POCO (MIUI / HyperOS)</string>
+    <string name="help_xiaomi_a">MIUI y HyperOS pueden cerrar enlaces en segundo plano al apagar la pantalla. Abre Diagnóstico rápido y toca el acceso directo de batería para activar Inicio automático y elegir "Sin restricciones".</string>
 </resources>

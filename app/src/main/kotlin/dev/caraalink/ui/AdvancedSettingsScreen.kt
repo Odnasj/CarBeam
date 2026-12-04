@@ -3,8 +3,7 @@ package dev.caraalink.ui
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,8 +17,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -33,6 +37,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,11 +50,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.preference.PreferenceManager
 import dev.caraalink.R
 import dev.caraalink.aa.AaReconnectBus
 import dev.caraalink.aa.AaServiceDiscovery
+import dev.caraalink.cockpit.CockpitTelemetryMonitor
 import dev.caraalink.diagnostics.DeveloperToolsActivity
+import dev.caraalink.obd.ObdConnectionManager
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.ui.theme.CarBeamThemeTokens
 import dev.caraalink.ui.theme.OutfitFontFamily
@@ -85,11 +93,23 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
     var version by remember { mutableIntStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
+    val expandedSections = remember {
+        mutableStateMapOf(
+            "video" to true,
+            "aa" to true,
+            "audio" to true,
+            "connection" to false,
+            "debug" to false,
+        )
+    }
     var picker by remember { mutableStateOf<ActivePicker?>(null) }
     var showProfilesSheet by remember { mutableStateOf(false) }
     var showOverscanDialog by remember { mutableStateOf(false) }
     var showHomeWorkDialog by remember { mutableStateOf(false) }
     var showBtAutoDialog by remember { mutableStateOf(false) }
+    var showObdSheet by remember { mutableStateOf(false) }
+    val obdState by ObdConnectionManager.state.collectAsStateWithLifecycle()
 
     fun notifyVideoChanged() {
         val reconnect = AaReconnectBus.onVideoSettingsChanged
@@ -210,72 +230,172 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
         ChoiceOption("mph", stringResource(R.string.cockpit_speed_unit_mph)),
     )
 
+    val obdAddr = remember(version) { AppSettings.obdDeviceAddress(context) }
+    val obdName = remember(version) { AppSettings.obdDeviceName(context) }
+    val obdTransport = remember(version) { AppSettings.obdTransportType(context) }
+    val telemetryMonitor = remember(context) { CockpitTelemetryMonitor(context) }
+    val telemetryState by telemetryMonitor.state.collectAsStateWithLifecycle()
+
+    val q = searchQuery.trim().lowercase()
+    fun matches(vararg labels: String): Boolean =
+        q.isEmpty() || labels.any { it.lowercase().contains(q) }
+    fun sectionVisible(key: String, vararg labels: String): Boolean =
+        if (q.isNotEmpty()) labels.any { it.lowercase().contains(q) } else expandedSections[key] != false
+
     SubScreen(stringResource(R.string.settings_advanced), onBack) {
-        SectionLabel(stringResource(R.string.adv_cat_video))
-        DashGroup {
-            val orientTitle = stringResource(R.string.adv_car_orientation)
-            ChoiceRow(
-                title = orientTitle,
-                valueLabel = orientOpts.firstOrNull { it.value == carOrient }?.label ?: carOrient,
-                onClick = { picker = ActivePicker.Choice("car_orientation", orientTitle, orientOpts, carOrient, true) },
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            singleLine = true,
+            placeholder = {
+                Text(stringResource(R.string.adv_search_hint), color = colors.textSecondary)
+            },
+            leadingIcon = {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.accent)
+            },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close), tint = colors.textSecondary)
+                    }
+                }
+            },
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = colors.cardSurface,
+                unfocusedContainerColor = colors.cardSurface,
+                focusedBorderColor = colors.accent,
+                unfocusedBorderColor = colors.cardBorder,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .testTag("adv_search_input"),
+        )
+
+        val videoTitle = stringResource(R.string.adv_cat_video)
+        val orientTitle = stringResource(R.string.adv_car_orientation)
+        val resTitle = stringResource(R.string.adv_resolution_mode)
+        val wTitle = stringResource(R.string.adv_custom_width)
+        val hTitle = stringResource(R.string.adv_custom_height)
+        val fpsTitle = stringResource(R.string.adv_frame_rate)
+        val bitrateTitle = stringResource(R.string.adv_bitrate)
+        val dpiAutoTitle = stringResource(R.string.adv_dpi_auto)
+        val dpiManualTitle = stringResource(R.string.adv_dpi_manual)
+        if (matches(videoTitle, orientTitle, resTitle, wTitle, hTitle, fpsTitle, bitrateTitle, dpiAutoTitle, dpiManualTitle)) {
+            CollapsibleSectionLabel(
+                text = videoTitle,
+                expanded = sectionVisible("video", orientTitle, resTitle, fpsTitle, bitrateTitle, dpiAutoTitle),
+                onToggle = { expandedSections["video"] = !(expandedSections["video"] ?: true) },
             )
-            DashDivider()
-            val resTitle = stringResource(R.string.adv_resolution_mode)
-            ChoiceRow(
-                title = resTitle,
-                valueLabel = resModeOpts.firstOrNull { it.value == resMode }?.label ?: resMode,
-                onClick = { picker = ActivePicker.Choice("video_resolution_mode", resTitle, resModeOpts, resMode, true) },
-            )
-            if (resMode == "custom") {
-                DashDivider()
-                val wTitle = stringResource(R.string.adv_custom_width)
-                ChoiceRow(
-                    title = wTitle,
-                    valueLabel = customW.ifBlank { "1920" },
-                    onClick = { picker = ActivePicker.Number("video_resolution_custom_width", wTitle, customW, true) },
-                )
-                DashDivider()
-                val hTitle = stringResource(R.string.adv_custom_height)
-                ChoiceRow(
-                    title = hTitle,
-                    valueLabel = customH.ifBlank { "720" },
-                    onClick = { picker = ActivePicker.Number("video_resolution_custom_height", hTitle, customH, true) },
-                )
-            }
-            DashDivider()
-            val fpsTitle = stringResource(R.string.adv_frame_rate)
-            ChoiceRow(
-                title = fpsTitle,
-                valueLabel = "$fps fps",
-                onClick = { picker = ActivePicker.Choice("video_frame_rate", fpsTitle, fpsOpts, fps, true) },
-            )
-            DashDivider()
-            val bitrateTitle = stringResource(R.string.adv_bitrate)
-            ChoiceRow(
-                title = bitrateTitle,
-                valueLabel = "$bitrate kbps",
-                onClick = { picker = ActivePicker.Number("video_bitrate_kbps", bitrateTitle, bitrate, false) },
-            )
-            DashDivider()
-            SwitchRow(
-                title = stringResource(R.string.adv_dpi_auto),
-                subtitle = stringResource(R.string.adv_dpi_current, activeConfig.density),
-                checked = dpiAuto,
-                onCheckedChange = { putBool("video_dpi_auto", it, true) },
-            )
-            if (!dpiAuto) {
-                DashDivider()
-                val dpiTitle = stringResource(R.string.adv_dpi_manual)
-                ChoiceRow(
-                    title = dpiTitle,
-                    valueLabel = "$dpiManual dpi",
-                    onClick = { picker = ActivePicker.Number("video_dpi_manual", dpiTitle, dpiManual, true) },
-                )
+            AnimatedVisibility(visible = sectionVisible("video", orientTitle, resTitle, wTitle, hTitle, fpsTitle, bitrateTitle, dpiAutoTitle, dpiManualTitle)) {
+                DashGroup {
+                    ChoiceRow(
+                        title = orientTitle,
+                        valueLabel = orientOpts.firstOrNull { it.value == carOrient }?.label ?: carOrient,
+                        onClick = { picker = ActivePicker.Choice("car_orientation", orientTitle, orientOpts, carOrient, true) },
+                    )
+                    DashDivider()
+                    ChoiceRow(
+                        title = resTitle,
+                        valueLabel = resModeOpts.firstOrNull { it.value == resMode }?.label ?: resMode,
+                        onClick = { picker = ActivePicker.Choice("video_resolution_mode", resTitle, resModeOpts, resMode, true) },
+                    )
+                    if (resMode == "custom") {
+                        DashDivider()
+                        ChoiceRow(
+                            title = wTitle,
+                            valueLabel = customW.ifBlank { "1920" },
+                            onClick = { picker = ActivePicker.Number("video_resolution_custom_width", wTitle, customW, true) },
+                        )
+                        DashDivider()
+                        ChoiceRow(
+                            title = hTitle,
+                            valueLabel = customH.ifBlank { "720" },
+                            onClick = { picker = ActivePicker.Number("video_resolution_custom_height", hTitle, customH, true) },
+                        )
+                    }
+                    DashDivider()
+                    ChoiceRow(
+                        title = fpsTitle,
+                        valueLabel = "$fps fps",
+                        onClick = { picker = ActivePicker.Choice("video_frame_rate", fpsTitle, fpsOpts, fps, true) },
+                    )
+                    DashDivider()
+                    ChoiceRow(
+                        title = bitrateTitle,
+                        valueLabel = "$bitrate kbps",
+                        onClick = { picker = ActivePicker.Number("video_bitrate_kbps", bitrateTitle, bitrate, false) },
+                    )
+                    DashDivider()
+                    SwitchRow(
+                        title = dpiAutoTitle,
+                        subtitle = stringResource(R.string.adv_dpi_current, activeConfig.density),
+                        checked = dpiAuto,
+                        onCheckedChange = { putBool("video_dpi_auto", it, true) },
+                    )
+                    if (!dpiAuto) {
+                        DashDivider()
+                        ChoiceRow(
+                            title = dpiManualTitle,
+                            valueLabel = "$dpiManual dpi",
+                            onClick = { picker = ActivePicker.Number("video_dpi_manual", dpiManualTitle, dpiManual, true) },
+                        )
+                    }
+                }
             }
         }
 
-        SectionLabel(stringResource(R.string.adv_cat_aa))
-        DashGroup {
+        val aaCatTitle = stringResource(R.string.adv_cat_aa)
+        val obdRowTitle = stringResource(R.string.obd_settings_title)
+        val resetTripTitle = stringResource(R.string.adv_trip_reset_title)
+        if (matches(
+                aaCatTitle,
+                obdRowTitle,
+                resetTripTitle,
+                stringResource(R.string.settings_day_night_title),
+                stringResource(R.string.cockpit_theme_title),
+                stringResource(R.string.settings_speed_unit_title),
+                stringResource(R.string.settings_speed_alert_title),
+                stringResource(R.string.overscan_open),
+                stringResource(R.string.settings_home_work_title),
+                stringResource(R.string.bt_auto_title),
+                stringResource(R.string.profiles_title),
+                stringResource(R.string.adv_downscale_720p),
+                stringResource(R.string.adv_fill_mode),
+                stringResource(R.string.adv_audio_route),
+                stringResource(R.string.adv_auto_crop),
+            )
+        ) {
+            CollapsibleSectionLabel(
+                text = aaCatTitle,
+                expanded = sectionVisible("aa", obdRowTitle, resetTripTitle, stringResource(R.string.settings_day_night_title), stringResource(R.string.cockpit_theme_title), stringResource(R.string.settings_speed_unit_title), stringResource(R.string.settings_speed_alert_title), stringResource(R.string.overscan_open), stringResource(R.string.settings_home_work_title), stringResource(R.string.bt_auto_title), stringResource(R.string.profiles_title), stringResource(R.string.adv_downscale_720p), stringResource(R.string.adv_fill_mode), stringResource(R.string.adv_audio_route), stringResource(R.string.adv_auto_crop)),
+                onToggle = { expandedSections["aa"] = !(expandedSections["aa"] ?: true) },
+            )
+            AnimatedVisibility(visible = sectionVisible("aa", obdRowTitle, resetTripTitle, stringResource(R.string.settings_day_night_title), stringResource(R.string.cockpit_theme_title), stringResource(R.string.settings_speed_unit_title), stringResource(R.string.settings_speed_alert_title), stringResource(R.string.overscan_open), stringResource(R.string.settings_home_work_title), stringResource(R.string.bt_auto_title), stringResource(R.string.profiles_title), stringResource(R.string.adv_downscale_720p), stringResource(R.string.adv_fill_mode), stringResource(R.string.adv_audio_route), stringResource(R.string.adv_auto_crop))) {
+                DashGroup {
+                    val obdLabel = when {
+                        obdAddr == null -> stringResource(R.string.obd_settings_none)
+                        obdState.isConnected -> stringResource(
+                            R.string.obd_settings_connected_fmt,
+                            obdName ?: obdAddr,
+                            obdState.transportUsed.name,
+                        )
+                        else -> stringResource(
+                            R.string.obd_settings_configured_fmt,
+                            obdName ?: obdAddr,
+                            obdTransport.name,
+                        )
+                    }
+                    ChoiceRow(
+                        title = obdRowTitle,
+                        valueLabel = obdLabel,
+                        onClick = { showObdSheet = true },
+                        modifier = Modifier.testTag("adv_obd_row"),
+                    )
+                    DashDivider()
             val themeTitle = stringResource(R.string.settings_day_night_title)
             ChoiceRow(
                 title = themeTitle,
@@ -363,6 +483,21 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
                 onClick = { picker = ActivePicker.Choice("aa_audio_route", routeTitle, routeOpts, audioRoute, false) },
             )
             DashDivider()
+            val distUnit = if (speedUnit == AppSettings.SpeedUnit.MPH) "mi" else "km"
+            val distVal = if (speedUnit == AppSettings.SpeedUnit.MPH) {
+                telemetryState.tripDistanceKm * 0.621371
+            } else {
+                telemetryState.tripDistanceKm
+            }
+            ChoiceRow(
+                title = resetTripTitle,
+                valueLabel = String.format(java.util.Locale.US, "%.1f %s", distVal, distUnit),
+                onClick = {
+                    CockpitTelemetryMonitor.resetTrip(context)
+                    Toast.makeText(context, R.string.adv_trip_reset_done, Toast.LENGTH_SHORT).show()
+                },
+            )
+            DashDivider()
             SwitchRow(
                 title = stringResource(R.string.adv_auto_crop),
                 subtitle = stringResource(R.string.adv_auto_crop_desc),
@@ -370,107 +505,136 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
                 onCheckedChange = { putBool("aa_auto_crop", it, true) },
             )
         }
-
-        SectionLabel(stringResource(R.string.adv_cat_audio))
-        DashGroup {
-            val srTitle = stringResource(R.string.adv_sample_rate)
-            ChoiceRow(
-                title = srTitle,
-                valueLabel = sampleOpts.firstOrNull { it.value == sampleRate }?.label ?: sampleRate,
-                onClick = { picker = ActivePicker.Choice("audio_sample_rate", srTitle, sampleOpts, sampleRate, false) },
-            )
-            DashDivider()
-            SwitchRow(
-                title = stringResource(R.string.adv_stereo),
-                subtitle = null,
-                checked = stereo,
-                onCheckedChange = { putBool("audio_stereo", it, false) },
-            )
-            DashDivider()
-            SwitchRow(
-                title = stringResource(R.string.adv_car_bt_mic_title),
-                subtitle = stringResource(R.string.adv_car_bt_mic_desc),
-                checked = carBtMic,
-                onCheckedChange = {
-                    putBool("use_car_bluetooth_mic", it, false)
-                    dev.caraalink.audio.CarAudioRouter.refresh(context)
-                },
-            )
-            DashDivider()
-            SwitchRow(
-                title = stringResource(R.string.adv_bt_low_latency_title),
-                subtitle = stringResource(R.string.adv_bt_low_latency_desc),
-                checked = btLowLatency,
-                onCheckedChange = { putBool("aa_audio_low_latency", it, true) },
-            )
+            }
         }
 
-        SectionLabel(stringResource(R.string.adv_cat_connection))
-        DashGroup {
-            SwitchRow(
-                title = stringResource(R.string.adv_auto_reconnect),
-                subtitle = stringResource(R.string.adv_auto_reconnect_desc),
-                checked = autoReconnect,
-                onCheckedChange = { putBool("auto_reconnect_usb", it, false) },
+        val audioCatTitle = stringResource(R.string.adv_cat_audio)
+        if (matches(audioCatTitle, stringResource(R.string.adv_sample_rate), stringResource(R.string.adv_stereo), stringResource(R.string.adv_car_bt_mic_title), stringResource(R.string.adv_bt_low_latency_title))) {
+            CollapsibleSectionLabel(
+                text = audioCatTitle,
+                expanded = sectionVisible("audio", stringResource(R.string.adv_sample_rate), stringResource(R.string.adv_stereo), stringResource(R.string.adv_car_bt_mic_title), stringResource(R.string.adv_bt_low_latency_title)),
+                onToggle = { expandedSections["audio"] = !(expandedSections["audio"] ?: true) },
             )
-            DashDivider()
-            SwitchRow(
-                title = stringResource(R.string.driving_dim_auto_title),
-                subtitle = stringResource(R.string.driving_dim_auto_desc),
-                checked = drivingDimAuto,
-                onCheckedChange = { putBool("driving_dim_auto", it, false) },
-            )
-            DashDivider()
-            val usbTitle = stringResource(R.string.adv_usb_role)
-            ChoiceRow(
-                title = usbTitle,
-                valueLabel = usbOpts.firstOrNull { it.value == usbRole }?.label ?: usbRole,
-                onClick = { picker = ActivePicker.Choice("usb_role_override", usbTitle, usbOpts, usbRole, false) },
-            )
+            AnimatedVisibility(visible = sectionVisible("audio", stringResource(R.string.adv_sample_rate), stringResource(R.string.adv_stereo), stringResource(R.string.adv_car_bt_mic_title), stringResource(R.string.adv_bt_low_latency_title))) {
+                DashGroup {
+                    val srTitle = stringResource(R.string.adv_sample_rate)
+                    ChoiceRow(
+                        title = srTitle,
+                        valueLabel = sampleOpts.firstOrNull { it.value == sampleRate }?.label ?: sampleRate,
+                        onClick = { picker = ActivePicker.Choice("audio_sample_rate", srTitle, sampleOpts, sampleRate, false) },
+                    )
+                    DashDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.adv_stereo),
+                        subtitle = null,
+                        checked = stereo,
+                        onCheckedChange = { putBool("audio_stereo", it, false) },
+                    )
+                    DashDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.adv_car_bt_mic_title),
+                        subtitle = stringResource(R.string.adv_car_bt_mic_desc),
+                        checked = carBtMic,
+                        onCheckedChange = {
+                            putBool("use_car_bluetooth_mic", it, false)
+                            dev.caraalink.audio.CarAudioRouter.refresh(context)
+                        },
+                    )
+                    DashDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.adv_bt_low_latency_title),
+                        subtitle = stringResource(R.string.adv_bt_low_latency_desc),
+                        checked = btLowLatency,
+                        onCheckedChange = { putBool("aa_audio_low_latency", it, true) },
+                    )
+                }
+            }
         }
 
-        SectionLabel(stringResource(R.string.adv_cat_debug))
-        DashGroup {
-            SwitchRow(
-                title = stringResource(R.string.adv_update_auto),
-                subtitle = null,
-                checked = autoUpdate,
-                onCheckedChange = { putBool("update_auto_check", it, false) },
+        val connCatTitle = stringResource(R.string.adv_cat_connection)
+        if (matches(connCatTitle, stringResource(R.string.adv_auto_reconnect), stringResource(R.string.driving_dim_auto_title), stringResource(R.string.adv_usb_role))) {
+            CollapsibleSectionLabel(
+                text = connCatTitle,
+                expanded = sectionVisible("connection", stringResource(R.string.adv_auto_reconnect), stringResource(R.string.driving_dim_auto_title), stringResource(R.string.adv_usb_role)),
+                onToggle = { expandedSections["connection"] = !(expandedSections["connection"] ?: true) },
             )
-            DashDivider()
-            ChoiceRow(
-                title = stringResource(R.string.settings_updates),
-                valueLabel = stringResource(R.string.adv_check_now),
-                onClick = { UpdateChecker.checkNow(context, manual = true) },
+            AnimatedVisibility(visible = sectionVisible("connection", stringResource(R.string.adv_auto_reconnect), stringResource(R.string.driving_dim_auto_title), stringResource(R.string.adv_usb_role))) {
+                DashGroup {
+                    SwitchRow(
+                        title = stringResource(R.string.adv_auto_reconnect),
+                        subtitle = stringResource(R.string.adv_auto_reconnect_desc),
+                        checked = autoReconnect,
+                        onCheckedChange = { putBool("auto_reconnect_usb", it, false) },
+                    )
+                    DashDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.driving_dim_auto_title),
+                        subtitle = stringResource(R.string.driving_dim_auto_desc),
+                        checked = drivingDimAuto,
+                        onCheckedChange = { putBool("driving_dim_auto", it, false) },
+                    )
+                    DashDivider()
+                    val usbTitle = stringResource(R.string.adv_usb_role)
+                    ChoiceRow(
+                        title = usbTitle,
+                        valueLabel = usbOpts.firstOrNull { it.value == usbRole }?.label ?: usbRole,
+                        onClick = { picker = ActivePicker.Choice("usb_role_override", usbTitle, usbOpts, usbRole, false) },
+                    )
+                }
+            }
+        }
+
+        val debugCatTitle = stringResource(R.string.adv_cat_debug)
+        if (matches(debugCatTitle, stringResource(R.string.adv_update_auto), stringResource(R.string.settings_updates), stringResource(R.string.adv_verbose_log), stringResource(R.string.adv_debug_overlay), stringResource(R.string.adv_auto_crash_log), stringResource(R.string.adv_dev_tools))) {
+            CollapsibleSectionLabel(
+                text = debugCatTitle,
+                expanded = sectionVisible("debug", stringResource(R.string.adv_update_auto), stringResource(R.string.settings_updates), stringResource(R.string.adv_verbose_log), stringResource(R.string.adv_debug_overlay), stringResource(R.string.adv_auto_crash_log), stringResource(R.string.adv_dev_tools)),
+                onToggle = { expandedSections["debug"] = !(expandedSections["debug"] ?: true) },
             )
-            DashDivider()
-            SwitchRow(
-                title = stringResource(R.string.adv_verbose_log),
-                subtitle = stringResource(R.string.adv_verbose_log_desc),
-                checked = verboseLog,
-                onCheckedChange = { putBool("debug_verbose_logging", it, false) },
-            )
-            DashDivider()
-            SwitchRow(
-                title = stringResource(R.string.adv_debug_overlay),
-                subtitle = stringResource(R.string.adv_debug_overlay_desc),
-                checked = debugOverlay,
-                onCheckedChange = { putBool("debug_overlay", it, false) },
-            )
-            DashDivider()
-            SwitchRow(
-                title = stringResource(R.string.adv_auto_crash_log),
-                subtitle = stringResource(R.string.adv_auto_crash_log_desc),
-                checked = autoCrashLog,
-                onCheckedChange = { putBool("auto_save_crash_log", it, false) },
-            )
-            DashDivider()
-            ChoiceRow(
-                title = stringResource(R.string.adv_dev_tools),
-                valueLabel = stringResource(R.string.adv_dev_tools_desc),
-                onClick = { context.startActivity(Intent(context, DeveloperToolsActivity::class.java)) },
-                modifier = Modifier.testTag("adv_dev_tools_row"),
-            )
+            AnimatedVisibility(visible = sectionVisible("debug", stringResource(R.string.adv_update_auto), stringResource(R.string.settings_updates), stringResource(R.string.adv_verbose_log), stringResource(R.string.adv_debug_overlay), stringResource(R.string.adv_auto_crash_log), stringResource(R.string.adv_dev_tools))) {
+                DashGroup {
+                    SwitchRow(
+                        title = stringResource(R.string.adv_update_auto),
+                        subtitle = null,
+                        checked = autoUpdate,
+                        onCheckedChange = { putBool("update_auto_check", it, false) },
+                    )
+                    DashDivider()
+                    ChoiceRow(
+                        title = stringResource(R.string.settings_updates),
+                        valueLabel = stringResource(R.string.adv_check_now),
+                        onClick = { UpdateChecker.checkNow(context, manual = true) },
+                    )
+                    DashDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.adv_verbose_log),
+                        subtitle = stringResource(R.string.adv_verbose_log_desc),
+                        checked = verboseLog,
+                        onCheckedChange = { putBool("debug_verbose_logging", it, false) },
+                    )
+                    DashDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.adv_debug_overlay),
+                        subtitle = stringResource(R.string.adv_debug_overlay_desc),
+                        checked = debugOverlay,
+                        onCheckedChange = { putBool("debug_overlay", it, false) },
+                    )
+                    DashDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.adv_auto_crash_log),
+                        subtitle = stringResource(R.string.adv_auto_crash_log_desc),
+                        checked = autoCrashLog,
+                        onCheckedChange = { putBool("auto_save_crash_log", it, false) },
+                    )
+                    DashDivider()
+                    ChoiceRow(
+                        title = stringResource(R.string.adv_dev_tools),
+                        valueLabel = stringResource(R.string.adv_dev_tools_desc),
+                        onClick = { context.startActivity(Intent(context, DeveloperToolsActivity::class.java)) },
+                        modifier = Modifier.testTag("adv_dev_tools_row"),
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -589,20 +753,44 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
             onSaved = { version++ },
         )
     }
+    if (showObdSheet) {
+        ObdSettingsSheet(
+            onDismiss = { showObdSheet = false },
+            onSaved = { version++ },
+        )
+    }
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+private fun CollapsibleSectionLabel(
+    text: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
     val colors = CarBeamThemeTokens.colors
-    Text(
-        text.uppercase(),
-        color = colors.accent,
-        fontFamily = OutfitFontFamily,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.4.sp,
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
-    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text.uppercase(),
+            color = colors.accent,
+            fontFamily = OutfitFontFamily,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.4.sp,
+        )
+        Icon(
+            if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+            contentDescription = null,
+            tint = colors.accent,
+        )
+    }
 }
 
 @Composable

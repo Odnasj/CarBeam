@@ -165,8 +165,8 @@
     <string name="setup_step2_tip">Tap Open Android Auto, scroll to the bottom, tap Version 10 times, and accept developer settings.</string>
     <string name="setup_step3_tip">In Android Auto settings, tap ⋮ at the top-right corner and select Start head unit server. CarBeam checks it automatically.</string>
     <string name="setup_step4_tip">Plug in via USB and choose CarBeam → Always, or connect wirelessly from Nearby cars. You can save per-car profiles anytime on Home.</string>
-    <string name="setup_step5_title">Customize, stream &amp; diagnose</string>
-    <string name="setup_step5_body">Reorder your dashboard cards, switch car profiles, project web media on the car screen, or run live diagnostics and save bug reports.</string>
+    <string name="setup_step5_title">Cockpit, OBD-II, Voice &amp; Diagnostics</string>
+    <string name="setup_step5_body">Customize your dashboard, explore the Tesla-style Car Cockpit &amp; Geely 360° studio, pair an optional OBD-II adapter for Engine telemetry, or run Quick Diagnostics.</string>
     <string name="setup_finish_home">Finish &amp; go to dashboard</string>
 
     <string name="streaming_title">Streaming &amp; Media</string>
@@ -637,6 +637,7 @@
     <string name="cockpit_road_turning_left">LEFT CURVE</string>
     <string name="cockpit_road_turning_right">RIGHT CURVE</string>
     <string name="cockpit_road_preview_badge">PREVIEW</string>
+    <string name="cockpit_gps_no_perm">NO GPS PERM</string>
     <string name="cockpit_open_aa_cta">Open Android Auto</string>
     <string name="cockpit_theme_cycle_desc">Switch cockpit theme</string>
     <string name="cockpit_voice_short">Voice</string>
@@ -676,4 +677,82 @@
     <string name="diagnostics_mic_test_ok">Audio detected via %1$s (level %2$d%%)</string>
     <string name="diagnostics_mic_test_silent">Opened %1$s but got 0%% audio — check mute or car BT</string>
     <string name="diagnostics_mic_test_fail">Mic test failed: %1$s</string>
+
+    <string name="cockpit_tab_motor">Engine</string>
+    <string name="cockpit_source_ecu">ECU OBD</string>
+    <string name="cockpit_source_gps">GPS</string>
+    <string name="cockpit_trip_label">Trip</string>
+    <string name="cockpit_trip_summary">%1$s · %2$s · Avg %3$d</string>
+    <string name="cockpit_trip_max">Max %1$d %2$s</string>
+    <string name="cockpit_picker_paint_title">Finish Color</string>
+
+    <string name="obd_settings_title">OBD-II Adapter (ELM327)</string>
+    <string name="obd_settings_none">Not configured — optional Classic/BLE reader</string>
+    <string name="obd_settings_connected_fmt">%1$s · Connected (%2$s)</string>
+    <string name="obd_settings_configured_fmt">%1$s · %2$s</string>
+    <string name="obd_sheet_subtitle">Connect a Bluetooth Classic or BLE ELM327 adapter for live RPM, coolant, voltage &amp; ECU speed.</string>
+    <string name="obd_scan_button">Scan adapters</string>
+    <string name="obd_scanning">Scanning Bluetooth Classic &amp; BLE…</string>
+    <string name="obd_permission_needed">Allow Bluetooth permission to scan &amp; pair OBD-II adapters</string>
+    <string name="obd_permission_btn">Grant Bluetooth access</string>
+    <string name="obd_transport_label">Transport protocol</string>
+    <string name="obd_transport_auto">Auto</string>
+    <string name="obd_transport_classic">BT Classic</string>
+    <string name="obd_transport_ble">BLE</string>
+    <string name="obd_auto_connect_title">Auto-connect when car starts</string>
+    <string name="obd_auto_connect_desc">Connect OBD automatically alongside Android Auto / Cockpit</string>
+    <string name="obd_keep_tab_title">Always show Engine tab on car</string>
+    <string name="obd_keep_tab_desc">Keep Engine tab visible on head unit even before configuring</string>
+    <string name="obd_candidates_title">Detected adapters</string>
+    <string name="obd_no_candidates">No OBD adapters found yet. Plug in ELM327 with ignition on and tap Scan.</string>
+    <string name="obd_badge_recommended">OBD Match</string>
+    <string name="obd_badge_bonded">Paired</string>
+    <string name="obd_connect_now">Connect now</string>
+    <string name="obd_disconnect">Disconnect</string>
+    <string name="obd_forget">Forget adapter</string>
+
+    <string name="obd_state_disconnected">Standby</string>
+    <string name="obd_state_connecting">Connecting OBD…</string>
+    <string name="obd_state_initializing">Initializing ECU…</string>
+    <string name="obd_state_connected">ECU Live</string>
+    <string name="obd_state_error">Adapter Sleeping / Error</string>
+    <string name="obd_sleep_hint">Ignition off or adapter sleeping. Engine data resumes automatically when started.</string>
+    <string name="obd_reconnect_btn">Reconnect OBD</string>
+    <string name="obd_dtc_scan_btn">Scan DTCs</string>
+    <string name="obd_dtc_scanning">Reading Mode 03…</string>
+    <string name="obd_dtc_none">0 faults detected (MIL Off)</string>
+    <string name="obd_dtc_mil_active">Check Engine (MIL) · %1$d code(s)</string>
+    <string name="obd_dtc_found_title">Stored Fault Codes (%1$d)</string>
+    <string name="obd_metric_rpm">Engine RPM</string>
+    <string name="obd_metric_speed">ECU Speed</string>
+    <string name="obd_metric_load">Engine Load</string>
+    <string name="obd_metric_throttle">Throttle</string>
+    <string name="obd_metric_coolant">Coolant Temp</string>
+    <string name="obd_metric_voltage">Battery Voltage</string>
+    <string name="obd_metric_fuel">Fuel Level</string>
+    <string name="obd_metric_intake">Intake Air</string>
+    <string name="obd_metric_ambient">Ambient Temp</string>
+    <string name="obd_metric_oil">Oil Temp</string>
+    <string name="obd_metric_map">Intake MAP</string>
+    <string name="obd_metric_maf">Airflow MAF</string>
+    <string name="obd_metric_fuel_rate">Fuel Rate</string>
+    <string name="obd_metric_hybrid_soc">HV Battery</string>
+
+    <string name="adv_search_hint">Filter settings…</string>
+    <string name="adv_trip_reset_title">Reset live trip summary</string>
+    <string name="adv_trip_reset_done">Trip counters reset</string>
+    <string name="diagnostics_obd_title">OBD-II Engine Adapter</string>
+    <string name="diagnostics_obd_unconfigured">Optional — tap to pair ELM327 Classic or BLE</string>
+    <string name="diagnostics_obd_configure">Pair OBD</string>
+
+    <string name="about_highlights_title">What\'s included in CarBeam v%1$s</string>
+    <string name="about_hl_cockpit">Tesla-style Car Cockpit (Home, Widgets, Engine, Apps) with live trip summary &amp; speed alerts</string>
+    <string name="about_hl_geely">Official Geely 360° chase view, paint finish picker &amp; interactive 3D showroom</string>
+    <string name="about_hl_obd">OBD-II ELM327 (BT Classic &amp; BLE): live RPM tachometer, ECU sensors &amp; Mode 03 DTC fault scan</string>
+    <string name="about_hl_voice">Hands-free Voice Commands via car Bluetooth cabin mic &amp; Car Web Theater remote</string>
+    <string name="about_hl_diag">Quick Diagnostics, Xiaomi/Redmi MIUI/HyperOS keep-alive helper &amp; .zip log export</string>
+    <string name="help_obd_q">How do I use the Engine / OBD-II tab?</string>
+    <string name="help_obd_a">Open Quick Diagnostics → OBD-II Engine Adapter (or Advanced Settings) to pair any ELM327 Bluetooth Classic or BLE reader. When no adapter is paired, the Engine tab stays hidden and GPS speed is used seamlessly.</string>
+    <string name="help_xiaomi_q">Disconnections on Xiaomi, Redmi or POCO (MIUI / HyperOS)</string>
+    <string name="help_xiaomi_a">MIUI and HyperOS can stop background services when the screen locks. Open Quick Diagnostics and use the Battery / Autostart shortcut to enable Autostart and set Battery saver to "No restrictions".</string>
 </resources>

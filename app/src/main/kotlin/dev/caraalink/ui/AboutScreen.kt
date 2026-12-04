@@ -101,6 +101,49 @@ fun AboutScreen(onBack: () -> Unit) {
         }
 
         Spacer(Modifier.height(14.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .bentoCard(cornerRadius = 22.dp)
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+        ) {
+            Text(
+                stringResource(R.string.about_highlights_title, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.accent,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(10.dp))
+            listOf(
+                R.string.about_hl_cockpit,
+                R.string.about_hl_geely,
+                R.string.about_hl_obd,
+                R.string.about_hl_voice,
+                R.string.about_hl_diag,
+            ).forEach { resId ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        "•",
+                        color = colors.accent,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                    Text(
+                        stringResource(resId),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
         DashGroup {
             AboutLinkRow(stringResource(R.string.about_credit), CREDIT_URL)
             DashDivider()

@@ -358,7 +358,7 @@ object Geely360Repository {
                             if (activeKey != key) return@withPermit
                             if (ensureFrame(idx)) {
                                 val count = completedSinceEmit.incrementAndGet()
-                                if (count % 3 == 0 && activeKey == key) {
+                                if ((count <= 2 || count % 3 == 0) && activeKey == key) {
                                     _state.value = _state.value.copy(
                                         loadedFramesCount = loadedSet.size,
                                         frameVersion = _state.value.frameVersion + 1,
@@ -435,7 +435,9 @@ object Geely360Repository {
         }
         if (count > 0) {
             val hero = if (totalFrames >= 22) 21 else 0
+            val chase = ((hero - (totalFrames / 4)) % totalFrames + totalFrames) % totalFrames
             loadBitmap(key, hero)
+            loadBitmap(key, chase)
         }
         return count
     }

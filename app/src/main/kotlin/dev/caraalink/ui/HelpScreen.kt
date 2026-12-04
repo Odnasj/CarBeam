@@ -35,6 +35,8 @@ fun HelpScreen(onBack: () -> Unit, onRunSetup: () -> Unit, onOpenTutorial: () ->
             HelpCard(R.string.help_blank_q, R.string.help_blank_a, showMenu = true)
             HelpCard(R.string.help_tap_q, R.string.help_tap_a, showMenu = true)
             HelpCard(R.string.help_ask_q, R.string.help_ask_a, showMenu = false)
+            HelpCard(R.string.help_obd_q, R.string.help_obd_a, showMenu = false)
+            HelpCard(R.string.help_xiaomi_q, R.string.help_xiaomi_a, showMenu = false)
             Spacer(Modifier.height(10.dp))
             GlowButton(
                 text = stringResource(R.string.tutorial_open),

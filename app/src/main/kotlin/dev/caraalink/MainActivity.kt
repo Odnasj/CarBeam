@@ -415,6 +415,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         UsbLinkForegroundService.requestMicrophoneUpgradeIfRunning(this)
+        UsbLinkForegroundService.requestLocationUpgradeIfRunning(this)
         val helped = AppSettings.supportHelped(this)
         val supported = AppSettings.supported(this)
         supportBanner = helped

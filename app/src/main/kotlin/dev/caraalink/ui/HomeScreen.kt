@@ -1,5 +1,6 @@
 package dev.caraalink.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -259,6 +260,12 @@ fun HomeScreen(
             }
         }
     }
+    val askLocationPermission = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        telemetryMonitor.refreshLocationTracking()
+        UsbLinkForegroundService.requestLocationUpgradeIfRunning(context)
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     LaunchedEffect(lifecycle) {
@@ -397,10 +404,31 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Bottom,
                         ) {
-                            Column {
+                            Column(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(
+                                        enabled = !telemetry.hasLocationPermission || !telemetry.gpsEnabled,
+                                    ) {
+                                        if (!telemetry.hasLocationPermission) {
+                                            askLocationPermission.launch(
+                                                arrayOf(
+                                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                                ),
+                                            )
+                                        } else if (!telemetry.gpsEnabled) {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                                )
+                                            }
+                                        }
+                                    },
+                            ) {
                                 val speedUnit = remember(perfTick) { AppSettings.speedUnit(context) }
                                 val displaySpeed = telemetry.speedKmh?.let { kmh ->
-                                    if (speedUnit == AppSettings.SpeedUnit.MPH) (kmh * 0.621371f).toInt() else kmh
+                                    if (speedUnit == AppSettings.SpeedUnit.MPH) kotlin.math.round(kmh * 0.621371f).toInt() else kmh
                                 }
                                 Row(verticalAlignment = Alignment.Bottom) {
                                     Text(

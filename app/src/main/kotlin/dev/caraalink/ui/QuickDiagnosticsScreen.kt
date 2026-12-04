@@ -121,9 +121,11 @@ fun QuickDiagnosticsScreen(
         dev.caraalink.audio.CarAudioRouter.state.value
     }
     val aaMicStatus by dev.caraalink.aa.AaMicStatusStore.state.collectAsStateWithLifecycle()
+    val obdState by dev.caraalink.obd.ObdConnectionManager.state.collectAsStateWithLifecycle()
     var micTesting by remember { mutableStateOf(false) }
     var micTestSummary by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var showUsbSheet by remember { mutableStateOf(false) }
+    var showObdSheet by remember { mutableStateOf(false) }
     val linkActive = snapshot.phase == ConnectionPhase.STREAMING || snapshot.phase == ConnectionPhase.ATTACHED
 
     SubScreen(stringResource(R.string.diagnostics_title), onBack) {
@@ -394,6 +396,29 @@ fun QuickDiagnosticsScreen(
                 },
             )
 
+            val obdAddr = remember(checkNonce) { dev.caraalink.settings.AppSettings.obdDeviceAddress(context) }
+            val obdName = remember(checkNonce) { dev.caraalink.settings.AppSettings.obdDeviceName(context) }
+            val obdDetail = when {
+                obdAddr == null -> stringResource(R.string.diagnostics_obd_unconfigured)
+                obdState.isConnected -> stringResource(
+                    R.string.obd_settings_connected_fmt,
+                    obdName ?: obdAddr,
+                    obdState.transportUsed.name,
+                )
+                else -> stringResource(
+                    R.string.obd_settings_configured_fmt,
+                    obdName ?: obdAddr,
+                    obdState.statusMessage ?: stringResource(R.string.obd_state_disconnected),
+                )
+            }
+            DiagnosticCheckCard(
+                ok = obdAddr == null || obdState.isConnected,
+                title = stringResource(R.string.diagnostics_obd_title),
+                detail = obdDetail,
+                actionLabel = stringResource(R.string.diagnostics_obd_configure),
+                onAction = { showObdSheet = true },
+            )
+
             val lastError = snapshot.lastError
             DiagnosticCheckCard(
                 ok = lastError.isNullOrBlank(),
@@ -436,6 +461,12 @@ fun QuickDiagnosticsScreen(
             showUsbSheet = false
             checkNonce++
         })
+    }
+    if (showObdSheet) {
+        ObdSettingsSheet(
+            onDismiss = { showObdSheet = false },
+            onSaved = { checkNonce++ },
+        )
     }
 }
 

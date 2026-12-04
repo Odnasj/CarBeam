@@ -426,4 +426,54 @@ object AppSettings {
             .putInt("car_overscan_right", insets.right.coerceIn(0, 120))
             .apply()
     }
+
+    enum class ObdTransportType(val key: String) {
+        AUTO("auto"),
+        CLASSIC("classic"),
+        BLE("ble"),
+        ;
+
+        companion object {
+            fun fromKey(raw: String?): ObdTransportType = when (raw?.trim()?.lowercase()) {
+                "classic" -> CLASSIC
+                "ble" -> BLE
+                else -> AUTO
+            }
+        }
+    }
+
+    fun obdDeviceAddress(context: Context): String? =
+        prefs(context).getString("obd_device_address", null)?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun obdDeviceName(context: Context): String? =
+        prefs(context).getString("obd_device_name", null)?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun setObdDevice(context: Context, address: String?, name: String?, transport: ObdTransportType = ObdTransportType.AUTO) {
+        prefs(context).edit()
+            .putString("obd_device_address", address?.trim()?.takeIf { it.isNotEmpty() })
+            .putString("obd_device_name", name?.trim()?.takeIf { it.isNotEmpty() })
+            .putString("obd_transport_type", transport.key)
+            .apply()
+    }
+
+    fun obdTransportType(context: Context): ObdTransportType =
+        ObdTransportType.fromKey(prefs(context).getString("obd_transport_type", "auto"))
+
+    fun setObdTransportType(context: Context, transport: ObdTransportType) {
+        prefs(context).edit().putString("obd_transport_type", transport.key).apply()
+    }
+
+    fun obdAutoConnect(context: Context): Boolean =
+        prefs(context).getBoolean("obd_auto_connect", true)
+
+    fun setObdAutoConnect(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("obd_auto_connect", enabled).apply()
+    }
+
+    fun obdKeepMotorTabVisible(context: Context): Boolean =
+        prefs(context).getBoolean("obd_keep_motor_tab_visible", false)
+
+    fun setObdKeepMotorTabVisible(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("obd_keep_motor_tab_visible", enabled).apply()
+    }
 }
