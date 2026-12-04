@@ -1,9 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="500" height="160" viewBox="0 0 500 160" role="img" aria-label="AA Bridge">
-  <rect width="500" height="160" rx="24" fill="#0F766E"/>
-  <g fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M32 102 H152"/>
-    <path d="M44 102 Q92 4 140 102"/>
-    <path d="M68 102 V65 M92 102 V53 M116 102 V65"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="160" viewBox="0 0 520 160" role="img" aria-label="CarBeam">
+  <defs>
+    <linearGradient id="cbBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1628"/>
+      <stop offset="100%" stop-color="#143A5E"/>
+    </linearGradient>
+    <linearGradient id="cbBeam" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+  </defs>
+  <rect width="520" height="160" rx="28" fill="url(#cbBg)"/>
+  <g transform="translate(24,20)">
+    <rect width="120" height="120" rx="26" fill="#184266" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="2"/>
+    <path d="M36 32 Q60 12 84 32" fill="none" stroke="#38BDF8" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M44 42 Q60 28 76 42" fill="none" stroke="#7DD3FC" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="60" cy="48" r="3.5" fill="#38BDF8"/>
+    <path d="M26 78 L34 60 Q38 54 48 54 H72 Q82 54 86 60 L94 78 V94 H85 V88 H35 V94 H26 Z" fill="none" stroke="#FFFFFF" stroke-width="4.2" stroke-linejoin="round"/>
+    <path d="M34 72 H46 M74 72 H86" stroke="url(#cbBeam)" stroke-width="4.5" stroke-linecap="round"/>
   </g>
-  <text x="178" y="100" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-1">AA Bridge</text>
+  <text x="168" y="88" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="54" font-weight="800" letter-spacing="-1">CarBeam</text>
+  <text x="170" y="118" fill="#38BDF8" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="600">Android Auto · Cockpit · OBD-II</text>
 </svg>

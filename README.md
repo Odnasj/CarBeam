@@ -44,13 +44,24 @@
 ## Cockpit & App Previews
 
 <p align="center">
-  <img src="docs/screenshots/android-auto-starting.webp" alt="Android Auto starting on a 2026 Geely Emgrand" width="460" />
+  <img src="docs/previews/carbeam-tour.gif" alt="CarBeam v1.5.0 animated feature tour (Inicio, Widgets 360°, Motor OBD-II, Apps)" width="100%" />
 </p>
+<p align="center">
+  <sub>Animated visual tour of CarBeam v1.5.0 · <a href="docs/previews/carbeam-tour.mp4">Download / Watch MP4 video (<code>docs/previews/carbeam-tour.mp4</code>)</a></sub>
+</p>
+
 <p align="center">
   <img src="docs/previews/inicio_obsidian.jpg" alt="CarBeam Inicio — Obsidian Dark" width="48%" />
   <img src="docs/previews/widgets_cobalt.jpg" alt="CarBeam Widgets — Cobalt Pro 360 Studio" width="48%" />
 </p>
-<p align="center"><sub>More visual previews & documentation: <a href="docs/previews/README.md">docs/previews/README.md</a> · <a href="docs/CARBEAM-GUIDE.md">docs/CARBEAM-GUIDE.md</a></sub></p>
+<p align="center">
+  <img src="docs/previews/motor_obd.jpg" alt="CarBeam Motor — OBD-II ELM327 Telemetry & DTC" width="48%" />
+  <img src="docs/previews/apps_emerald.jpg" alt="CarBeam Apps — Emerald Pro 5x2 Launcher" width="48%" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/android-auto-starting.webp" alt="Android Auto starting on a 2026 Geely Emgrand" width="460" />
+</p>
+<p align="center"><sub>Vector logo: <a href="docs/logo.svg"><code>docs/logo.svg</code></a> · Gallery & details: <a href="docs/previews/README.md">docs/previews/README.md</a> · <a href="docs/CARBEAM-GUIDE.md">docs/CARBEAM-GUIDE.md</a></sub></p>
 
 ---
 
