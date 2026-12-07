@@ -4,7 +4,7 @@
 
     <!-- CONFIRMED by RE pass 1 (claude/roadmap.md): phone is the USB
          *accessory*, head unit is the USB *host*. -->
-    <uses-feature android:name="android.hardware.usb.accessory" android:required="true" />
+    <uses-feature android:name="android.hardware.usb.accessory" android:required="false" />
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 

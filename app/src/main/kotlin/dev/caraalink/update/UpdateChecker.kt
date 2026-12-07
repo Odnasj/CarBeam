@@ -1,42 +1,38 @@
 package dev.caraalink.update
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.DownloadManager
-import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
-import androidx.core.content.FileProvider
 import dev.caraalink.BuildConfig
+import dev.caraalink.MainActivity
+import dev.caraalink.R
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.settings.AppSettings
 import org.json.JSONObject
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Checks GitHub's latest tagged Release for something newer than this install,
- * downloads its APK asset and hands it to the system installer.
+ * Checks GitHub's latest tagged Release for Odnasj/CarBeam, compares semver
+ * against [BuildConfig.VERSION_NAME], and opens the direct `.apk` asset or
+ * release page in the system browser when a newer release exists.
  */
 object UpdateChecker {
 
-    /**
-     * Set to "<owner>/<repo>" if CarBeam publishes its own GitHub Releases.
-     * Blank by default so CarBeam never downloads upstream AA-Bridge APKs over itself.
-     */
-    private const val GITHUB_REPO = ""
+    private const val GITHUB_REPO = "Odnasj/CarBeam"
     private const val CHANNEL_ID = "app_updates"
     private const val NOTIFICATION_ID = 4
 
-    /** [apkUrl] is null if the release has no `.apk` asset attached (nothing to auto-download). */
+    /** [apkUrl] is null if the release has no `.apk` asset attached. */
     private data class UpdateInfo(val title: String, val htmlUrl: String, val apkUrl: String?)
 
     private fun logger(context: Context) = DiagnosticLogger(context, "update-checker")
@@ -51,30 +47,25 @@ object UpdateChecker {
     fun checkNow(context: Context, manual: Boolean) {
         if (GITHUB_REPO.isBlank()) {
             if (manual) {
-                toast(
-                    context,
-                    context.getString(
-                        dev.caraalink.R.string.updates_up_to_date,
-                        BuildConfig.VERSION_NAME,
-                    ),
-                )
+                toast(context, context.getString(R.string.updates_up_to_date, BuildConfig.VERSION_NAME))
             }
             return
         }
+        val appContext = context.applicationContext
         Thread({
             val result = runCatching { checkLatestRelease() }
             val outcome = result.getOrNull()
-            logger(context).log("update check: ${result.exceptionOrNull() ?: outcome ?: "up to date"}")
+            logger(appContext).log("update check: ${result.exceptionOrNull() ?: outcome ?: "up to date"}")
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 when {
-                    result.isFailure -> if (manual) toast(context, "Update check failed: ${result.exceptionOrNull()?.message}")
+                    result.isFailure -> if (manual) {
+                        val reason = result.exceptionOrNull()?.message ?: "network error"
+                        toast(appContext, appContext.getString(R.string.updates_check_failed, reason))
+                    }
                     outcome != null -> promptUpdate(context, outcome)
                     manual -> toast(
-                        context,
-                        context.getString(
-                            dev.caraalink.R.string.updates_up_to_date,
-                            BuildConfig.VERSION_NAME,
-                        ),
+                        appContext,
+                        appContext.getString(R.string.updates_up_to_date, BuildConfig.VERSION_NAME),
                     )
                 }
             }
@@ -83,27 +74,55 @@ object UpdateChecker {
 
     /**
      * Returns info for a newer tagged release, else null. `/releases/latest`
-     * is a hard 404 (not an empty list) when the repo has never had a single
-     * Release published. That's "nothing to compare against", not a
-     * failure -- treated as up to date, no error surfaced.
+     * returns HTTP 404 when the repo has no published Releases yet, which is
+     * treated as up to date rather than a failure.
      */
     private fun checkLatestRelease(): UpdateInfo? {
         if (GITHUB_REPO.isBlank()) return null
         val body = get("https://api.github.com/repos/$GITHUB_REPO/releases/latest") ?: return null
         val json = JSONObject(body)
-        val tag = json.getString("tag_name").removePrefix("v")
-        if (tag == BuildConfig.VERSION_NAME) return null
-        return UpdateInfo("CarBeam v$tag", json.getString("html_url"), apkAssetUrl(json))
+        val tag = json.getString("tag_name").removePrefix("v").trim()
+        if (!isNewerVersion(tag, BuildConfig.VERSION_NAME)) return null
+        return UpdateInfo("CarBeam v$tag", json.getString("html_url"), selectApkAssetUrl(json))
     }
 
-    /** First `.apk` asset's direct download URL, or null if the release has none attached. */
-    private fun apkAssetUrl(release: JSONObject): String? {
+    internal fun isNewerVersion(remoteVersion: String, currentVersion: String): Boolean {
+        val remoteParts = parseVersionParts(remoteVersion)
+        val currentParts = parseVersionParts(currentVersion)
+        if (remoteParts.isEmpty() || currentParts.isEmpty()) {
+            return remoteVersion.trim() != currentVersion.trim()
+        }
+        val maxLen = maxOf(remoteParts.size, currentParts.size)
+        for (i in 0 until maxLen) {
+            val r = remoteParts.getOrElse(i) { 0 }
+            val c = currentParts.getOrElse(i) { 0 }
+            if (r > c) return true
+            if (r < c) return false
+        }
+        return false
+    }
+
+    private fun parseVersionParts(version: String): List<Int> {
+        val core = version.trim().removePrefix("v").substringBefore('-')
+        if (core.isBlank()) return emptyList()
+        return core.split('.').mapNotNull { it.toIntOrNull() }
+    }
+
+    /** Prefers `CarBeam.apk`, falling back to the first `.apk` asset attached. */
+    internal fun selectApkAssetUrl(release: JSONObject): String? {
         val assets = release.optJSONArray("assets") ?: return null
+        var firstApkUrl: String? = null
         for (i in 0 until assets.length()) {
             val asset = assets.getJSONObject(i)
-            if (asset.getString("name").endsWith(".apk")) return asset.getString("browser_download_url")
+            val name = asset.optString("name")
+            if (name.equals("CarBeam.apk", ignoreCase = true)) {
+                return asset.getString("browser_download_url")
+            }
+            if (firstApkUrl == null && name.endsWith(".apk", ignoreCase = true)) {
+                firstApkUrl = asset.getString("browser_download_url")
+            }
         }
-        return null
+        return firstApkUrl
     }
 
     /** null on a 404 (nothing there to compare against); throws on any other non-2xx. */
@@ -112,6 +131,7 @@ object UpdateChecker {
             connectTimeout = 5000
             readTimeout = 5000
             setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "CarBeam/${BuildConfig.VERSION_NAME}")
         }
         return try {
             when (conn.responseCode) {
@@ -127,96 +147,63 @@ object UpdateChecker {
     private fun toast(context: Context, text: String) =
         Toast.makeText(context, text, Toast.LENGTH_LONG).show()
 
+    private fun findActivity(context: Context): Activity? {
+        var current: Context? = context
+        while (current is ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return null
+    }
+
     /**
-     * Shows a popup with a Download button when called while the app is in
-     * the foreground (the only caller, MainActivity, always passes itself as
-     * an Activity context); also raises a notification covering the case
-     * where the check landed while the user wasn't looking at the dialog
-     * (e.g. they dismissed it, or the screen was off during the auto-check).
+     * Shows a confirmation dialog when an Activity is active, plus a status
+     * notification. Uses the system browser (`ACTION_VIEW`) to download the APK
+     * or view the release page without requesting `REQUEST_INSTALL_PACKAGES`.
      */
     private fun promptUpdate(context: Context, info: UpdateInfo) {
         notify(context, info)
-        val activity = context as? android.app.Activity ?: return
+        val activity = findActivity(context) ?: return
         if (activity.isFinishing || activity.isDestroyed) return
+        val message = if (info.apkUrl != null) {
+            activity.getString(R.string.updates_available_message, BuildConfig.VERSION_NAME)
+        } else {
+            activity.getString(R.string.updates_no_apk_message, BuildConfig.VERSION_NAME)
+        }
         AlertDialog.Builder(activity)
             .setTitle(info.title)
-            .setMessage(
-                if (info.apkUrl != null) "Download and install now?" else "No APK attached to this release -- opening its GitHub page instead.",
-            )
-            .setPositiveButton("Download") { _, _ ->
-                if (info.apkUrl != null) downloadAndInstall(context, info.apkUrl, info.title) else openPage(context, info.htmlUrl)
+            .setMessage(message)
+            .setPositiveButton(activity.getString(R.string.updates_download_action)) { _, _ ->
+                openPage(activity, info.apkUrl ?: info.htmlUrl)
             }
-            .setNegativeButton("Later", null)
+            .setNegativeButton(activity.getString(R.string.updates_later_action), null)
             .show()
     }
 
-    private fun openPage(context: Context, url: String) =
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-
-    /**
-     * Downloads [apkUrl] via DownloadManager (so it survives the dialog
-     * closing and shows its own progress notification), then on completion
-     * either launches the system package installer directly (if this app
-     * already has the "install unknown apps" grant) or sends the user to
-     * the one-time system settings screen to grant it -- can't be skipped,
-     * Android gates this at the OS level regardless of what permission this
-     * app declares.
-     */
-    private fun downloadAndInstall(context: Context, apkUrl: String, title: String) {
-        val appContext = context.applicationContext
-        val dir = File(appContext.getExternalFilesDir(null), "updates").apply { mkdirs() }
-        val dest = File(dir, "update.apk")
-        dest.delete()
-        val request = DownloadManager.Request(Uri.parse(apkUrl))
-            .setTitle(title)
-            .setDescription("Downloading CarBeam update")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationUri(Uri.fromFile(dest))
-        val manager = appContext.getSystemService(DownloadManager::class.java)
-        val id = manager.enqueue(request)
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context, intent: Intent) {
-                if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return
-                runCatching { appContext.unregisterReceiver(this) }
-                if (!dest.exists()) {
-                    toast(appContext, "Update download failed")
-                    return
-                }
-                val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", dest)
-                val install = Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                appContext.startActivity(install)
-            }
+    private fun openPage(context: Context, url: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            toast(context, context.getString(R.string.updates_check_failed, it.message ?: "open URL"))
         }
-        // Context.registerReceiver's 3-arg (flags) overload only exists on API
-        // 33+ -- this app's minSdk is 29, so that overload doesn't exist to
-        // call at all on older devices (not just a flag value question).
-        // ContextCompat backports it correctly across the whole range.
-        androidx.core.content.ContextCompat.registerReceiver(
-            appContext, receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
-        )
-        logger(appContext).log("downloading update APK from $apkUrl")
     }
 
     private fun notify(context: Context, info: UpdateInfo) {
-        val manager = context.getSystemService(NotificationManager::class.java)
+        val appContext = context.applicationContext
+        val manager = appContext.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_DEFAULT),
             )
         }
-        // Tapping the notification re-opens the app rather than a browser --
-        // MainActivity.onCreate() runs checkIfDue() again, which re-shows the
-        // download dialog since the same newer version is still out there.
-        val intent = Intent(context, context.javaClass).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val pendingIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(dev.caraalink.R.drawable.ic_stat_bridge)
+        val intent = Intent(appContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pendingIntent = PendingIntent.getActivity(appContext, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_bridge)
             .setContentTitle(info.title)
-            .setSubText(context.getString(dev.caraalink.R.string.made_by))
-            .setContentText("Tap to download and install")
+            .setSubText(appContext.getString(R.string.made_by))
+            .setContentText(appContext.getString(R.string.updates_notif_tap))
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .build()

@@ -54,3 +54,13 @@ El proyecto se divide en dos módulos Gradle:
 1. Abre **Diagnóstico rápido** dentro de CarBeam.
 2. En la tarjeta de **Batería / Segundo plano**, pulsa el acceso directo a los ajustes de **MIUI / HyperOS**.
 3. Activa **Inicio automático (Autostart)** y selecciona **Sin restricciones** en ahorro de batería.
+
+---
+
+## 5. Si tu teléfono bloquea la instalación del APK
+
+Como `CarBeam.apk` se distribuye fuera de Google Play (sideload desde GitHub Releases), Android puede mostrar una advertencia al instalar:
+- **Google Play Protect ("App bloqueada por Play Protect"):** Pulsa **Más detalles** → **Instalar de todas formas**.
+- **Orígenes desconocidos:** Pulsa **Configuración** y activa **Permitir desde esta fuente** para Chrome o tu gestor de archivos.
+- **Samsung Galaxy (One UI 6+):** Entra a **Ajustes → Seguridad y privacidad → Bloqueador automático** y desactívalo temporalmente mientras instalas el APK.
+- **Conflicto con versión previa:** Si tenías una compilación anterior firmada con otra clave, desinstala la versión anterior antes de instalar la nueva.

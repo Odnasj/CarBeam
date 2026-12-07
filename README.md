@@ -73,8 +73,12 @@
 
 ## Install APK & Quick Setup
 
-1. Download the signed **[CarBeam.apk (Latest Release)](https://github.com/Odnasj/CarBeam/releases/latest/download/CarBeam.apk)** (or grab the latest build from **[GitHub Releases](https://github.com/Odnasj/CarBeam/releases)** / **[Actions → Android CI](https://github.com/Odnasj/CarBeam/actions/workflows/android-ci.yml)**) and install it on an **Android 10+** phone with Android Auto installed.
-   <sub>Note: whenever changes are pushed to `main`, the **Release APK** workflow compiles and publishes `CarBeam.apk` automatically in ~2–3 minutes.</sub>
+1. Download the signed Release **[CarBeam.apk (Latest Release)](https://github.com/Odnasj/CarBeam/releases/latest/download/CarBeam.apk)** (or grab the latest build from **[GitHub Releases](https://github.com/Odnasj/CarBeam/releases)** / **[Actions → Android CI](https://github.com/Odnasj/CarBeam/actions/workflows/android-ci.yml)**) and install it on an **Android 10+** phone with Android Auto installed.
+   - **If Android blocks installation (Play Protect / Unknown apps / Samsung Auto Blocker):**
+     - **Google Play Protect:** Tap **More details** (*Más detalles*) → **Install anyway** (*Instalar de todas formas*).
+     - **Unknown sources:** Tap **Settings** → enable **Allow from this source** (*Permitir desde esta fuente*) for your browser/Files app.
+     - **Samsung Galaxy (One UI 6+):** Temporarily disable **Settings → Security and privacy → Auto Blocker** (*Bloqueador automático*) while installing the APK.
+   - <sub>Note: whenever changes are pushed to `main`, the **Release APK** workflow compiles and publishes a non-debuggable signed Release `CarBeam.apk` automatically in ~2–3 minutes.</sub>
 2. Open the guided 5-step wizard: grant **Notifications, Location, Microphone, and Nearby Bluetooth** permissions (optional **Notification Access** for Now Playing cover art & progress).
 3. Enable **Android Auto Developer Mode** (tap *Version* 10 times in Android Auto settings) and tap **⋮ → Start head unit server**.
 4. **Connect:**
