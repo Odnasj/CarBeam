@@ -4,10 +4,10 @@
 
 # CarBeam
 
-**CarBeam (v1.6.0)** transforms head units that only support **CarbitLink / EasyConnection** or **QDLink** into a full **Android Auto** and customizable **Automotive OS Cockpit**—over a **USB data cable** or wirelessly via **Wi-Fi Direct**—plus **Native Android Auto** template support for factory AA cars and an optional live **OBD-II (ELM327 Classic & BLE)** telemetry studio.
+**CarBeam (v1.6.1)** transforms head units that only support **CarbitLink / EasyConnection** or **QDLink** into a full **Android Auto** and customizable **Automotive OS Cockpit**—over a **USB data cable** or wirelessly via **Wi-Fi Direct**—plus **Native Android Auto** template support for factory AA cars and an optional live **OBD-II (ELM327 Classic & BLE)** telemetry studio.
 
 <p align="center">
-  <a href="https://github.com/Odnasj/CarBeam/releases/latest/download/CarBeam.apk"><img src="https://img.shields.io/badge/Download_APK-CarBeam_v1.6.0-0EA5E9?style=for-the-badge&logo=android&logoColor=white" alt="Download CarBeam APK" /></a>
+  <a href="https://github.com/Odnasj/CarBeam/releases/latest/download/CarBeam.apk"><img src="https://img.shields.io/badge/Download_APK-CarBeam_v1.6.1-0EA5E9?style=for-the-badge&logo=android&logoColor=white" alt="Download CarBeam APK" /></a>
   <a href="https://github.com/Odnasj/CarBeam/releases"><img src="https://img.shields.io/badge/GitHub-Releases-1E293B?style=for-the-badge&logo=github" alt="GitHub Releases" /></a>
   <a href="https://github.com/Odnasj/CarBeam/actions/workflows/android-ci.yml"><img src="https://img.shields.io/badge/CI_Builds-APK_Artifacts-10B981?style=for-the-badge&logo=githubactions&logoColor=white" alt="Android CI APK Builds" /></a>
 </p>

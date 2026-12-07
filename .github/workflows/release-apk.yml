@@ -85,12 +85,39 @@ jobs:
       - name: Build Release APK and run unit tests
         run: ./gradlew assembleRelease testDebugUnitTest --no-daemon
 
-      - name: Verify Release APK signature & prepare named APKs
+      - name: Verify alignment, ensure v2+v3 signature & prepare named APKs
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$APK_PATH"
-          cp "$APK_PATH" "CarBeam-${TAG_NAME}.apk"
-          cp "$APK_PATH" "CarBeam.apk"
+          "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c -v 4 "$APK_PATH" >/dev/null
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            KS_FILE="${GITHUB_WORKSPACE}/release.keystore"
+            KS_PASS="$RELEASE_KEYSTORE_PASSWORD"
+            KEY_ALIAS="$RELEASE_KEY_ALIAS"
+            KEY_PASS="$RELEASE_KEY_PASSWORD"
+          else
+            KS_FILE="${GITHUB_WORKSPACE}/debug.keystore"
+            KS_PASS="android"
+            KEY_ALIAS="androiddebugkey"
+            KEY_PASS="android"
+          fi
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign \
+            --ks "$KS_FILE" \
+            --ks-pass "pass:${KS_PASS}" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass "pass:${KEY_PASS}" \
+            --min-sdk-version 29 \
+            --v1-signing-enabled false \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "CarBeam.apk" \
+            "$APK_PATH"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "CarBeam.apk"
+          cp "CarBeam.apk" "CarBeam-${TAG_NAME}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7

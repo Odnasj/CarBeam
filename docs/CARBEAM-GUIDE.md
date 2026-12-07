@@ -63,4 +63,4 @@ Como `CarBeam.apk` se distribuye fuera de Google Play (sideload desde GitHub Rel
 - **Google Play Protect ("App bloqueada por Play Protect"):** Pulsa **Más detalles** → **Instalar de todas formas**.
 - **Orígenes desconocidos:** Pulsa **Configuración** y activa **Permitir desde esta fuente** para Chrome o tu gestor de archivos.
 - **Samsung Galaxy (One UI 6+):** Entra a **Ajustes → Seguridad y privacidad → Bloqueador automático** y desactívalo temporalmente mientras instalas el APK.
-- **Conflicto con versión previa:** Si tenías una compilación anterior firmada con otra clave, desinstala la versión anterior antes de instalar la nueva.
+- **Conflicto con versión previa o "El paquete no es válido":** Desinstala cualquier versión previa de CarBeam, borra descargas anteriores de `CarBeam.apk` (verifica que el archivo descargado desde **Releases** termine en `.apk` y no sea el `.zip` de **Actions**), y asegúrate de tener **Android 10 o superior**.
