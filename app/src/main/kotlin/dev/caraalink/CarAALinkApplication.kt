@@ -1,11 +1,8 @@
 package dev.caraalink
 
 import android.app.Application
-import android.os.Process
 import android.util.Log
 import dev.caraalink.diagnostics.DiagnosticLogger
-import java.io.BufferedReader
-import java.io.InputStreamReader
 
 /**
  * Starts a persistent, in-app logger the moment the process starts, so
@@ -24,7 +21,6 @@ class CarAALinkApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         installCrashLogger()
-        startSelfLogcatCapture()
         dev.caraalink.settings.AppSettings.applyFastVideoDefaults(this)
         dev.caraalink.settings.AppSettings.applyAudioRoutingDefaults(this)
         dev.caraalink.audio.CarAudioRouter.startMonitoring(this)
@@ -75,33 +71,6 @@ class CarAALinkApplication : Application() {
             }
             previous?.uncaughtException(thread, throwable)
         }
-    }
-
-    /**
-     * Apps can read their own process's logcat output without any special
-     * permission -- logd scopes what a non-system UID sees to itself. The
-     * explicit --pid makes that intent clear rather than relying on it.
-     */
-    private fun startSelfLogcatCapture() {
-        Thread({
-            var process: java.lang.Process? = null
-            try {
-                val pid = Process.myPid().toString()
-                process = ProcessBuilder("logcat", "-v", "threadtime", "--pid", pid)
-                    .redirectErrorStream(true)
-                    .start()
-                BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
-                    while (true) {
-                        val line = reader.readLine() ?: break
-                        logger.log(line)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Self-logcat capture failed to start", e)
-            } finally {
-                runCatching { process?.destroy() }
-            }
-        }, "SelfLogcatCapture").apply { isDaemon = true }.start()
     }
 
     companion object {
