@@ -74,7 +74,7 @@
 ## Install APK & Quick Setup
 
 1. Download the signed **[CarBeam.apk (Latest Release)](https://github.com/Odnasj/CarBeam/releases/latest/download/CarBeam.apk)** (or grab the latest build from **[GitHub Releases](https://github.com/Odnasj/CarBeam/releases)** / **[Actions → Android CI](https://github.com/Odnasj/CarBeam/actions/workflows/android-ci.yml)**) and install it on an **Android 10+** phone with Android Auto installed.
-   <sub>Tip for repo maintainers: after pushing to GitHub, run **Actions → Release APK** (or push a `v1.6.0` tag) once so `CarBeam.apk` is published automatically to the Latest Release link above.</sub>
+   <sub>Note: whenever changes are pushed to `main`, the **Release APK** workflow compiles and publishes `CarBeam.apk` automatically in ~2–3 minutes.</sub>
 2. Open the guided 5-step wizard: grant **Notifications, Location, Microphone, and Nearby Bluetooth** permissions (optional **Notification Access** for Now Playing cover art & progress).
 3. Enable **Android Auto Developer Mode** (tap *Version* 10 times in Android Auto settings) and tap **⋮ → Start head unit server**.
 4. **Connect:**
