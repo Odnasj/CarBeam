@@ -1,6 +1,6 @@
-# CarBeam — Guía Técnica y de Funcionalidades (v1.5)
+# CarBeam — Guía Técnica y de Funcionalidades (v1.6.0)
 
-Documento de referencia actualizado sobre la arquitectura, módulos y capacidades actuales de **CarBeam**.
+Documento de referencia actualizado sobre la arquitectura, módulos y capacidades de **CarBeam v1.6.0** ([⬇️ **Descargar CarBeam.apk (Última Release)**](https://github.com/Odnasj/CarBeam/releases/latest/download/CarBeam.apk) · [GitHub Releases](https://github.com/Odnasj/CarBeam/releases) · [Actions CI](https://github.com/Odnasj/CarBeam/actions/workflows/android-ci.yml)).
 
 ---
 
@@ -8,39 +8,49 @@ Documento de referencia actualizado sobre la arquitectura, módulos y capacidade
 
 El proyecto se divide en dos módulos Gradle:
 - **`:protocol`**: Framing CarbitLink / PXC, canales de control y video Mirror sobre USB-AOA / Wi-Fi Direct.
-- **`:app`**: Aplicación Android (Kotlin + Jetpack Compose en teléfono; Presentation nativo de alta fluidez en pantalla del auto).
+- **`:app`**: Aplicación Android (Kotlin + Jetpack Compose en teléfono; Presentation nativo de alta fluidez en pantalla del auto; `CarAppService` nativo para Android Auto de fábrica).
 
 ### Estructura principal en `app/src/main/kotlin/dev/caraalink/`
 - **`aa/`**: Servidor/proxy Android Auto, captura de micrófono (`AaMicCapture`, `AaMicStatusStore`), descubrimiento de servicios y pruebas de sesión.
-- **`link/` & `usb/` & `service/`**: Sesión USB/Wi-Fi (`CarSession`), servicio en primer plano (`UsbLinkForegroundService`), mosaico rápido (`CarBeamTileService`), detección de cables solo-carga y apps USB en conflicto.
-- **`video/`**: Consola proyectada modular en el vehículo:
-  - `CarCockpitPresentation.kt` — Coordinador de cabecera, pestañas (`INICIO`, `WIDGETS`, `MOTOR`, `APPS`), selector rápido de modelo + color de pintura y banner de voz.
-  - `CarCockpitInicioPane.kt` — Carretera perspectiva (`CarTeslaRoadView`), silueta Geely 360° con indicador de carga limpio, velocímetro con fuente **ECU OBD / GPS**, alerta de límite de velocidad y resumen de viaje en vivo.
-  - `CarCockpitWidgetsPane.kt` — Cuadrícula Bento 2×2 (reloj analógico/digital, clima, controles multimedia vectoriales, velocidad/enlace/audio BT) y Estudio 360°.
-  - `CarCockpitMotorPane.kt` — Tacómetro Canvas (`ObdTachometerView`, 0–8.000 RPM con zona roja), tira rápida (velocidad ECU, carga de motor, acelerador), cuadrícula adaptable de sensores y escaneo bajo demanda de códigos de falla DTC (Modo `03`).
-  - `CarCockpitAppsPane.kt` — Cuadrícula `5×2` de accesos multimedia y reproductor web integrado.
-- **`obd/`**: Integración OBD-II ELM327 dual **Bluetooth Clásico (SPP)** + **BLE GATT**:
-  - `ObdProtocol.kt` — Codificador/decodificador puro SAE J1979 (bitmasks `0100`/`0120`/`0140`/`0160`, PIDs Modo `01`, voltaje `AT RV` y tramas DTC Modo `03` simples y multi-línea ISO-TP).
-  - `ObdBluetoothTransport.kt` — Implementaciones `ClassicObdTransport` y `BleObdTransport` (autodescubrimiento de servicios `FFF0`/`18F0`/`FFE0`/`E7810A71`, descriptores CCCD `0x2902`, escritura fragmentada y lectura hasta prompt `>`).
-  - `ObdConnectionManager.kt` — Gestor singleton de escaneo, conexión automática al iniciar sesión de coche, sondeo en dos niveles (rápido/lento), deshabilitación temporal de PIDs no soportados y reconexión con backoff exponencial.
-- **`cockpit/`**: Motor compartido de telemetría (`CockpitTelemetryMonitor`), fusión **ECU OBD → GPS** (`DrivingMotionMath.resolveEffectiveSpeed`), acumulador de viaje (`accumulateTripDistanceKm`), deadzone de giro por giroscopio/rumbo y clima (`CarWeatherRepository`).
-- **`car/` & `ui/car3d/`**: Repositorio Geely 360° (`Geely360Repository` con precarga prioritaria frontal + trasera), vista `GeelyOfficial360View`, escenario `Car3DStageView` y showroom 3D interactivo (`Car3DShowroomDialog`).
-- **`voice/` & `audio/`**: Control por voz (`VoiceControlManager`, `VoiceSessionHost`), comandos personalizados y enrutamiento de audio/micrófono Bluetooth (`CarAudioRouter`).
-- **`diagnostics/`**: Diagnóstico rápido (`QuickDiagnosticsScreen`), registro técnico (`DiagnosticLogger`), centro de reportes `.zip` (`BugReportScreen`) y asistente anti-cierre para **Xiaomi / Redmi / POCO (MIUI / HyperOS)**, Huawei, OPPO y Vivo (`BackgroundKeepAliveHelper`).
+- **`auto/`**: Soporte nativo para autos con **Android Auto de fábrica** sin necesidad de CarbitLink/QDLink (`CarBeamCarAppService`, `CarBeamCarSession`, `CarBeamCarScreen`, `CarBeamCarStateMapper`), usando `TabTemplate` con pestañas **Motor · Viaje · Clima · Voz** (y fallback `PaneTemplate` para hosts AA anteriores a API 6).
+- **`link/` & `usb/` & `service/`**: Sesión USB/Wi-Fi (`CarSession`), watchdog `CNXN` y recuperación de cable en `AdbTransport`, ventana de reconexión física de 30 s (`UsbLinkForegroundService`), mosaico rápido (`CarBeamTileService`), detección de cables solo-carga y apps USB en conflicto.
+- **`video/`**: Consola Automotive OS modular proyectada en el vehículo:
+  - `CarCockpitPresentation.kt` — Coordinador de 4 shells adaptativos (**Auto Dock**, **Tesla Drive**, **Bento Studio**, **OEM Cluster**) y pestañas (`AA`, `SPLIT`, `INICIO`, `WIDGETS`, `MOTOR`, `APPS`).
+  - `CarCockpitAaPane.kt` — Android Auto incrustado dentro de la cabina con botón de expansión a pantalla completa (`⤢`) y retorno discreto sin desconectar el flujo de video.
+  - `CarCockpitSplitPane.kt` — Vista dividida **Dual-Zone (`62% / 38%`)**: Android Auto o Web en el área principal junto a telemetría en vivo, reproductor con carátula/progreso, reloj y clima.
+  - `CarCockpitOverlays.kt` — Centro de Control Rápido (atenuador de brillo `25–100%`, selector Día/Noche, audio BT, reproductor), Estudio Visual en vivo y **Modo Limpieza de Pantalla (5 s)**.
+  - `CarCockpitInicioPane.kt` — Carretera perspectiva (`CarTeslaRoadView`), silueta Geely 360°, velocímetro **ECU OBD / GPS**, alerta de velocidad, resumen de viaje y barra flotante de edición de tamaños.
+  - `CarCockpitWidgetsPane.kt` — Cuadrícula Bento 2×2 configurable (`S · M · L` por tarjeta) y Estudio 360°.
+  - `CarCockpitMotorPane.kt` — Tacómetro Canvas (`ObdTachometerView`, 0–8.000 RPM con zona roja), tira rápida (velocidad ECU, carga, acelerador), sensores SAE J1979 Modo `01` y escaneo DTC Modo `03`.
+  - `CarCockpitAppsPane.kt` — Cuadrícula `5×2` con iconos reales de apps instaladas + respaldos multicolor (`AppIconResolver`) y reproductor Car Web Theater.
+- **`obd/`**: Integración OBD-II ELM327 dual **Bluetooth Clásico (SPP)** + **BLE GATT** (`ObdProtocol.kt`, `ObdBluetoothTransport.kt`, `ObdConnectionManager.kt`).
+- **`cockpit/`**: Motor compartido de telemetría (`CockpitTelemetryMonitor`), fusión **ECU OBD → GPS** (`DrivingMotionMath`), acumulador de viaje y clima (`CarWeatherRepository`).
+- **`settings/` & `ui/`**: `CockpitAppearancePrefs` / `CockpitAppearanceStudio` (4 shells, 9 temas claros/oscuros, 8 acentos, 3 niveles glass, 3 esquinas, 4 fondos, brillo) y `CockpitLayoutPrefs` / `CockpitLayoutEditor` (editor visual de proporciones y tamaños sincronizado en vivo con el auto).
+- **`voice/` & `audio/` & `media/`**: Control por voz (`VoiceControlManager`, `VoiceSessionHost`), audio/micrófono Bluetooth (`CarAudioRouter`) y metadatos multimedia con carátula/progreso (`CarMediaListenerService`).
+- **`diagnostics/`**: Diagnóstico rápido (`QuickDiagnosticsScreen`), centro de reportes `.zip` (`BugReportScreen`) y asistente anti-cierre para **Xiaomi / Redmi / POCO (MIUI / HyperOS)**, Huawei, OPPO y Vivo.
 
 ---
 
-## 2. Comportamiento de Telemetría OBD-II y Fallback GPS
+## 2. Bluetooth vs. Wi-Fi Direct / USB en Android Auto
 
-1. **Prioridad de velocidad:** Si hay un adaptador ELM327 conectado con lectura reciente del PID `010D` (`<= 2.5 s`), la app muestra **`ECU OBD`** en la consola del auto y widgets del teléfono. Si no hay OBD o la trama caduca, cambia transparentemente a **`GPS`** (`LocationManager`).
-2. **Pestaña Motor dinámica:** `ObdConnectionManager.shouldShowMotorTab()` solo muestra la pestaña **Motor** cuando existe un adaptador guardado, una sesión OBD activa o el usuario activó *Mostrar siempre pestaña Motor*.
-3. **Solo lectura segura:** Por seguridad vehicular y compatibilidad estándar SAE J1979, el módulo OBD opera estrictamente en modo lectura (PIDs Modo `01`, `AT RV` y lectura de códigos Modo `03`; sin comandos de escritura ni borrado).
+- **¿Bluetooth puede transmitir la señal de Android Auto sin Wi-Fi?**
+  No. **Bluetooth Clásico y BLE no tienen suficiente ancho de banda** (~2 Mbps máx.) para transmitir video proyectado H.264 ni retorno táctil en tiempo real (que requieren **10–30 Mbps**).
+- **Cómo usarlo según tu auto:**
+  - Si la pantalla del auto **no tiene Wi-Fi**, conecta mediante **cable USB de datos** (CarbitLink / QDLink o Android Auto nativo).
+  - En CarBeam, **Bluetooth** se encarga del **disparador automático al encender el auto**, el enrutamiento de **audio y micrófono de cabina**, y la lectura **OBD-II ELM327**.
 
 ---
 
-## 3. Recomendaciones específicas para teléfonos Xiaomi / Redmi / POCO (MIUI / HyperOS)
+## 3. Telemetría OBD-II y Fallback GPS
 
-Los dispositivos Xiaomi, Redmi y POCO aplican restricciones agresivas en segundo plano que pueden detener el servicio USB/Wi-Fi o la lectura OBD al apagar la pantalla:
+1. **Prioridad de velocidad:** Si hay un adaptador ELM327 conectado con lectura reciente del PID `010D` (`<= 2.5 s`), la app muestra **`ECU OBD`**. Si no hay OBD o la trama caduca, cambia transparentemente a **`GPS`**.
+2. **Pestaña Motor dinámica:** `ObdConnectionManager.shouldShowMotorTab()` solo muestra **Motor** cuando existe un adaptador guardado, una sesión OBD activa o el usuario activó *Mostrar siempre pestaña Motor*.
+3. **Solo lectura segura:** Opera estrictamente en modo lectura (PIDs Modo `01`, `AT RV` y códigos Modo `03`; sin comandos de escritura ni borrado).
+
+---
+
+## 4. Recomendaciones para Xiaomi / Redmi / POCO (MIUI / HyperOS)
+
 1. Abre **Diagnóstico rápido** dentro de CarBeam.
-2. En la tarjeta de **Batería / Segundo plano**, pulsa el botón directo para abrir los ajustes del sistema de **MIUI / HyperOS**.
-3. Activa **Inicio automático (Autostart)** para CarBeam y selecciona **Sin restricciones** en el ahorro de batería.
+2. En la tarjeta de **Batería / Segundo plano**, pulsa el acceso directo a los ajustes de **MIUI / HyperOS**.
+3. Activa **Inicio automático (Autostart)** y selecciona **Sin restricciones** en ahorro de batería.
