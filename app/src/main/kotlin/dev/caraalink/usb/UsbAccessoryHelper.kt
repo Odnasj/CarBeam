@@ -14,11 +14,13 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.ConnectionPhase
 import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.service.UsbLinkForegroundService
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 data class ConflictingUsbApp(
     val packageName: String,
@@ -32,6 +34,7 @@ data class UsbPortStatus(
     val isUsbPowerConnected: Boolean = false,
     val usbDropCount: Int = 0,
     val conflictingApps: List<ConflictingUsbApp> = emptyList(),
+    val usbHostDevicesSummary: String? = null,
 ) {
     val hasAccessory: Boolean get() = accessories.isNotEmpty()
     val firstAccessory: UsbAccessory? get() = accessories.firstOrNull()
@@ -43,6 +46,7 @@ sealed interface UsbConnectResult {
     data class Started(val accessory: UsbAccessory) : UsbConnectResult
     data class PermissionRequested(val accessory: UsbAccessory) : UsbConnectResult
     data class NoAccessory(val usbDevicesCount: Int) : UsbConnectResult
+    data class Failed(val accessory: UsbAccessory, val reason: String?) : UsbConnectResult
 }
 
 /**
@@ -69,6 +73,8 @@ object UsbAccessoryHelper {
 
     private val receiverRegistered = AtomicBoolean(false)
     private val usbDrops = AtomicInteger(0)
+    private val pendingRetryOnResume = AtomicBoolean(false)
+    private val userStoppedAccessoryKey = AtomicReference<String?>(null)
 
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -78,10 +84,25 @@ object UsbAccessoryHelper {
             val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
             Log.i(TAG, "USB permission result granted=$granted accessory=${accessory?.manufacturer}/${accessory?.model}")
             if (granted && accessory != null) {
-                startUsbSession(context, accessory, forceRestart = false)
+                clearUserStopped()
+                if (!startUsbSession(context, accessory, forceRestart = false)) {
+                    // Android 12-14 can block FGS starts from a BroadcastReceiver while UsbPermissionActivity
+                    // is dismissing; flag it so MainActivity.onResume() connects immediately upon return.
+                    pendingRetryOnResume.set(true)
+                }
             } else if (!granted) {
-                ConnectionStateHolder.update {
-                    it.copy(phase = ConnectionPhase.ERROR, lastError = "USB accessory permission denied")
+                pendingRetryOnResume.set(false)
+                ConnectionStateHolder.update { snap ->
+                    if (snap.link == CarLink.WIRELESS && snap.phase != ConnectionPhase.DISCONNECTED) {
+                        snap
+                    } else {
+                        snap.copy(
+                            link = CarLink.CABLE,
+                            wireless = dev.caraalink.connection.WirelessPhase.IDLE,
+                            phase = ConnectionPhase.ERROR,
+                            lastError = "USB accessory permission denied",
+                        )
+                    }
                 }
             }
         }
@@ -93,6 +114,41 @@ object UsbAccessoryHelper {
 
     fun clearUsbDrops() {
         usbDrops.set(0)
+    }
+
+    fun consumePendingRetryOnResume(): Boolean = pendingRetryOnResume.getAndSet(false)
+
+    fun markPendingRetryOnResume() {
+        pendingRetryOnResume.set(true)
+    }
+
+    fun markUserStopped(accessory: UsbAccessory?) {
+        userStoppedAccessoryKey.set(accessory?.let(::accessoryKey) ?: "__stopped__")
+    }
+
+    fun clearUserStopped() {
+        userStoppedAccessoryKey.set(null)
+    }
+
+    fun isUserStoppedForAccessory(accessory: UsbAccessory?): Boolean {
+        val stoppedKey = userStoppedAccessoryKey.get() ?: return false
+        if (stoppedKey == "__stopped__") return true
+        return accessory != null && accessoryKey(accessory) == stoppedKey
+    }
+
+    fun sameAccessory(a: UsbAccessory?, b: UsbAccessory?): Boolean {
+        if (a == null || b == null) return false
+        if (a == b) return true
+        val mfgA = a.manufacturer?.trim().orEmpty()
+        val mfgB = b.manufacturer?.trim().orEmpty()
+        val modA = a.model?.trim().orEmpty()
+        val modB = b.model?.trim().orEmpty()
+        return mfgA.isNotEmpty() && modA.isNotEmpty() && mfgA == mfgB && modA == modB
+    }
+
+    private fun accessoryKey(accessory: UsbAccessory): String {
+        val serial = runCatching { accessory.serial }.getOrNull().orEmpty()
+        return "${accessory.manufacturer.orEmpty()}|${accessory.model.orEmpty()}|$serial"
     }
 
     fun isUsbPowerConnected(context: Context): Boolean = runCatching {
@@ -125,17 +181,31 @@ object UsbAccessoryHelper {
     fun inspectPort(context: Context): UsbPortStatus {
         val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager
         val accessories = runCatching { usbManager?.accessoryList?.toList().orEmpty() }.getOrDefault(emptyList())
-        val devicesCount = runCatching { usbManager?.deviceList?.size ?: 0 }.getOrDefault(0)
+        if (accessories.isEmpty()) {
+            clearUserStopped()
+        }
+        val deviceList = runCatching { usbManager?.deviceList?.values?.toList().orEmpty() }.getOrDefault(emptyList())
+        val hostSummary = deviceList
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(", ") { dev ->
+                val name = listOfNotNull(
+                    dev.manufacturerName?.trim()?.takeIf { it.isNotEmpty() },
+                    dev.productName?.trim()?.takeIf { it.isNotEmpty() },
+                ).joinToString(" ")
+                val vidPid = "0x%04x:0x%04x".format(dev.vendorId, dev.productId)
+                if (name.isNotEmpty()) "$name ($vidPid)" else vidPid
+            }
         val hasPerm = accessories.firstOrNull()?.let { acc ->
             runCatching { usbManager?.hasPermission(acc) == true }.getOrDefault(false)
         } == true
         return UsbPortStatus(
             accessories = accessories,
-            usbDevicesCount = devicesCount,
+            usbDevicesCount = deviceList.size,
             hasPermissionForFirst = hasPerm,
             isUsbPowerConnected = isUsbPowerConnected(context),
             usbDropCount = usbDrops.get(),
             conflictingApps = findConflictingUsbApps(context),
+            usbHostDevicesSummary = hostSummary,
         )
     }
 
@@ -147,15 +217,20 @@ object UsbAccessoryHelper {
         context: Context,
         specificAccessory: UsbAccessory? = null,
     ): UsbConnectResult {
+        clearUserStopped()
+        pendingRetryOnResume.set(false)
         val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager
             ?: return UsbConnectResult.NoAccessory(0)
         val status = inspectPort(context)
         val target = specificAccessory ?: status.firstAccessory
             ?: return UsbConnectResult.NoAccessory(status.usbDevicesCount)
 
-        if (usbManager.hasPermission(target)) {
-            startUsbSession(context, target, forceRestart = true)
-            return UsbConnectResult.Started(target)
+        if (runCatching { usbManager.hasPermission(target) }.getOrDefault(false)) {
+            return if (startUsbSession(context, target, forceRestart = true)) {
+                UsbConnectResult.Started(target)
+            } else {
+                UsbConnectResult.Failed(target, ConnectionStateHolder.snapshot.lastError)
+            }
         }
 
         ensurePermissionReceiver(context.applicationContext)
@@ -166,8 +241,13 @@ object UsbAccessoryHelper {
             PendingIntent.FLAG_UPDATE_CURRENT
         }
         val pi = PendingIntent.getBroadcast(context.applicationContext, 0, permIntent, flags)
-        usbManager.requestPermission(target, pi)
-        return UsbConnectResult.PermissionRequested(target)
+        return runCatching {
+            usbManager.requestPermission(target, pi)
+            UsbConnectResult.PermissionRequested(target)
+        }.getOrElse { err ->
+            Log.w(TAG, "requestPermission failed (${err.javaClass.simpleName}): ${err.message}")
+            UsbConnectResult.Failed(target, err.message ?: err.javaClass.simpleName)
+        }
     }
 
     /** Auto-attaches silently if a permitted USB accessory is already connected when the app opens. */
@@ -176,6 +256,7 @@ object UsbAccessoryHelper {
         val status = inspectPort(context)
         val first = status.firstAccessory ?: return false
         if (!status.hasPermissionForFirst) return false
+        if (isUserStoppedForAccessory(first)) return false
         return startUsbSession(context, first, forceRestart = false)
     }
 
@@ -190,10 +271,26 @@ object UsbAccessoryHelper {
             .putExtra(UsbManager.EXTRA_ACCESSORY, accessory)
             .putExtra(UsbLinkForegroundService.EXTRA_FORCE_RESTART, forceRestart)
         return runCatching {
+            UsbLinkForegroundService.markUsbStartPending()
             ContextCompat.startForegroundService(appCtx, serviceIntent)
+            pendingRetryOnResume.set(false)
             true
-        }.onFailure {
-            Log.w(TAG, "Unable to start USB foreground service (${it.javaClass.simpleName}): ${it.message}")
+        }.onFailure { err ->
+            UsbLinkForegroundService.clearUsbStartPending()
+            Log.w(TAG, "Unable to start USB foreground service (${err.javaClass.simpleName}): ${err.message}")
+            pendingRetryOnResume.set(true)
+            ConnectionStateHolder.update { snap ->
+                if (snap.link == CarLink.WIRELESS && snap.phase != ConnectionPhase.DISCONNECTED) {
+                    snap
+                } else {
+                    snap.copy(
+                        link = CarLink.CABLE,
+                        wireless = dev.caraalink.connection.WirelessPhase.IDLE,
+                        phase = ConnectionPhase.ERROR,
+                        lastError = err.message ?: err.javaClass.simpleName,
+                    )
+                }
+            }
         }.getOrDefault(false)
     }
 

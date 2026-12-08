@@ -370,7 +370,8 @@ fun SetupScreen(
                                             when (dev.caraalink.usb.UsbAccessoryHelper.connectOrRequestPermission(context)) {
                                                 is dev.caraalink.usb.UsbConnectResult.Started -> finishWizard()
                                                 is dev.caraalink.usb.UsbConnectResult.PermissionRequested -> Unit
-                                                is dev.caraalink.usb.UsbConnectResult.NoAccessory -> showUsbSheet = true
+                                                is dev.caraalink.usb.UsbConnectResult.NoAccessory,
+                                                is dev.caraalink.usb.UsbConnectResult.Failed -> showUsbSheet = true
                                             }
                                         },
                                         shape = RoundedCornerShape(14.dp),

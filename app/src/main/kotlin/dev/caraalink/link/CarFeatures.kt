@@ -26,7 +26,7 @@ class CarFeatures(private val context: Context) {
 
     fun start() {
         if (started || !hasLocation()) return
-        val lm = context.getSystemService(LocationManager::class.java)
+        val lm = context.getSystemService(LocationManager::class.java) ?: return
         try {
             lm.getProviders(true).forEach { p ->
                 lm.getLastKnownLocation(p)?.let { if (last == null || it.time > last!!.time) last = it }
@@ -39,7 +39,7 @@ class CarFeatures(private val context: Context) {
 
     fun stop() {
         if (!started) return
-        runCatching { context.getSystemService(LocationManager::class.java).removeUpdates(listener) }
+        runCatching { context.getSystemService(LocationManager::class.java)?.removeUpdates(listener) }
         started = false
     }
 
@@ -64,7 +64,7 @@ class CarFeatures(private val context: Context) {
     }
 
     private fun online(): Boolean {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }

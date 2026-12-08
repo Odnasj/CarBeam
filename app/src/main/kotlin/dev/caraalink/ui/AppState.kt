@@ -28,6 +28,13 @@ fun shouldAutoConnect(snapshot: ConnectionSnapshot, hasRememberedCar: Boolean): 
         WirelessPhase.IDLE, WirelessPhase.NOT_FOUND, WirelessPhase.FAILED, WirelessPhase.WIFI_OFF,
     )
 
+/**
+ * Permitted USB cable wins over idle, searching, or failed wireless attempts, as long as no car is
+ * currently connected and the cable itself isn't sitting in an explicit ERROR waiting for user/replug retry.
+ */
+fun shouldAutoStartUsb(snapshot: ConnectionSnapshot): Boolean =
+    !snapshot.phase.isCarConnected() && !(snapshot.link == CarLink.CABLE && snapshot.phase == ConnectionPhase.ERROR)
+
 /** A recreated activity gets its old plug-in event again; a running cable session must not restart for it. */
 fun isRepeatedAttach(redelivered: Boolean, snapshot: ConnectionSnapshot): Boolean =
     redelivered && snapshot.link == CarLink.CABLE

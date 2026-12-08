@@ -122,9 +122,10 @@ class UsbLinkForegroundService : Service() {
     private val detachReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val detached = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)
-            if (pendingAccessory != null && detached != null && detached != pendingAccessory) return
+            if (pendingAccessory != null && detached != null && !dev.caraalink.usb.UsbAccessoryHelper.sameAccessory(pendingAccessory, detached)) return
             Log.i(TAG, "USB_ACCESSORY_DETACHED -- holding 30s grace window for reseat")
             usbPhysicallyDetached = true
+            dev.caraalink.usb.UsbAccessoryHelper.clearUserStopped()
             transportReconnectRunnable?.let { handler.removeCallbacks(it) }
             transportReconnectRunnable = null
             reattachPollRunnable?.let { handler.removeCallbacks(it) }
@@ -209,6 +210,9 @@ class UsbLinkForegroundService : Service() {
             ACTION_UPGRADE_LOCATION -> maybeUpgradeForegroundWithLocation()
             ACTION_STOP -> {
                 Log.i(TAG, "onStartCommand: ACTION_STOP")
+                if (pendingAccessory != null || ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
+                    dev.caraalink.usb.UsbAccessoryHelper.markUserStopped(pendingAccessory)
+                }
                 stopping = true
                 stopSelfCleanly()
             }
@@ -225,10 +229,18 @@ class UsbLinkForegroundService : Service() {
         if (intent.action == ACTION_START_SESSION) {
             val forceRestart = intent.getBooleanExtra(EXTRA_FORCE_RESTART, true)
             val snap = ConnectionStateHolder.snapshot
-            val healthyCable = !usbPhysicallyDetached && !stopping && session != null &&
-                pendingAccessory == accessory && snap.link == CarLink.CABLE &&
-                (snap.phase == ConnectionPhase.ATTACHED || snap.phase == ConnectionPhase.STREAMING)
-            if (!forceRestart && healthyCable) {
+            val activeOrRetryingCable = shouldIgnoreDuplicateAutoStart(
+                forceRestart = forceRestart,
+                physicallyDetached = usbPhysicallyDetached,
+                stopping = stopping,
+                sameTarget = dev.caraalink.usb.UsbAccessoryHelper.sameAccessory(pendingAccessory, accessory),
+                link = snap.link,
+                phase = snap.phase,
+                hasSession = session != null,
+                hasPendingReconnect = transportReconnectRunnable != null,
+            )
+            if (activeOrRetryingCable) {
+                clearUsbStartPending()
                 Log.i(TAG, "handleStart: ignoring duplicate auto-start for active accessory=${accessory.manufacturer}/${accessory.model}")
                 return
             }
@@ -259,13 +271,40 @@ class UsbLinkForegroundService : Service() {
             startForegroundWithMic()
             true
         } catch (e: SecurityException) {
+            clearUsbStartPending()
             Log.w(TAG, "startForeground(connectedDevice) refused -- accessory permission likely lapsed", e)
-            ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = "No USB accessory permission") }
+            session?.stop()
+            session = null
+            pendingAccessory = null
+            stopping = true
+            isServiceRunning = false
+            ConnectionStateHolder.update {
+                it.copy(
+                    link = CarLink.CABLE,
+                    wireless = WirelessPhase.IDLE,
+                    phase = ConnectionPhase.ERROR,
+                    lastError = "No USB accessory permission",
+                )
+            }
             stopSelf()
             false
         } catch (e: IllegalStateException) {
+            clearUsbStartPending()
+            dev.caraalink.usb.UsbAccessoryHelper.markPendingRetryOnResume()
             Log.w(TAG, "startForeground(connectedDevice) blocked from current app state", e)
-            ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = e.message ?: "Foreground start blocked") }
+            session?.stop()
+            session = null
+            pendingAccessory = null
+            stopping = true
+            isServiceRunning = false
+            ConnectionStateHolder.update {
+                it.copy(
+                    link = CarLink.CABLE,
+                    wireless = WirelessPhase.IDLE,
+                    phase = ConnectionPhase.ERROR,
+                    lastError = e.message ?: "Foreground start blocked",
+                )
+            }
             stopSelf()
             false
         }
@@ -296,17 +335,32 @@ class UsbLinkForegroundService : Service() {
     }
 
     private fun beginSession(accessory: UsbAccessory, fresh: Boolean = false) {
-        // Stop a wireless session while link is still WIRELESS, so its ERROR can't stop the service.
-        // It keeps Android Auto running, and the cable session attaches to it (openAndroidAuto).
-        if (ConnectionStateHolder.snapshot.link == CarLink.WIRELESS) {
-            session?.stop()
-            session = null
-        }
-        ConnectionStateHolder.update { it.copy(link = CarLink.CABLE, wireless = WirelessPhase.IDLE, suggestion = null) }
-        Log.i(TAG, "beginSession: ${accessory.manufacturer}/${accessory.model}")
+        clearUsbStartPending()
+        Log.i(TAG, "beginSession: ${accessory.manufacturer}/${accessory.model} fresh=$fresh")
         sniffer?.stop()
         adbProbe?.stop()
-        session?.stop()
+        // Detach the old session reference BEFORE calling stop() so its synchronous
+        // onTransportClosed/onEnded cannot clobber the new session's state or stop the service.
+        val previousSession = session
+        session = null
+        previousSession?.stop()
+
+        lastPhase = ConnectionPhase.DISCONNECTED
+        ConnectionStateHolder.update {
+            it.copy(
+                link = CarLink.CABLE,
+                phase = ConnectionPhase.DISCONNECTED,
+                wireless = WirelessPhase.IDLE,
+                suggestion = null,
+                lastError = null,
+                reconnectAttempts = 0,
+                bytesRead = 0,
+                bytesWritten = 0,
+                accessoryManufacturer = accessory.manufacturer,
+                accessoryModel = accessory.model,
+            )
+        }
+
         lateinit var s: CarSession
         s = CarSession(this, accessory, showSupportPage = supportPageDue(fresh)) { reason ->
             handler.post {
@@ -325,6 +379,19 @@ class UsbLinkForegroundService : Service() {
         session = s
         if (!s.start()) {
             session = null
+            val usbManager = getSystemService(Context.USB_SERVICE) as? UsbManager
+            val stillPresentWithoutPerm = runCatching {
+                usbManager?.accessoryList?.any {
+                    it == accessory || (it.manufacturer == accessory.manufacturer && it.model == accessory.model)
+                } == true && usbManager.hasPermission(accessory).not()
+            }.getOrDefault(false)
+            if (stillPresentWithoutPerm) {
+                ConnectionStateHolder.update {
+                    it.copy(phase = ConnectionPhase.ERROR, lastError = "No USB accessory permission")
+                }
+                stopSelfCleanly()
+                return
+            }
             // openAccessory() can fail this way for a beat right after a
             // physical USB-C reconnect (uevent port0-partner "add" lands a
             // few hundred ms before the accessory is actually openable) --
@@ -444,6 +511,8 @@ class UsbLinkForegroundService : Service() {
                 return
             } catch (e: SecurityException) {
                 Log.w(TAG, "startForeground with microphone+location refused -- retrying fallback", e)
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "startForeground with microphone+location blocked -- retrying fallback", e)
             }
         }
         hasMicrophoneForegroundType = false
@@ -460,6 +529,8 @@ class UsbLinkForegroundService : Service() {
                 return
             } catch (e: SecurityException) {
                 Log.w(TAG, "startForeground with location refused -- retrying connectedDevice only", e)
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "startForeground with location blocked -- retrying connectedDevice only", e)
             }
         }
         hasLocationForegroundType = false
@@ -710,7 +781,7 @@ class UsbLinkForegroundService : Service() {
             stopSelfCleanly()
             return
         }
-        val qd = accessory.manufacturer?.equals(QdTransport.MANUFACTURER, ignoreCase = true) == true
+        val qd = QdTransport.matchesAccessory(accessory)
         // QDLink keeps trying while plugged in; an unplug still stops the service through detachReceiver.
         if (!qd && transportReconnectAttempts >= MAX_TRANSPORT_RECONNECT_ATTEMPTS) {
             Log.w(TAG, "scheduleTransportReconnect: giving up after $transportReconnectAttempts attempts")
@@ -736,7 +807,16 @@ class UsbLinkForegroundService : Service() {
         }
         val runnable = Runnable {
             transportReconnectRunnable = null
-            if (!stopping && !usbPhysicallyDetached) beginSession(accessory, fresh = false)
+            if (!stopping && !usbPhysicallyDetached) {
+                val usbManager = getSystemService(Context.USB_SERVICE) as? UsbManager
+                val liveAccessory = runCatching {
+                    usbManager?.accessoryList?.firstOrNull {
+                        it == accessory || (it.manufacturer == accessory.manufacturer && it.model == accessory.model)
+                    } ?: usbManager?.accessoryList?.firstOrNull()
+                }.getOrNull() ?: accessory
+                pendingAccessory = liveAccessory
+                beginSession(liveAccessory, fresh = false)
+            }
         }
         transportReconnectRunnable = runnable
         handler.postDelayed(runnable, delayMs)
@@ -795,6 +875,7 @@ class UsbLinkForegroundService : Service() {
         hasMicrophoneForegroundType = false
         hasLocationForegroundType = false
         isServiceRunning = false
+        clearUsbStartPending()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -901,16 +982,44 @@ class UsbLinkForegroundService : Service() {
         internal fun afterFailedAttempt(reconnectUntil: Long, now: Long): WirelessPhase? =
             if (now < reconnectUntil) null else WirelessPhase.FAILED
 
+        internal fun shouldIgnoreDuplicateAutoStart(
+            forceRestart: Boolean,
+            physicallyDetached: Boolean,
+            stopping: Boolean,
+            sameTarget: Boolean,
+            link: CarLink,
+            phase: ConnectionPhase,
+            hasSession: Boolean,
+            hasPendingReconnect: Boolean,
+        ): Boolean {
+            if (forceRestart || physicallyDetached || stopping || !sameTarget || link != CarLink.CABLE) return false
+            return (hasSession && phase.isCarConnected()) || hasPendingReconnect
+        }
+
         const val ACTION_START_WIRELESS = "dev.caraalink.service.action.START_WIRELESS"
         const val ACTION_UPGRADE_MICROPHONE = "dev.caraalink.service.action.UPGRADE_MICROPHONE"
         const val ACTION_UPGRADE_LOCATION = "dev.caraalink.service.action.UPGRADE_LOCATION"
         const val EXTRA_CAR_ADDRESS = "car_address"
         const val EXTRA_CAR_NAME = "car_name"
 
+        private const val USB_START_PENDING_WINDOW_MS = 2_000L
+
         @Volatile
         private var isServiceRunning = false
 
+        @Volatile
+        private var usbStartPendingUntilElapsedMs = 0L
+
+        internal fun markUsbStartPending() {
+            usbStartPendingUntilElapsedMs = android.os.SystemClock.elapsedRealtime() + USB_START_PENDING_WINDOW_MS
+        }
+
+        internal fun clearUsbStartPending() {
+            usbStartPendingUntilElapsedMs = 0L
+        }
+
         fun isUsbSessionActiveOrStarting(): Boolean {
+            if (android.os.SystemClock.elapsedRealtime() < usbStartPendingUntilElapsedMs) return true
             if (!isServiceRunning) return false
             val snap = ConnectionStateHolder.snapshot
             return snap.link == CarLink.CABLE && snap.phase.isCarConnected()

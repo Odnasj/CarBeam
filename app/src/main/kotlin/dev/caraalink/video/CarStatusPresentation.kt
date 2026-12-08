@@ -87,7 +87,12 @@ class CarStatusPresentation(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(7), dp(14), dp(7))
-            background = bentoDrawable(activePalette.cardSurface, activePalette.cardBorder, dp(24))
+            background = activePalette.nativeCardDrawable(
+                context = context,
+                cornerRadiusPx = dp(24).toFloat(),
+                elevated = true,
+                strokeColor = activePalette.hairlineColor(),
+            )
             addView(
                 View(context).apply {
                     background = GradientDrawable().apply {
@@ -104,6 +109,7 @@ class CarStatusPresentation(
                 setTextColor(activePalette.textPrimary)
             })
         }
+        CockpitUiToolkit.applyCardDepth(statusPill, context, elevationDp = 3)
         column.addView(statusPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // Centered Vehicle Render floating cleanly on studio stage
@@ -115,9 +121,14 @@ class CarStatusPresentation(
         val vehicleImg = ImageView(context)
         if (customLoaded != null) {
             vehicleFrame.setPadding(dp(10), dp(10), dp(10), dp(10))
-            vehicleFrame.background = bentoDrawable(activePalette.cardSurface, activePalette.cardBorder, dp(24))
+            vehicleFrame.background = activePalette.nativeCardDrawable(
+                context = context,
+                cornerRadiusPx = dp(24).toFloat(),
+                strokeColor = activePalette.hairlineColor(),
+            )
+            CockpitUiToolkit.applyCardDepth(vehicleFrame, context, elevationDp = 6)
             vehicleImg.scaleType = ImageView.ScaleType.CENTER_CROP
-            vehicleImg.background = bentoDrawable(activePalette.cardElevated, activePalette.cardBorder, dp(18))
+            vehicleImg.background = bentoDrawable(activePalette.cardElevated, activePalette.hairlineColor(), dp(18))
             vehicleImg.clipToOutline = true
             vehicleImg.setImageBitmap(customLoaded)
             vehicleFrame.addView(vehicleImg, FrameLayout.LayoutParams(dp(240), dp(136)))
@@ -184,15 +195,17 @@ class CarStatusPresentation(
             CarScreen.SUPPORT -> Unit
         }
 
+        val backdrop = CockpitBackdropView(context).apply {
+            palette = activePalette
+            studioHorizonLine = true
+        }
         setContentView(
             FrameLayout(context).apply {
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(activePalette.bgTop, activePalette.bgBottom),
-                )
+                addView(backdrop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             },
         )
+        CockpitUiToolkit.animateViewReveal(column, slideDp = 10f, durationMs = 240L)
     }
 
     private fun text(res: Int, size: Float, color: Int, bold: Boolean = false, topDp: Int = 14) = TextView(context).apply {
@@ -209,7 +222,7 @@ class CarStatusPresentation(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         layoutParams = spaced(top = dp(20))
-        addView(chip("⋮", activePalette.textPrimary, activePalette.cardSurface, activePalette.cardBorder))
+        addView(chip("⋮", activePalette.textPrimary, activePalette.cardSurface, activePalette.hairlineColor()))
         for (item in items) {
             addView(arrow())
             addView(chip(context.getString(item), activePalette.accent, activePalette.accentSoft, activePalette.accent))
@@ -222,7 +235,13 @@ class CarStatusPresentation(
         setTextColor(fg)
         typeface = outfitTypeface
         setPadding(dp(18), dp(10), dp(18), dp(10))
-        background = bentoDrawable(bg, stroke, dp(14))
+        background = activePalette.nativeCardDrawable(
+            context = context,
+            cornerRadiusPx = dp(14).toFloat(),
+            elevated = true,
+            strokeColor = stroke,
+        )
+        CockpitUiToolkit.applyCardDepth(this, context, elevationDp = 2)
     }
 
     private fun arrow() = TextView(context).apply {
@@ -256,11 +275,12 @@ class CarStatusPresentation(
                 if (codes != null) addView(codes)
             }
         }
+        val backdrop = CockpitBackdropView(context).apply {
+            palette = activePalette
+            studioHorizonLine = true
+        }
         return FrameLayout(context).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(activePalette.bgTop, activePalette.bgBottom),
-            )
+            addView(backdrop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
     }
@@ -275,6 +295,7 @@ class CarStatusPresentation(
                 setColor(Color.WHITE)
                 cornerRadius = dp(22).toFloat()
             }
+            CockpitUiToolkit.applyCardDepth(this, context, elevationDp = 6)
             addView(
                 ImageView(context).apply {
                     setImageResource(R.drawable.paypal_logo)
@@ -297,26 +318,71 @@ class CarStatusPresentation(
         }
     }
 
-    private fun openButton(label: Int = R.string.car_open_aa) = TextView(context).apply {
-        setText(label)
-        textSize = 20f
-        setTextColor(activePalette.ctaText)
-        typeface = outfitTypeface
-        setPadding(dp(36), dp(16), dp(36), dp(16))
-        background = bentoDrawable(activePalette.ctaBg, activePalette.cardBorder, dp(28))
+    private fun openButton(label: Int = R.string.car_open_aa) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        minimumHeight = dp(56)
+        setPadding(dp(28), dp(14), dp(28), dp(14))
+        background = activePalette.primaryCtaDrawable(
+            context = context,
+            cornerRadiusPx = dp(28).toFloat(),
+        )
+        CockpitUiToolkit.applyCardDepth(this, context, elevationDp = 4)
+        CockpitUiToolkit.attachPressFeedback(this)
         isClickable = true
+        isFocusable = true
+        contentDescription = context.getString(label)
         setOnClickListener { onOpenAa() }
+        addView(
+            ImageView(context).apply {
+                setImageResource(R.drawable.ic_brand_aa)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = null
+            },
+            LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(10) },
+        )
+        addView(
+            TextView(context).apply {
+                setText(label)
+                textSize = 18f
+                setTextColor(activePalette.ctaText)
+                typeface = outfitTypeface
+            },
+        )
     }
 
-    private fun cockpitButton() = TextView(context).apply {
-        setText(R.string.cockpit_open_on_car)
-        textSize = 20f
-        setTextColor(activePalette.textPrimary)
-        typeface = outfitTypeface
-        setPadding(dp(32), dp(16), dp(32), dp(16))
-        background = bentoDrawable(activePalette.cardSurface, activePalette.cardBorder, dp(28))
+    private fun cockpitButton() = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        minimumHeight = dp(56)
+        setPadding(dp(26), dp(14), dp(26), dp(14))
+        background = activePalette.tonalIconButtonDrawable(
+            context = context,
+            cornerRadiusPx = dp(28).toFloat(),
+        )
+        CockpitUiToolkit.applyCardDepth(this, context, elevationDp = 3)
+        CockpitUiToolkit.attachPressFeedback(this)
         isClickable = true
+        isFocusable = true
+        contentDescription = context.getString(R.string.cockpit_open_on_car)
         setOnClickListener { onOpenCockpit() }
+        addView(
+            ImageView(context).apply {
+                setImageResource(R.drawable.ic_widgets_bento)
+                imageTintList = ColorStateList.valueOf(activePalette.accent)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = null
+            },
+            LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(10) },
+        )
+        addView(
+            TextView(context).apply {
+                setText(R.string.cockpit_open_on_car)
+                textSize = 18f
+                setTextColor(activePalette.textPrimary)
+                typeface = outfitTypeface
+            },
+        )
     }
 
     private fun bentoDrawable(bgColor: Int, strokeColor: Int, radiusPx: Int) =

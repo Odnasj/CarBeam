@@ -316,6 +316,10 @@ fun QuickDiagnosticsScreen(
                         is dev.caraalink.usb.UsbConnectResult.Started -> checkNonce++
                         is dev.caraalink.usb.UsbConnectResult.PermissionRequested -> checkNonce++
                         is dev.caraalink.usb.UsbConnectResult.NoAccessory -> showUsbSheet = true
+                        is dev.caraalink.usb.UsbConnectResult.Failed -> {
+                            checkNonce++
+                            showUsbSheet = true
+                        }
                     }
                 },
             )

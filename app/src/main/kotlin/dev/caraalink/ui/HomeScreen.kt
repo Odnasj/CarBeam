@@ -271,14 +271,28 @@ fun HomeScreen(
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                usbPort = dev.caraalink.usb.UsbAccessoryHelper.inspectPort(context)
+                val inspected = dev.caraalink.usb.UsbAccessoryHelper.inspectPort(context)
+                usbPort = inspected
+                val currentSnap = ConnectionStateHolder.snapshot
+                if (inspected.hasAccessory &&
+                    inspected.hasPermissionForFirst &&
+                    shouldAutoStartUsb(currentSnap) &&
+                    !UsbLinkForegroundService.isUsbSessionActiveOrStarting() &&
+                    !dev.caraalink.usb.UsbAccessoryHelper.isUserStoppedForAccessory(inspected.firstAccessory)
+                ) {
+                    dev.caraalink.usb.UsbAccessoryHelper.startUsbSession(
+                        context = context,
+                        accessory = inspected.firstAccessory!!,
+                        forceRestart = false,
+                    )
+                }
                 delay(2_000L)
             }
         }
     }
 
     val openUsbConnect: () -> Unit = {
-        when (dev.caraalink.usb.UsbAccessoryHelper.connectOrRequestPermission(context)) {
+        when (val result = dev.caraalink.usb.UsbAccessoryHelper.connectOrRequestPermission(context)) {
             is dev.caraalink.usb.UsbConnectResult.Started -> {
                 Toast.makeText(context, R.string.home_connecting_title, Toast.LENGTH_SHORT).show()
             }
@@ -286,6 +300,14 @@ fun HomeScreen(
                 Toast.makeText(context, R.string.usb_sheet_permission_toast, Toast.LENGTH_SHORT).show()
             }
             is dev.caraalink.usb.UsbConnectResult.NoAccessory -> {
+                showUsbSheet = true
+            }
+            is dev.caraalink.usb.UsbConnectResult.Failed -> {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.usb_connect_failed_toast, result.reason ?: "FGS"),
+                    Toast.LENGTH_LONG,
+                ).show()
                 showUsbSheet = true
             }
         }
@@ -1031,14 +1053,6 @@ private fun FloatingStatusPill(
     )
 
     val pill = when {
-        state == HomeState.WIFI_OFF -> PillData(
-            title = stringResource(R.string.home_wifi_off_title),
-            subtitle = stringResource(R.string.home_wifi_off_body),
-            tint = colors.warning,
-            containerTint = colors.warningContainer,
-            isWarning = true,
-            onClick = { context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) },
-        )
         state == HomeState.NEEDS_TAP -> PillData(
             title = stringResource(R.string.home_needs_tap_title),
             subtitle = stringResource(R.string.home_needs_tap_body),
@@ -1046,6 +1060,23 @@ private fun FloatingStatusPill(
             containerTint = colors.warningContainer,
             isWarning = true,
             onClick = { AndroidAutoServer.openSettings(context) },
+        )
+        state != HomeState.CONNECTED && usbHasAccessory -> PillData(
+            title = stringResource(R.string.usb_sheet_connect_now),
+            subtitle = connection.lastError?.takeIf { connection.link == CarLink.CABLE }
+                ?: stringResource(R.string.usb_sheet_ready_hint),
+            tint = if (connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR) colors.warning else colors.success,
+            containerTint = if (connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR) colors.warningContainer else colors.successContainer,
+            isWarning = connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR,
+            onClick = onOpenUsb,
+        )
+        state == HomeState.WIFI_OFF -> PillData(
+            title = stringResource(R.string.home_wifi_off_title),
+            subtitle = stringResource(R.string.home_wifi_off_body),
+            tint = colors.warning,
+            containerTint = colors.warningContainer,
+            isWarning = true,
+            onClick = { context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) },
         )
         state == HomeState.NOT_FOUND && connection.suggestion != null -> {
             val found = connection.suggestion
@@ -1069,14 +1100,6 @@ private fun FloatingStatusPill(
             containerTint = colors.warningContainer,
             isWarning = true,
             onClick = { retryWireless(context, connection) },
-        )
-        state != HomeState.CONNECTED && usbHasAccessory -> PillData(
-            title = stringResource(R.string.usb_sheet_connect_now),
-            subtitle = stringResource(R.string.usb_sheet_ready_hint),
-            tint = colors.success,
-            containerTint = colors.successContainer,
-            isWarning = false,
-            onClick = onOpenUsb,
         )
         state == HomeState.SEARCHING || state == HomeState.CONNECTING -> PillData(
             title = stringResource(R.string.home_connecting_title),

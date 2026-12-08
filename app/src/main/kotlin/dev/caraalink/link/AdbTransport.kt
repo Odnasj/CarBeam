@@ -2,6 +2,7 @@ package dev.caraalink.link
 
 import android.os.Process
 import android.util.Log
+import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.usb.UsbAccessoryConnection
 import java.io.IOException
@@ -11,6 +12,7 @@ import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Device side of the ADB-over-AOA link the head unit speaks. Wire behaviour
@@ -91,6 +93,9 @@ class AdbTransport(
     private val streams = ConcurrentHashMap<Int, Stream>()
     private val nextLocalId = AtomicInteger(1)
     private val writeLock = Any()
+    private val totalBytesRead = AtomicLong(0L)
+    private val totalBytesWritten = AtomicLong(0L)
+    @Volatile private var lastCounterPublishMs = 0L
     @Volatile private var maxData = 4096
     @Volatile private var cnxnReceived = false
     private var readThread: Thread? = null
@@ -149,6 +154,7 @@ class AdbTransport(
         conn.close()
         readThread?.interrupt()
         logger.log("Transport stopped: $reason")
+        publishByteCounters(force = true)
         onClosed(reason)
     }
 
@@ -157,6 +163,8 @@ class AdbTransport(
         repeat(50) { attempt ->
             try {
                 synchronized(writeLock) { conn.output.write(ByteArray(24)); conn.output.flush() }
+                totalBytesWritten.addAndGet(24L)
+                publishByteCounters(force = true)
                 logger.log("zero kick sent (attempt ${attempt + 1}), waiting for CNXN")
                 return true
             } catch (e: IOException) {
@@ -207,6 +215,8 @@ class AdbTransport(
                 val n = conn.input.read(buffer)
                 if (n < 0) break
                 if (n == 0) continue
+                totalBytesRead.addAndGet(n.toLong())
+                publishByteCounters(force = false)
                 pending += buffer.copyOfRange(0, n)
                 var offset = 0
                 while (offset + 24 <= pending.size) {
@@ -247,7 +257,7 @@ class AdbTransport(
                 watchdogThread = null
                 // Values per libjadbd TransportBase::handleConn (claude/roadmap.md).
                 val isNew = (arg0 == VERSION || arg0 == VERSION_SKIP_CHECKSUM) && arg1 != 0x1000
-                maxData = if (isNew) arg1 else 4096
+                maxData = negotiateMaxData(arg0, arg1)
                 logger.log("CNXN from head unit v=0x${Integer.toHexString(arg0)} maxdata=$arg1 '${ascii(payload)}'")
                 // Old streams belong to the previous connection.
                 streams.values.toList().forEach { it.closedByRemote() }
@@ -304,12 +314,23 @@ class AdbTransport(
                 if (payload.isNotEmpty()) conn.output.write(payload)
                 conn.output.flush()
             }
+            totalBytesWritten.addAndGet((24 + payload.size).toLong())
+            publishByteCounters(force = false)
         } catch (e: IOException) {
             logger.log("write failed: ${e.message}")
             if (running.get()) {
                 Thread { stop("write failed: ${e.message}") }.start()
             }
         }
+    }
+
+    private fun publishByteCounters(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastCounterPublishMs < 500L) return
+        lastCounterPublishMs = now
+        val read = totalBytesRead.get()
+        val written = totalBytesWritten.get()
+        ConnectionStateHolder.update { it.copy(bytesRead = read, bytesWritten = written) }
     }
 
     private fun headerValid(b: ByteArray, offset: Int = 0): Boolean {
@@ -331,6 +352,11 @@ class AdbTransport(
         private val BANNER = "device::ro.product.name=jadbd".toByteArray(Charsets.US_ASCII)
 
         internal fun isPayloadLengthValid(len: Int): Boolean = len in 0..MAX_PAYLOAD_BYTES
+
+        internal fun negotiateMaxData(version: Int, peerMaxData: Int): Int {
+            val isNew = (version == VERSION || version == VERSION_SKIP_CHECKSUM) && peerMaxData != 0x1000
+            return if (isNew && peerMaxData > 0) peerMaxData.coerceIn(512, MAX_PAYLOAD_BYTES) else 4096
+        }
 
         internal fun formatReadFailure(e: IOException?): String =
             "read failed: ${e?.message?.takeIf { it.isNotBlank() } ?: "io error"}"

@@ -428,6 +428,7 @@
     <string name="usb_sheet_scan_now">Check USB port again</string>
     <string name="usb_sheet_permission_toast">Accept the USB permission prompt to start</string>
     <string name="usb_sheet_not_found_toast">No USB car accessory detected yet</string>
+    <string name="usb_connect_failed_toast">Could not start USB link: %1$s</string>
 
     <string name="media_listener_service_label">CarBeam Now Playing Sync</string>
     <string name="bt_auto_notif_channel">Car Bluetooth Auto-Connect</string>
@@ -863,4 +864,7 @@
     <string name="cockpit_studio_wallpaper_section">Ambient Backdrop</string>
     <string name="cockpit_studio_glass_section">Translucency</string>
     <string name="cockpit_studio_corners_section">Corner Radius</string>
+    <string name="cockpit_shield_on">Shield</string>
+    <string name="cockpit_shield_off">Shield Off</string>
+    <string name="cockpit_shield_desc">Toggle ad and tracker blocking</string>
 </resources>

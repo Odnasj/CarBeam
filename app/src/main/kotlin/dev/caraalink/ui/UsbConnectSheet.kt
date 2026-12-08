@@ -181,21 +181,29 @@ fun UsbConnectSheet(
                         fontWeight = FontWeight.Bold,
                     )
                 }
+                val cableError = if (connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR) {
+                    connection.lastError?.takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
                 Text(
                     when {
+                        cableError != null -> cableError
                         accessory != null && portStatus.hasPermissionForFirst ->
                             stringResource(R.string.usb_sheet_ready_hint)
                         accessory != null ->
                             stringResource(R.string.usb_sheet_permission_hint)
                         portStatus.isLikelyChargeOnlyOrBadCable ->
                             stringResource(R.string.usb_charge_only_body)
-                        portStatus.usbDevicesCount > 0 ->
-                            stringResource(R.string.usb_sheet_host_hint)
+                        portStatus.usbDevicesCount > 0 -> {
+                            val base = stringResource(R.string.usb_sheet_host_hint)
+                            portStatus.usbHostDevicesSummary?.let { "$base ($it)" } ?: base
+                        }
                         else ->
                             stringResource(R.string.usb_sheet_waiting_hint)
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
+                    color = if (cableError != null) colors.warning else colors.textSecondary,
                 )
                 if (portStatus.usbDropCount > 0) {
                     Text(
@@ -276,6 +284,13 @@ fun UsbConnectSheet(
                         }
                         is UsbConnectResult.NoAccessory -> {
                             Toast.makeText(context, R.string.usb_sheet_not_found_toast, Toast.LENGTH_SHORT).show()
+                        }
+                        is UsbConnectResult.Failed -> {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.usb_connect_failed_toast, result.reason ?: "FGS"),
+                                Toast.LENGTH_LONG,
+                            ).show()
                         }
                     }
                 },

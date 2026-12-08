@@ -16,8 +16,18 @@
     <usb-accessory
         manufacturer="Carbit" />
     <usb-accessory
+        manufacturer="CarbitLink" />
+    <usb-accessory
+        manufacturer="EasyConnection" />
+    <usb-accessory
+        manufacturer="EasyConn" />
+    <usb-accessory
         manufacturer="Neusoft"
         model="QDriveLink" />
     <usb-accessory
         manufacturer="Neusoft" />
+    <usb-accessory
+        manufacturer="QDriveLink" />
+    <usb-accessory
+        manufacturer="QDLink" />
 </resources>

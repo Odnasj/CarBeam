@@ -409,14 +409,23 @@ class MainActivity : AppCompatActivity() {
             UsbAccessory::class.java,
         ) ?: return
         if (recreated || fromRecents) {
+            if (dev.caraalink.usb.UsbAccessoryHelper.isUserStoppedForAccessory(accessory)) {
+                Log.i(TAG, "maybeAutoStartOnAttach: ignoring attach on recreation after explicit user stop")
+                return
+            }
             val usbManager = getSystemService(UsbManager::class.java)
-            val stillAttached = runCatching { usbManager?.accessoryList?.contains(accessory) == true }.getOrDefault(false)
+            val stillAttached = runCatching {
+                usbManager?.accessoryList?.any {
+                    dev.caraalink.usb.UsbAccessoryHelper.sameAccessory(it, accessory)
+                } == true
+            }.getOrDefault(false)
             if (!stillAttached) {
                 Log.i(TAG, "maybeAutoStartOnAttach: ignoring stale attach intent (recreated=$recreated fromRecents=$fromRecents)")
                 return
             }
         }
         Log.i(TAG, "maybeAutoStartOnAttach: launched via attach intent, starting car session")
+        dev.caraalink.usb.UsbAccessoryHelper.clearUserStopped()
         if (dev.caraalink.usb.UsbAccessoryHelper.startUsbSession(this, accessory, forceRestart = false)) {
             skipNextAutoUsbCheck = true
         }
@@ -426,7 +435,13 @@ class MainActivity : AppCompatActivity() {
     // the attach intent here instead of onCreate.
     override fun onResume() {
         super.onResume()
+        val justSkipped = skipNextAutoUsbCheck
         skipNextAutoUsbCheck = false
+        val pendingRetry = dev.caraalink.usb.UsbAccessoryHelper.consumePendingRetryOnResume()
+        val snap = dev.caraalink.connection.ConnectionStateHolder.snapshot
+        if (pendingRetry || (!justSkipped && dev.caraalink.ui.shouldAutoStartUsb(snap))) {
+            dev.caraalink.usb.UsbAccessoryHelper.startIfPermittedAccessoryPresent(this)
+        }
         UsbLinkForegroundService.requestMicrophoneUpgradeIfRunning(this)
         UsbLinkForegroundService.requestLocationUpgradeIfRunning(this)
         val helped = AppSettings.supportHelped(this)
@@ -444,13 +459,12 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         val justHandledAttach = skipNextAutoUsbCheck
-        skipNextAutoUsbCheck = false
         val snap = dev.caraalink.connection.ConnectionStateHolder.snapshot
         if (justHandledAttach) return
-        if (snap.link == dev.caraalink.connection.CarLink.NONE &&
-            !snap.phase.isCarConnected() &&
+        if (dev.caraalink.ui.shouldAutoStartUsb(snap) &&
             dev.caraalink.usb.UsbAccessoryHelper.startIfPermittedAccessoryPresent(this)
         ) {
+            skipNextAutoUsbCheck = true
             return
         }
         // Opening the app connects to the remembered car; the cable and a running attempt both win.

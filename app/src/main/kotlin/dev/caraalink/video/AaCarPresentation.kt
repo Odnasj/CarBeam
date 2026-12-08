@@ -61,38 +61,43 @@ class AaCarPresentation(
         root.addView(stage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         if (onReturnCockpit != null) {
+            val palette = CockpitThemes.resolvePalette(context)
             val dockPill = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(44)
-                setPadding(dp(10), dp(6), dp(12), dp(6))
-                alpha = 0.86f
-                background = GradientDrawable().apply {
-                    setColor(0xD90E1628.toInt())
-                    setStroke(2, 0x9938BDF8.toInt())
-                    cornerRadius = dp(18).toFloat()
-                }
+                minimumHeight = dp(48)
+                setPadding(dp(12), dp(8), dp(16), dp(8))
+                alpha = 0.92f
+                background = palette.tonalIconButtonDrawable(
+                    context = context,
+                    cornerRadiusPx = dp(24).toFloat(),
+                    active = true,
+                )
                 isClickable = true
                 isFocusable = true
+                contentDescription = context.getString(R.string.cockpit_aa_back_bar)
+                CockpitUiToolkit.applyCardDepth(this, context, elevationDp = 5)
+                CockpitUiToolkit.attachPressFeedback(this, pressScale = 0.94f)
                 setOnClickListener { onReturnCockpit.invoke() }
             }
             val icon = ImageView(context).apply {
                 setImageResource(R.drawable.ic_car)
-                imageTintList = android.content.res.ColorStateList.valueOf(0xFF38BDF8.toInt())
+                imageTintList = android.content.res.ColorStateList.valueOf(palette.accent)
+                contentDescription = null
             }
             val label = TextView(context).apply {
                 text = context.getString(R.string.cockpit_aa_back_bar)
                 textSize = 12f
                 typeface = ResourcesCompat.getFont(context, R.font.outfit) ?: Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
+                setTextColor(palette.textPrimary)
             }
-            dockPill.addView(icon, LinearLayout.LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(6) })
+            dockPill.addView(icon, LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(8) })
             dockPill.addView(label)
             root.addView(
                 dockPill,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
-                    leftMargin = dp(10)
-                    topMargin = dp(10)
+                    leftMargin = dp(12)
+                    topMargin = dp(12)
                 },
             )
         }

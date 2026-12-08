@@ -42,14 +42,23 @@ class UsbAccessoryConnection private constructor(
          * null return, not an uncaught crash.
          */
         fun open(context: Context, accessory: UsbAccessory): UsbAccessoryConnection? {
-            val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
+            val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return null
+            if (!runCatching { usbManager.hasPermission(accessory) }.getOrDefault(false)) {
+                Log.w(TAG, "openAccessory aborted -- missing USB permission for ${accessory.manufacturer}/${accessory.model}")
+                return null
+            }
             val pfd = try {
                 usbManager.openAccessory(accessory)
             } catch (e: Exception) {
-                Log.w(TAG, "openAccessory threw -- treating as not attached", e)
+                Log.w(TAG, "openAccessory threw (${e.javaClass.simpleName}: ${e.message}) -- treating as not attached", e)
                 null
             } ?: return null
             val descriptor = pfd.fileDescriptor
+            if (descriptor == null || !descriptor.valid()) {
+                Log.w(TAG, "openAccessory returned invalid FileDescriptor")
+                runCatching { pfd.close() }
+                return null
+            }
             return UsbAccessoryConnection(pfd, accessory, FileInputStream(descriptor), FileOutputStream(descriptor))
         }
     }

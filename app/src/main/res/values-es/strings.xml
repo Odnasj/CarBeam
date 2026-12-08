@@ -423,6 +423,7 @@
     <string name="usb_sheet_scan_now">Volver a comprobar puerto USB</string>
     <string name="usb_sheet_permission_toast">Acepta el permiso USB para iniciar</string>
     <string name="usb_sheet_not_found_toast">Aún no se detecta un accesorio USB del coche</string>
+    <string name="usb_connect_failed_toast">No se pudo iniciar el enlace USB: %1$s</string>
 
     <string name="media_listener_service_label">CarBeam Info Multimedia</string>
     <string name="bt_auto_notif_channel">Auto-conexión Bluetooth del coche</string>
@@ -858,4 +859,7 @@
     <string name="cockpit_studio_wallpaper_section">Fondo Ambiental</string>
     <string name="cockpit_studio_glass_section">Transparencia</string>
     <string name="cockpit_studio_corners_section">Bordes</string>
+    <string name="cockpit_shield_on">Escudo</string>
+    <string name="cockpit_shield_off">Sin escudo</string>
+    <string name="cockpit_shield_desc">Activar o desactivar bloqueo de anuncios</string>
 </resources>

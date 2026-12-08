@@ -4,6 +4,7 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.Process
 import android.view.MotionEvent
+import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.usb.UsbAccessoryConnection
 import org.json.JSONObject
@@ -13,6 +14,7 @@ import java.nio.ByteOrder
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /** QDLink (Neusoft) wire format. Layouts: research_notes/QDLink/qdlink_protocol.md. */
@@ -220,6 +222,9 @@ class QdTransport(
     private val queue = LinkedBlockingQueue<Queued>()
     private val backlog = AtomicInteger()
     private val closed = AtomicBoolean()
+    private val totalBytesRead = AtomicLong(0L)
+    private val totalBytesWritten = AtomicLong(0L)
+    @Volatile private var lastCounterPublishMs = 0L
     private var writer: Thread? = null
     private var timer: Thread? = null
     private val startedAt = System.currentTimeMillis()
@@ -274,6 +279,7 @@ class QdTransport(
         writer?.interrupt()
         timer?.interrupt()
         conn.close()
+        publishByteCounters(force = true)
         onClosed(reason)
     }
 
@@ -299,6 +305,8 @@ class QdTransport(
                 conn.output.write(f.bytes)
                 writeSince = 0L
                 backlog.addAndGet(-f.bytes.size)
+                totalBytesWritten.addAndGet(f.bytes.size.toLong())
+                publishByteCounters(force = false)
             }
         } catch (_: InterruptedException) {
         } catch (e: IOException) {
@@ -318,12 +326,23 @@ class QdTransport(
                 }
                 if (n == 0) continue
                 lastReadAt = System.currentTimeMillis()
+                totalBytesRead.addAndGet(n.toLong())
+                publishByteCounters(force = false)
                 if (++reads <= RAW_READS_LOGGED) logger.logBytes("QD RX raw #$reads", buf, n)
                 reader.feed(buf, n)
             }
         } catch (e: IOException) {
             stop("read failed: ${e.message}")
         }
+    }
+
+    private fun publishByteCounters(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastCounterPublishMs < 500L) return
+        lastCounterPublishMs = now
+        val read = totalBytesRead.get()
+        val written = totalBytesWritten.get()
+        ConnectionStateHolder.update { it.copy(bytesRead = read, bytesWritten = written) }
     }
 
     private fun timerLoop() {
@@ -697,6 +716,19 @@ class QdTransport(
 
         const val MANUFACTURER = "Neusoft"
         private const val QDLINK_VERSION = "1.9.8"
+
+        internal fun isQdIdentity(manufacturer: String?, model: String?): Boolean {
+            val m = manufacturer?.trim().orEmpty()
+            val mod = model?.trim().orEmpty()
+            return m.equals(MANUFACTURER, ignoreCase = true) ||
+                m.equals("QDLink", ignoreCase = true) ||
+                m.equals("QDriveLink", ignoreCase = true) ||
+                mod.equals("QDriveLink", ignoreCase = true) ||
+                mod.equals("QDLink", ignoreCase = true)
+        }
+
+        internal fun matchesAccessory(accessory: android.hardware.usb.UsbAccessory): Boolean =
+            isQdIdentity(accessory.manufacturer, accessory.model)
         private const val RAW_READS_LOGGED = 12
         private const val TOUCHES_LOGGED = 200
         private const val SILENCE_MS = 5_000L

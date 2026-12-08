@@ -1,6 +1,8 @@
 package dev.caraalink.video
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
@@ -8,8 +10,19 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.graphics.drawable.ClipDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewOutlineProvider
+import android.view.animation.DecelerateInterpolator
+import android.widget.ProgressBar
+import android.widget.TextView
 import dev.caraalink.R
 import dev.caraalink.aa.NightMode
 import dev.caraalink.settings.AppSettings
@@ -81,12 +94,256 @@ data class CockpitPalette(
     val cardCornerDp: Int get() = cornerStyle.cardRadiusDp
     val pillCornerDp: Int get() = cornerStyle.pillRadiusDp
 
+    fun rippleColor(): Int =
+        Color.argb(if (isLight) 36 else 56, Color.red(accent), Color.green(accent), Color.blue(accent))
+
+    fun hairlineColor(): Int =
+        if (isLight) Color.argb(145, Color.red(cardBorder), Color.green(cardBorder), Color.blue(cardBorder))
+        else cardBorder
+
+    fun recessedTrackColor(): Int =
+        if (isLight) Color.argb(38, 15, 23, 42) else Color.argb(115, 4, 8, 18)
+
     fun glassCardDrawable(cornerRadiusPx: Float, elevated: Boolean = false): GradientDrawable =
         GradientDrawable().apply {
             setColor(if (elevated) cardElevated else cardSurface)
             setStroke(2, cardBorder)
             cornerRadius = cornerRadiusPx
         }
+
+    fun nativeCardDrawable(
+        context: Context,
+        cornerRadiusPx: Float,
+        elevated: Boolean = false,
+        strokeColor: Int = cardBorder,
+        strokeDp: Int = 1,
+    ): Drawable {
+        val strokePx = CockpitUiToolkit.dp(context, strokeDp).coerceAtLeast(1)
+        val base = GradientDrawable().apply {
+            setColor(if (elevated) cardElevated else cardSurface)
+            setStroke(strokePx, strokeColor)
+            cornerRadius = cornerRadiusPx
+        }
+        val specularTop = if (isLight) Color.argb(110, 255, 255, 255) else Color.argb(24, 255, 255, 255)
+        val sheen = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(specularTop, Color.TRANSPARENT),
+        ).apply {
+            cornerRadius = cornerRadiusPx
+        }
+        return LayerDrawable(arrayOf(base, sheen)).apply {
+            setLayerInset(1, strokePx, strokePx, strokePx, 0)
+        }
+    }
+
+    fun interactiveSurfaceDrawable(
+        context: Context,
+        bgColor: Int,
+        strokeColor: Int,
+        cornerRadiusPx: Float,
+        strokeDp: Int = 1,
+        withSpecular: Boolean = true,
+    ): Drawable {
+        val strokePx = if (strokeDp <= 0) 0 else CockpitUiToolkit.dp(context, strokeDp).coerceAtLeast(1)
+        val base = GradientDrawable().apply {
+            setColor(bgColor)
+            if (strokePx > 0) setStroke(strokePx, strokeColor)
+            cornerRadius = cornerRadiusPx
+        }
+        val content: Drawable = if (withSpecular) {
+            val topHighlight = if (isLight) Color.argb(72, 255, 255, 255) else Color.argb(20, 255, 255, 255)
+            val sheen = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(topHighlight, Color.TRANSPARENT),
+            ).apply {
+                cornerRadius = cornerRadiusPx
+            }
+            LayerDrawable(arrayOf(base, sheen))
+        } else {
+            base
+        }
+        val mask = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = cornerRadiusPx
+        }
+        return RippleDrawable(ColorStateList.valueOf(rippleColor()), content, mask)
+    }
+
+    fun primaryCtaDrawable(
+        context: Context,
+        cornerRadiusPx: Float,
+        bgBase: Int = ctaBg,
+    ): Drawable {
+        val topTint = blendColor(bgBase, Color.WHITE, if (isLight) 0.16f else 0.12f)
+        val bottomTint = blendColor(bgBase, Color.BLACK, 0.10f)
+        val strokePx = CockpitUiToolkit.dp(context, 1).coerceAtLeast(1)
+        val base = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(topTint, bgBase, bottomTint),
+        ).apply {
+            cornerRadius = cornerRadiusPx
+            setStroke(strokePx, Color.argb(if (isLight) 50 else 75, 255, 255, 255))
+        }
+        val sheen = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.argb(if (isLight) 42 else 36, 255, 255, 255), Color.TRANSPARENT),
+        ).apply {
+            cornerRadius = cornerRadiusPx
+        }
+        val layered = LayerDrawable(arrayOf(base, sheen)).apply {
+            setLayerInset(1, strokePx, strokePx, strokePx, 0)
+        }
+        val pressColor = Color.argb(72, Color.red(ctaText), Color.green(ctaText), Color.blue(ctaText))
+        val mask = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = cornerRadiusPx
+        }
+        return RippleDrawable(ColorStateList.valueOf(pressColor), layered, mask)
+    }
+
+    fun tonalIconButtonDrawable(
+        context: Context,
+        cornerRadiusPx: Float,
+        active: Boolean = false,
+        circular: Boolean = false,
+    ): Drawable {
+        val bg = when {
+            active -> accentSoft
+            isLight -> Color.argb(22, 15, 23, 42)
+            else -> Color.argb(38, 255, 255, 255)
+        }
+        val stroke = if (active) accent else Color.argb(if (isLight) 38 else 32, Color.red(textSecondary), Color.green(textSecondary), Color.blue(textSecondary))
+        val strokePx = CockpitUiToolkit.dp(context, 1).coerceAtLeast(1)
+        val base = GradientDrawable().apply {
+            if (circular) shape = GradientDrawable.OVAL else cornerRadius = cornerRadiusPx
+            setColor(bg)
+            setStroke(strokePx, stroke)
+        }
+        val mask = GradientDrawable().apply {
+            if (circular) shape = GradientDrawable.OVAL else cornerRadius = cornerRadiusPx
+            setColor(Color.WHITE)
+        }
+        return RippleDrawable(ColorStateList.valueOf(rippleColor()), base, mask)
+    }
+
+    private fun blendColor(c1: Int, c2: Int, ratio: Float): Int {
+        val r = (Color.red(c1) * (1f - ratio) + Color.red(c2) * ratio).toInt().coerceIn(0, 255)
+        val g = (Color.green(c1) * (1f - ratio) + Color.green(c2) * ratio).toInt().coerceIn(0, 255)
+        val b = (Color.blue(c1) * (1f - ratio) + Color.blue(c2) * ratio).toInt().coerceIn(0, 255)
+        return Color.argb(Color.alpha(c1), r, g, b)
+    }
+
+    fun recessedTrackDrawable(context: Context, cornerRadiusPx: Float): Drawable =
+        GradientDrawable().apply {
+            setColor(recessedTrackColor())
+            setStroke(CockpitUiToolkit.dp(context, 1).coerceAtLeast(1), hairlineColor())
+            cornerRadius = cornerRadiusPx
+        }
+
+    fun capsuleProgressDrawable(cornerRadiusPx: Float): Drawable {
+        val bg = GradientDrawable().apply {
+            setColor(recessedTrackColor())
+            cornerRadius = cornerRadiusPx
+        }
+        val prog = GradientDrawable().apply {
+            setColor(accent)
+            cornerRadius = cornerRadiusPx
+        }
+        val clip = ClipDrawable(prog, Gravity.START, ClipDrawable.HORIZONTAL)
+        return LayerDrawable(arrayOf(bg, clip)).apply {
+            setId(0, android.R.id.background)
+            setId(1, android.R.id.progress)
+        }
+    }
+}
+
+object CockpitUiToolkit {
+    private val decelerate = DecelerateInterpolator()
+
+    fun dp(context: Context, v: Int): Int = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics,
+    ).toInt()
+
+    fun dpF(context: Context, v: Float): Float = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP, v, context.resources.displayMetrics,
+    )
+
+    fun makeTabular(vararg views: TextView) {
+        for (tv in views) {
+            tv.fontFeatureSettings = "tnum"
+        }
+    }
+
+    fun styleCapsuleProgressBar(bar: ProgressBar, palette: CockpitPalette, context: Context) {
+        val radius = dpF(context, 4f)
+        val currentProgress = bar.progress
+        val currentMax = bar.max
+        bar.progressDrawable = palette.capsuleProgressDrawable(radius)
+        bar.max = currentMax
+        bar.progress = currentProgress
+    }
+
+    fun applyCardDepth(view: View, context: Context, elevationDp: Int = 3) {
+        view.clipToOutline = true
+        view.outlineProvider = ViewOutlineProvider.BACKGROUND
+        view.elevation = dpF(context, elevationDp.toFloat())
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    fun attachPressFeedback(view: View, pressScale: Float = 0.965f) {
+        view.outlineProvider = ViewOutlineProvider.BACKGROUND
+        view.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.animate().cancel()
+                    v.animate()
+                        .scaleX(pressScale)
+                        .scaleY(pressScale)
+                        .alpha(0.92f)
+                        .setDuration(85L)
+                        .setInterpolator(decelerate)
+                        .start()
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.animate().cancel()
+                    v.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .alpha(1f)
+                        .setDuration(140L)
+                        .setInterpolator(decelerate)
+                        .start()
+                }
+            }
+            false
+        }
+    }
+
+    fun animateViewReveal(view: View, slideDp: Float = 8f, durationMs: Long = 175L) {
+        view.animate().cancel()
+        view.alpha = 0.65f
+        view.translationY = dpF(view.context, slideDp)
+        view.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(durationMs)
+            .setInterpolator(decelerate)
+            .start()
+    }
+
+    fun animateModalReveal(card: View, durationMs: Long = 180L) {
+        card.animate().cancel()
+        card.alpha = 0.5f
+        card.scaleX = 0.95f
+        card.scaleY = 0.95f
+        card.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(durationMs)
+            .setInterpolator(decelerate)
+            .start()
+    }
 }
 
 object CockpitThemes {

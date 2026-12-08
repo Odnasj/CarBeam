@@ -108,18 +108,25 @@ class CarCockpitWidgetsPane(
     private lateinit var speedSourceBadge: TextView
     private lateinit var speedLimitBadge: TextView
     private lateinit var linkStateView: TextView
-    private lateinit var btAudioPill: TextView
+    private lateinit var btAudioPill: LinearLayout
+    private lateinit var btAudioIcon: ImageView
+    private lateinit var btAudioLabel: TextView
 
     private lateinit var heroCard: FrameLayout
     private lateinit var heroBackdrop: CockpitBackdropView
     private lateinit var heroStudioBadge: TextView
+    private lateinit var heroCarPickerBtn: LinearLayout
     private lateinit var heroCarTitle: TextView
+    private lateinit var heroCarChevron: ImageView
     private lateinit var heroLoadingContainer: LinearLayout
     private lateinit var heroLoadingSpinner: ProgressBar
     private lateinit var heroLoadingLabel: TextView
     private lateinit var heroCarImage: ImageView
+    private lateinit var paintTray: LinearLayout
     private lateinit var heroColorNameView: TextView
-    private lateinit var heroOpenAaBtn: TextView
+    private lateinit var heroOpenAaBtn: LinearLayout
+    private lateinit var heroOpenAaIcon: ImageView
+    private lateinit var heroOpenAaLabel: TextView
     private val paintSwatchViews = LinkedHashMap<CarPaintColor, Pair<FrameLayout, View>>()
 
     private val slotEditBars = LinkedHashMap<CockpitWidgetSlot, Pair<LinearLayout, Map<CockpitElementSize, TextView>>>()
@@ -199,6 +206,11 @@ class CarCockpitWidgetsPane(
             },
         )
 
+        CockpitUiToolkit.applyCardDepth(editorBar, context, elevationDp = 8)
+        CockpitUiToolkit.attachPressFeedback(editSplitChip)
+        CockpitUiToolkit.attachPressFeedback(editResetChip)
+        CockpitUiToolkit.attachPressFeedback(editDoneChip)
+
         applyLayoutPrefs(layoutPrefs)
     }
 
@@ -255,6 +267,7 @@ class CarCockpitWidgetsPane(
                     updateLayoutPrefs(layoutPrefs.withWidgetSize(slot, size))
                 }
             }
+            CockpitUiToolkit.attachPressFeedback(pill)
             chips[size] = pill
             bar.addView(
                 pill,
@@ -273,6 +286,7 @@ class CarCockpitWidgetsPane(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
+        CockpitUiToolkit.applyCardDepth(card, context, elevationDp = 3)
         val sizeBar = buildSlotSizeStrip(CockpitWidgetSlot.CLOCK)
         val contentRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -285,6 +299,7 @@ class CarCockpitWidgetsPane(
             includeFontPadding = false
             maxLines = 1
         }
+        CockpitUiToolkit.makeTabular(clockTimeView)
         clockDateView = TextView(context).apply {
             textSize = 13f
             typeface = jakartaTypeface
@@ -314,6 +329,8 @@ class CarCockpitWidgetsPane(
                 if (!editMode) onRefreshWeather()
             }
         }
+        CockpitUiToolkit.applyCardDepth(card, context, elevationDp = 3)
+        CockpitUiToolkit.attachPressFeedback(card, pressScale = 0.985f)
         val sizeBar = buildSlotSizeStrip(CockpitWidgetSlot.WEATHER)
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -327,6 +344,7 @@ class CarCockpitWidgetsPane(
             includeFontPadding = false
             maxLines = 1
         }
+        CockpitUiToolkit.makeTabular(weatherTempView)
         top.addView(weatherEmblemView, LinearLayout.LayoutParams(dp(46), dp(46)).apply { rightMargin = dp(10) })
         top.addView(weatherTempView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -348,6 +366,7 @@ class CarCockpitWidgetsPane(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
+        CockpitUiToolkit.applyCardDepth(card, context, elevationDp = 3)
         val sizeBar = buildSlotSizeStrip(CockpitWidgetSlot.MUSIC)
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -397,12 +416,13 @@ class CarCockpitWidgetsPane(
             typeface = jakartaTypeface
             maxLines = 1
         }
+        CockpitUiToolkit.makeTabular(musicElapsedText, musicDurationText)
         musicProgressRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
             addView(musicElapsedText)
-            addView(musicProgressBar, LinearLayout.LayoutParams(0, dp(4), 1f).apply {
+            addView(musicProgressBar, LinearLayout.LayoutParams(0, dp(5), 1f).apply {
                 leftMargin = dp(8)
                 rightMargin = dp(8)
             })
@@ -433,9 +453,9 @@ class CarCockpitWidgetsPane(
         nextBtnFrame = nextF
         nextBtnIcon = nextI
 
-        controls.addView(prevBtnFrame, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(8) })
-        controls.addView(playPauseBtnFrame, LinearLayout.LayoutParams(0, dp(48), 1.2f).apply { rightMargin = dp(8) })
-        controls.addView(nextBtnFrame, LinearLayout.LayoutParams(0, dp(48), 1f))
+        controls.addView(prevBtnFrame, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(12) })
+        controls.addView(playPauseBtnFrame, LinearLayout.LayoutParams(dp(64), dp(48)).apply { rightMargin = dp(12) })
+        controls.addView(nextBtnFrame, LinearLayout.LayoutParams(dp(48), dp(48)))
 
         card.addView(sizeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
         card.addView(top)
@@ -455,6 +475,8 @@ class CarCockpitWidgetsPane(
                 if (!editMode) onToggleAudioRoute()
             }
         }
+        CockpitUiToolkit.applyCardDepth(card, context, elevationDp = 3)
+        CockpitUiToolkit.attachPressFeedback(card, pressScale = 0.985f)
         val sizeBar = buildSlotSizeStrip(CockpitWidgetSlot.DRIVE)
         val speedRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -467,6 +489,7 @@ class CarCockpitWidgetsPane(
             includeFontPadding = false
             maxLines = 1
         }
+        CockpitUiToolkit.makeTabular(speedValueView)
         speedUnitView = TextView(context).apply {
             text = context.getString(R.string.cockpit_speed_unit_kmh)
             textSize = 12f
@@ -505,14 +528,25 @@ class CarCockpitWidgetsPane(
             ellipsize = TextUtils.TruncateAt.END
         }
 
-        btAudioPill = TextView(context).apply {
+        btAudioIcon = ImageView(context).apply {
+            setImageResource(R.drawable.ic_headphones)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = null
+        }
+        btAudioLabel = TextView(context).apply {
             textSize = 12f
             typeface = outfitTypeface
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            minHeight = dp(40)
+        }
+        btAudioPill = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            minimumHeight = dp(42)
             setPadding(dp(10), dp(6), dp(10), dp(6))
+            addView(btAudioIcon, LinearLayout.LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(6) })
+            addView(btAudioLabel)
         }
 
         card.addView(sizeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
@@ -523,10 +557,8 @@ class CarCockpitWidgetsPane(
     }
 
     private fun buildHeroCarCard(): FrameLayout {
-        heroCard = FrameLayout(context).apply {
-            clipToOutline = true
-            outlineProvider = ViewOutlineProvider.BACKGROUND
-        }
+        heroCard = FrameLayout(context)
+        CockpitUiToolkit.applyCardDepth(heroCard, context, elevationDp = 4)
         heroBackdrop = CockpitBackdropView(context)
         heroCard.addView(heroBackdrop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
@@ -545,19 +577,33 @@ class CarCockpitWidgetsPane(
             typeface = outfitTypeface
             setPadding(dp(10), dp(4), dp(10), dp(4))
         }
-        heroCarTitle = TextView(context).apply {
-            textSize = 13f
-            typeface = outfitTypeface
-            minimumHeight = dp(40)
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+        heroCarPickerBtn = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(38)
+            setPadding(dp(10), dp(5), dp(8), dp(5))
             isClickable = true
             isFocusable = true
             setOnClickListener { onOpenModelPicker() }
         }
+        CockpitUiToolkit.attachPressFeedback(heroCarPickerBtn)
+        heroCarTitle = TextView(context).apply {
+            textSize = 12f
+            typeface = outfitTypeface
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        heroCarChevron = ImageView(context).apply {
+            setImageResource(R.drawable.ic_expand_more)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = null
+        }
+        heroCarPickerBtn.addView(heroCarTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
+        heroCarPickerBtn.addView(heroCarChevron, LinearLayout.LayoutParams(dp(15), dp(15)))
+
         topRow.addView(heroStudioBadge)
-        topRow.addView(heroCarTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(8) })
+        topRow.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        topRow.addView(heroCarPickerBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
 
         val stageFrame = FrameLayout(context)
         val initialPaint = CarPaintColor.fromKey(AppSettings.carPaintColorKey(context))
@@ -596,9 +642,10 @@ class CarCockpitWidgetsPane(
         stageFrame.addView(heroLoadingContainer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         stageFrame.addView(heroCarImage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        val colorSection = LinearLayout(context).apply {
+        paintTray = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(8), dp(6), dp(8), dp(6))
         }
         val swatchRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -620,6 +667,7 @@ class CarCockpitWidgetsPane(
                 isFocusable = true
                 setOnClickListener { onSelectPaint(paint) }
             }
+            CockpitUiToolkit.attachPressFeedback(outer, pressScale = 0.90f)
             val dot = View(context)
             outer.addView(dot, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             paintSwatchViews[paint] = outer to dot
@@ -628,32 +676,47 @@ class CarCockpitWidgetsPane(
         swatchScroll.addView(swatchRow, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         heroColorNameView = TextView(context).apply {
-            textSize = 12f
+            textSize = 11.5f
             typeface = outfitTypeface
             gravity = Gravity.CENTER
             maxLines = 1
         }
-        colorSection.addView(swatchScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        colorSection.addView(heroColorNameView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        paintTray.addView(swatchScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        paintTray.addView(heroColorNameView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
 
-        heroOpenAaBtn = TextView(context).apply {
-            text = context.getString(R.string.cockpit_open_aa_cta)
-            textSize = 15f
-            typeface = outfitTypeface
+        heroOpenAaBtn = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            minHeight = dp(48)
+            minimumHeight = dp(48)
             setPadding(dp(16), dp(10), dp(16), dp(10))
             isClickable = true
             isFocusable = true
             setOnClickListener { onOpenAa() }
         }
+        CockpitUiToolkit.applyCardDepth(heroOpenAaBtn, context, elevationDp = 4)
+        CockpitUiToolkit.attachPressFeedback(heroOpenAaBtn)
+        heroOpenAaIcon = ImageView(context).apply {
+            setImageResource(R.drawable.ic_brand_aa)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = null
+        }
+        heroOpenAaLabel = TextView(context).apply {
+            text = context.getString(R.string.cockpit_open_aa_cta)
+            textSize = 15f
+            typeface = outfitTypeface
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        heroOpenAaBtn.addView(heroOpenAaIcon, LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(8) })
+        heroOpenAaBtn.addView(heroOpenAaLabel)
 
         overlay.addView(topRow)
         overlay.addView(stageFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
             topMargin = dp(4)
             bottomMargin = dp(4)
         })
-        overlay.addView(colorSection, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        overlay.addView(paintTray, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(8)
         })
         overlay.addView(heroOpenAaBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -736,11 +799,12 @@ class CarCockpitWidgetsPane(
             val activeSize = layoutPrefs.sizeOf(slot)
             for ((size, chip) in pair.second) {
                 val selected = size == activeSize
-                chip.background = GradientDrawable().apply {
-                    setColor(if (selected) palette.ctaBg else palette.cardElevated)
-                    setStroke(2, if (selected) palette.ctaBg else palette.cardBorder)
-                    cornerRadius = dp(10).toFloat()
-                }
+                chip.background = palette.interactiveSurfaceDrawable(
+                    context = context,
+                    bgColor = if (selected) palette.ctaBg else palette.cardElevated,
+                    strokeColor = if (selected) palette.ctaBg else palette.hairlineColor(),
+                    cornerRadiusPx = dp(10).toFloat(),
+                )
                 chip.setTextColor(if (selected) palette.ctaText else palette.textPrimary)
             }
         }
@@ -780,43 +844,67 @@ class CarCockpitWidgetsPane(
         palette = newPalette
         val cardRadius = dp(palette.cardCornerDp).toFloat()
         val pillRadius = dp(palette.pillCornerDp).toFloat()
+        val borderStroke = if (editMode) palette.accent else palette.hairlineColor()
+        val strokeDp = if (editMode) 2 else 1
 
-        clockCard.background = cardDrawable()
+        clockCard.background = palette.nativeCardDrawable(
+            context = context,
+            cornerRadiusPx = cardRadius,
+            strokeColor = borderStroke,
+            strokeDp = strokeDp,
+        )
         clockTimeView.setTextColor(palette.textPrimary)
         clockDateView.setTextColor(palette.textSecondary)
         analogClockView.palette = palette
 
-        weatherCard.background = cardDrawable()
+        weatherCard.background = palette.interactiveSurfaceDrawable(
+            context = context,
+            bgColor = palette.cardSurface,
+            strokeColor = borderStroke,
+            cornerRadiusPx = cardRadius,
+            strokeDp = strokeDp,
+        )
         weatherEmblemView.palette = palette
         weatherTempView.setTextColor(palette.textPrimary)
         weatherDescView.setTextColor(palette.textSecondary)
 
-        musicCard.background = cardDrawable()
+        musicCard.background = palette.nativeCardDrawable(
+            context = context,
+            cornerRadiusPx = cardRadius,
+            strokeColor = borderStroke,
+            strokeDp = strokeDp,
+        )
         musicArtImage.background = GradientDrawable().apply {
             setColor(palette.accentSoft)
-            setStroke(1, palette.cardBorder)
+            setStroke(1, palette.hairlineColor())
             cornerRadius = dp(10).toFloat()
         }
         musicTitleView.setTextColor(palette.textPrimary)
         musicArtistView.setTextColor(palette.textSecondary)
         musicElapsedText.setTextColor(palette.textSecondary)
         musicDurationText.setTextColor(palette.textSecondary)
-        musicProgressBar.progressTintList = ColorStateList.valueOf(palette.accent)
-        musicProgressBar.progressBackgroundTintList = ColorStateList.valueOf(palette.cardBorder)
+        CockpitUiToolkit.styleCapsuleProgressBar(musicProgressBar, palette, context)
         equalizerView.palette = palette
         styleTransportBtn(prevBtnFrame, prevBtnIcon, highlighted = false)
         styleTransportBtn(playPauseBtnFrame, playPauseBtnIcon, highlighted = true)
         styleTransportBtn(nextBtnFrame, nextBtnIcon, highlighted = false)
 
-        driveCard.background = cardDrawable()
+        driveCard.background = palette.interactiveSurfaceDrawable(
+            context = context,
+            bgColor = palette.cardSurface,
+            strokeColor = borderStroke,
+            cornerRadiusPx = cardRadius,
+            strokeDp = strokeDp,
+        )
         speedUnitView.setTextColor(palette.textSecondary)
         linkStateView.setTextColor(palette.textSecondary)
 
-        heroCard.background = GradientDrawable().apply {
-            setColor(palette.cardSurface)
-            setStroke(if (editMode) dp(2) else 2, if (editMode) palette.accent else palette.cardBorder)
-            cornerRadius = cardRadius
-        }
+        heroCard.background = palette.nativeCardDrawable(
+            context = context,
+            cornerRadiusPx = cardRadius,
+            strokeColor = borderStroke,
+            strokeDp = strokeDp,
+        )
         heroBackdrop.palette = palette
         heroStudioBadge.setTextColor(palette.accent)
         heroStudioBadge.background = GradientDrawable().apply {
@@ -824,41 +912,38 @@ class CarCockpitWidgetsPane(
             setStroke(1, palette.accent)
             cornerRadius = dp(10).toFloat()
         }
+        heroCarPickerBtn.background = palette.interactiveSurfaceDrawable(
+            context = context,
+            bgColor = palette.cardElevated,
+            strokeColor = palette.hairlineColor(),
+            cornerRadiusPx = pillRadius,
+        )
         heroCarTitle.setTextColor(palette.textPrimary)
+        heroCarChevron.imageTintList = ColorStateList.valueOf(palette.textSecondary)
         heroLoadingSpinner.indeterminateTintList = ColorStateList.valueOf(palette.accent)
         heroLoadingLabel.setTextColor(palette.textSecondary)
+        paintTray.background = palette.recessedTrackDrawable(context, dp(16).toFloat())
         heroColorNameView.setTextColor(palette.textPrimary)
         updatePaintSwatches(CarPaintColor.fromKey(AppSettings.carPaintColorKey(context)))
 
-        heroOpenAaBtn.background = GradientDrawable().apply {
-            setColor(palette.ctaBg)
-            cornerRadius = pillRadius
-        }
-        heroOpenAaBtn.setTextColor(palette.ctaText)
+        heroOpenAaBtn.background = palette.primaryCtaDrawable(context, pillRadius)
+        heroOpenAaLabel.setTextColor(palette.ctaText)
 
-        editorBar.background = GradientDrawable().apply {
-            setColor(palette.headerSurface)
-            setStroke(2, palette.accent)
-            cornerRadius = cardRadius
-        }
+        editorBar.background = palette.nativeCardDrawable(
+            context = context,
+            cornerRadiusPx = cardRadius,
+            strokeColor = palette.accent,
+            strokeDp = 1,
+        )
         styleEditorChip(editSplitChip, primary = false)
         styleEditorChip(editResetChip, primary = false)
         styleEditorChip(editDoneChip, primary = true)
         refreshEditorStyles()
     }
 
-    private fun cardDrawable(): GradientDrawable = GradientDrawable().apply {
-        setColor(palette.cardSurface)
-        setStroke(if (editMode) dp(2) else 2, if (editMode) palette.accent else palette.cardBorder)
-        cornerRadius = dp(palette.cardCornerDp).toFloat()
-    }
-
     private fun styleEditorChip(view: TextView, primary: Boolean) {
-        view.background = GradientDrawable().apply {
-            setColor(if (primary) palette.ctaBg else palette.cardElevated)
-            setStroke(2, if (primary) palette.ctaBg else palette.cardBorder)
-            cornerRadius = dp(palette.pillCornerDp).toFloat()
-        }
+        val r = dp(palette.pillCornerDp).toFloat()
+        view.background = if (primary) palette.primaryCtaDrawable(context, r) else palette.tonalIconButtonDrawable(context, r)
         view.setTextColor(if (primary) palette.ctaText else palette.textPrimary)
     }
 
@@ -1024,13 +1109,15 @@ class CarCockpitWidgetsPane(
             context.getString(R.string.cockpit_audio_speaker_short)
         }
         val btTint = if (btActive) palette.success else palette.warning
-        btAudioPill.text = btLabel
-        btAudioPill.setTextColor(btTint)
-        btAudioPill.background = GradientDrawable().apply {
-            setColor(palette.cardElevated)
-            setStroke(2, btTint)
-            cornerRadius = dp(palette.pillCornerDp).toFloat()
-        }
+        btAudioLabel.text = btLabel
+        btAudioLabel.setTextColor(btTint)
+        btAudioIcon.imageTintList = ColorStateList.valueOf(btTint)
+        btAudioPill.background = palette.interactiveSurfaceDrawable(
+            context = context,
+            bgColor = palette.cardElevated,
+            strokeColor = btTint,
+            cornerRadiusPx = dp(palette.pillCornerDp).toFloat(),
+        )
     }
 
     private fun vectorTransportBtn(
@@ -1044,6 +1131,7 @@ class CarCockpitWidgetsPane(
             contentDescription = desc
         }
         val frame = FrameLayout(context).apply {
+            minimumWidth = dp(48)
             minimumHeight = dp(48)
             isClickable = true
             isFocusable = true
@@ -1051,16 +1139,20 @@ class CarCockpitWidgetsPane(
             setOnClickListener { onClick() }
             addView(icon, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
         }
+        CockpitUiToolkit.attachPressFeedback(frame, pressScale = 0.92f)
         return frame to icon
     }
 
     private fun styleTransportBtn(frame: FrameLayout, icon: ImageView, highlighted: Boolean) {
-        frame.background = GradientDrawable().apply {
-            setColor(if (highlighted) palette.accentSoft else palette.cardElevated)
-            setStroke(2, if (highlighted) palette.accent else palette.cardBorder)
-            cornerRadius = dp(palette.pillCornerDp).toFloat()
+        if (highlighted) {
+            frame.background = palette.primaryCtaDrawable(context, dp(24).toFloat())
+            frame.elevation = dp(3).toFloat()
+            icon.imageTintList = ColorStateList.valueOf(palette.ctaText)
+        } else {
+            frame.background = palette.tonalIconButtonDrawable(context, dp(24).toFloat(), circular = true)
+            frame.elevation = 0f
+            icon.imageTintList = ColorStateList.valueOf(palette.textPrimary)
         }
-        icon.imageTintList = ColorStateList.valueOf(if (highlighted) palette.accent else palette.textPrimary)
     }
 
     private fun dp(v: Int) = TypedValue.applyDimension(

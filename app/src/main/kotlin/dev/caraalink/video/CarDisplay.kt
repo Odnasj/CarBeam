@@ -53,6 +53,9 @@ class CarDisplay(
     val isCockpitAaBound: Boolean
         get() = mode == Mode.COCKPIT && aaBinding != null
 
+    val isCockpitAaVisible: Boolean
+        get() = mode == Mode.COCKPIT && (presentation as? CarCockpitPresentation)?.isAaVisible() == true
+
     /** Point the car display at a (new) encoder surface of [w]x[h]. */
     fun attach(surface: Surface, w: Int, h: Int) = main.post {
         val dpi = (minOf(w, h) / 720f * 213).toInt().coerceIn(120, 320)

@@ -1,9 +1,13 @@
 package dev.caraalink.video
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -11,6 +15,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -48,16 +53,21 @@ class CarCockpitMotorPane(
     private val tachCard: LinearLayout
     private val tachView: ObdTachometerView
     private val adapterStatusView: TextView
+    private val fastStrip: LinearLayout
     private val loadValueView: TextView
     private val throttleValueView: TextView
     private val ecuSpeedValueView: TextView
-    private val reconnectBtn: TextView
+    private val reconnectBtn: LinearLayout
+    private val reconnectBtnIcon: ImageView
+    private val reconnectBtnLabel: TextView
 
     private val rightCard: LinearLayout
     private val sensorGridContainer: LinearLayout
     private val sleepHintView: TextView
     private val dtcHeaderRow: LinearLayout
-    private val dtcScanBtn: TextView
+    private val dtcScanBtn: LinearLayout
+    private val dtcScanBtnIcon: ImageView
+    private val dtcScanBtnLabel: TextView
     private val dtcStatusView: TextView
 
     private val tileViews = ArrayList<SensorTileViews>()
@@ -81,6 +91,7 @@ class CarCockpitMotorPane(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
+        CockpitUiToolkit.applyCardDepth(tachCard, context, elevationDp = 4)
         val tachTop = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -90,48 +101,65 @@ class CarCockpitMotorPane(
             typeface = outfitTypeface
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setPadding(dp(10), dp(5), dp(10), dp(5))
         }
-        reconnectBtn = TextView(context).apply {
+        reconnectBtnIcon = ImageView(context).apply {
+            setImageResource(R.drawable.ic_refresh)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = null
+        }
+        reconnectBtnLabel = TextView(context).apply {
             text = context.getString(R.string.obd_reconnect_btn)
-            textSize = 11f
+            textSize = 11.5f
             typeface = outfitTypeface
+            maxLines = 1
+        }
+        reconnectBtn = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            minHeight = dp(38)
+            minimumHeight = dp(40)
             setPadding(dp(12), dp(6), dp(12), dp(6))
             isClickable = true
             isFocusable = true
             setOnClickListener { onRequestReconnect() }
+            addView(reconnectBtnIcon, LinearLayout.LayoutParams(dp(15), dp(15)).apply { rightMargin = dp(6) })
+            addView(reconnectBtnLabel)
         }
+        CockpitUiToolkit.attachPressFeedback(reconnectBtn)
         tachTop.addView(adapterStatusView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
         tachTop.addView(reconnectBtn)
 
         tachView = ObdTachometerView(context, outfitTypeface, jakartaTypeface)
 
-        val fastStrip = LinearLayout(context).apply {
+        fastStrip = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(5), dp(6), dp(5))
         }
         ecuSpeedValueView = TextView(context).apply {
-            textSize = 13f
+            textSize = 12f
             typeface = outfitTypeface
             gravity = Gravity.CENTER
             maxLines = 1
+            setPadding(dp(6), dp(4), dp(6), dp(4))
         }
         loadValueView = TextView(context).apply {
-            textSize = 13f
+            textSize = 12f
             typeface = outfitTypeface
             gravity = Gravity.CENTER
             maxLines = 1
+            setPadding(dp(6), dp(4), dp(6), dp(4))
         }
         throttleValueView = TextView(context).apply {
-            textSize = 13f
+            textSize = 12f
             typeface = outfitTypeface
             gravity = Gravity.CENTER
             maxLines = 1
+            setPadding(dp(6), dp(4), dp(6), dp(4))
         }
-        fastStrip.addView(ecuSpeedValueView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        fastStrip.addView(loadValueView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        CockpitUiToolkit.makeTabular(ecuSpeedValueView, loadValueView, throttleValueView)
+        fastStrip.addView(ecuSpeedValueView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
+        fastStrip.addView(loadValueView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
         fastStrip.addView(throttleValueView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         tachCard.addView(tachTop)
@@ -142,6 +170,7 @@ class CarCockpitMotorPane(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
+        CockpitUiToolkit.applyCardDepth(rightCard, context, elevationDp = 4)
 
         sleepHintView = TextView(context).apply {
             text = context.getString(R.string.obd_sleep_hint)
@@ -166,17 +195,29 @@ class CarCockpitMotorPane(
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
-        dtcScanBtn = TextView(context).apply {
+        dtcScanBtnIcon = ImageView(context).apply {
+            setImageResource(R.drawable.ic_diagnostics)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = null
+        }
+        dtcScanBtnLabel = TextView(context).apply {
             text = context.getString(R.string.obd_dtc_scan_btn)
             textSize = 12f
             typeface = outfitTypeface
+            maxLines = 1
+        }
+        dtcScanBtn = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            minHeight = dp(44)
+            minimumHeight = dp(44)
             setPadding(dp(14), dp(8), dp(14), dp(8))
             isClickable = true
             isFocusable = true
             setOnClickListener { onRequestDtcScan() }
+            addView(dtcScanBtnIcon, LinearLayout.LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(6) })
+            addView(dtcScanBtnLabel)
         }
+        CockpitUiToolkit.attachPressFeedback(dtcScanBtn)
         dtcHeaderRow.addView(dtcStatusView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(10) })
         dtcHeaderRow.addView(dtcScanBtn)
 
@@ -203,36 +244,42 @@ class CarCockpitMotorPane(
 
     fun applyPalette(newPalette: CockpitPalette) {
         palette = newPalette
-        tachCard.background = palette.glassCardDrawable(dp(22).toFloat())
-        rightCard.background = palette.glassCardDrawable(dp(22).toFloat())
+        val cardRadius = dp(palette.cardCornerDp).toFloat()
+        val pillRadius = dp(palette.pillCornerDp).toFloat()
+
+        tachCard.background = palette.nativeCardDrawable(context, cardRadius, strokeColor = palette.hairlineColor())
+        rightCard.background = palette.nativeCardDrawable(context, cardRadius, strokeColor = palette.hairlineColor())
         tachView.palette = palette
+
+        fastStrip.background = palette.recessedTrackDrawable(context, dp(14).toFloat())
+        val chipBg = palette.nativeCardDrawable(context, dp(10).toFloat(), elevated = true, strokeColor = palette.hairlineColor())
+        ecuSpeedValueView.background = chipBg.constantState?.newDrawable()?.mutate() ?: chipBg
+        loadValueView.background = chipBg.constantState?.newDrawable()?.mutate() ?: chipBg
+        throttleValueView.background = chipBg.constantState?.newDrawable()?.mutate() ?: chipBg
         ecuSpeedValueView.setTextColor(palette.textPrimary)
         loadValueView.setTextColor(palette.textPrimary)
         throttleValueView.setTextColor(palette.textPrimary)
-        reconnectBtn.background = GradientDrawable().apply {
-            setColor(palette.cardElevated)
-            setStroke(2, palette.cardBorder)
-            cornerRadius = dp(12).toFloat()
-        }
-        reconnectBtn.setTextColor(palette.accent)
-        dtcScanBtn.background = GradientDrawable().apply {
-            setColor(palette.accentSoft)
-            setStroke(2, palette.accent)
-            cornerRadius = dp(14).toFloat()
-        }
-        dtcScanBtn.setTextColor(palette.accent)
-        sleepHintView.background = GradientDrawable().apply {
-            setColor(palette.cardElevated)
-            setStroke(2, palette.warning)
-            cornerRadius = dp(14).toFloat()
-        }
+
+        reconnectBtn.background = palette.tonalIconButtonDrawable(context, pillRadius, active = false)
+        reconnectBtnIcon.imageTintList = ColorStateList.valueOf(palette.accent)
+        reconnectBtnLabel.setTextColor(palette.textPrimary)
+        dtcScanBtn.background = palette.tonalIconButtonDrawable(context, pillRadius, active = true)
+        dtcScanBtnIcon.imageTintList = ColorStateList.valueOf(palette.accent)
+        dtcScanBtnLabel.setTextColor(palette.accent)
+        sleepHintView.background = palette.nativeCardDrawable(
+            context = context,
+            cornerRadiusPx = dp(14).toFloat(),
+            elevated = true,
+            strokeColor = palette.warning,
+        )
         sleepHintView.setTextColor(palette.textSecondary)
         for (tv in tileViews) {
-            tv.card.background = GradientDrawable().apply {
-                setColor(palette.cardElevated)
-                setStroke(2, palette.cardBorder)
-                cornerRadius = dp(14).toFloat()
-            }
+            tv.card.background = palette.nativeCardDrawable(
+                context = context,
+                cornerRadiusPx = dp(14).toFloat(),
+                elevated = true,
+                strokeColor = palette.hairlineColor(),
+            )
             tv.label.setTextColor(palette.textSecondary)
         }
     }
@@ -256,11 +303,12 @@ class CarCockpitMotorPane(
             snapshot.protocolName?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
         }
         adapterStatusView.setTextColor(statusColor)
-        adapterStatusView.background = GradientDrawable().apply {
-            setColor(palette.cardElevated)
-            setStroke(2, statusColor)
-            cornerRadius = dp(10).toFloat()
-        }
+        adapterStatusView.background = palette.nativeCardDrawable(
+            context = context,
+            cornerRadiusPx = dp(10).toFloat(),
+            elevated = true,
+            strokeColor = statusColor,
+        )
 
         reconnectBtn.visibility = if (snapshot.connectionState == ObdConnectionState.CONNECTED) View.GONE else View.VISIBLE
         sleepHintView.visibility = if (snapshot.connectionState == ObdConnectionState.ERROR || snapshot.connectionState == ObdConnectionState.DISCONNECTED) {
@@ -286,7 +334,7 @@ class CarCockpitMotorPane(
         val specs = buildSensorSpecs(snapshot)
         renderSensorTiles(specs)
 
-        dtcScanBtn.text = context.getString(
+        dtcScanBtnLabel.text = context.getString(
             if (snapshot.dtcScanInProgress) R.string.obd_dtc_scanning else R.string.obd_dtc_scan_btn,
         )
         when {
@@ -376,11 +424,12 @@ class CarCockpitMotorPane(
                         val card = LinearLayout(context).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(12), dp(10), dp(12), dp(10))
-                            background = GradientDrawable().apply {
-                                setColor(palette.cardElevated)
-                                setStroke(2, palette.cardBorder)
-                                cornerRadius = dp(14).toFloat()
-                            }
+                            background = palette.nativeCardDrawable(
+                                context = context,
+                                cornerRadiusPx = dp(14).toFloat(),
+                                elevated = true,
+                                strokeColor = palette.hairlineColor(),
+                            )
                         }
                         val label = TextView(context).apply {
                             textSize = 11f
@@ -395,6 +444,7 @@ class CarCockpitMotorPane(
                             includeFontPadding = false
                             maxLines = 1
                         }
+                        CockpitUiToolkit.makeTabular(value)
                         card.addView(label)
                         card.addView(value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
                         tileViews += SensorTileViews(card, label, value)
@@ -477,9 +527,14 @@ class ObdTachometerView(
         textAlign = Paint.Align.CENTER
         typeface = jakartaTypeface
     }
+    private val dialGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
     private val rpmValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = outfitTypeface
+        fontFeatureSettings = "tnum"
     }
     private val rpmUnitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -505,11 +560,27 @@ class ObdTachometerView(
         val radius = minOf(w * 0.40f, h * 0.44f)
         val stroke = (radius * 0.14f).coerceAtLeast(10f)
 
+        // Subtle ambient center radial glow behind tachometer dial
+        val isHot = displayedRpm >= 6200f
+        val glowBase = if (isHot) palette.danger else palette.accent
+        dialGlowPaint.shader = RadialGradient(
+            cx,
+            cy,
+            radius * 0.95f,
+            intArrayOf(
+                Color.argb(if (palette.isLight) 26 else 44, Color.red(glowBase), Color.green(glowBase), Color.blue(glowBase)),
+                Color.TRANSPARENT,
+            ),
+            null,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(cx, cy, radius * 0.95f, dialGlowPaint)
+
         arcRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
         val startAngle = 140f
         val sweepTotal = 260f
 
-        trackPaint.color = palette.cardBorder
+        trackPaint.color = palette.recessedTrackColor()
         trackPaint.strokeWidth = stroke
         canvas.drawArc(arcRect, startAngle, sweepTotal, false, trackPaint)
 
@@ -525,12 +596,18 @@ class ObdTachometerView(
             redlinePaint,
         )
 
-        // Active RPM sweep
+        // Active RPM sweep + crisp needle tip dot
         val activeFrac = (displayedRpm / MAX_RPM).coerceIn(0f, 1f)
         if (activeFrac > 0.005f) {
-            activePaint.color = if (displayedRpm >= 6200f) palette.danger else palette.accent
+            activePaint.color = glowBase
             activePaint.strokeWidth = stroke
             canvas.drawArc(arcRect, startAngle, sweepTotal * activeFrac, false, activePaint)
+
+            val tipRad = Math.toRadians((startAngle + sweepTotal * activeFrac).toDouble())
+            val tx = (cx + cos(tipRad) * radius).toFloat()
+            val ty = (cy + sin(tipRad) * radius).toFloat()
+            tipPaint.color = Color.WHITE
+            canvas.drawCircle(tx, ty, stroke * 0.30f, tipPaint)
         }
 
         // Major ticks 0..8
@@ -560,7 +637,7 @@ class ObdTachometerView(
         }
 
         // Center RPM readout
-        rpmValuePaint.color = if (displayedRpm >= 6200f) palette.danger else palette.textPrimary
+        rpmValuePaint.color = if (isHot) palette.danger else palette.textPrimary
         rpmValuePaint.textSize = (radius * 0.38f).coerceAtLeast(22f)
         canvas.drawText(
             displayedRpm.roundToInt().toString(),

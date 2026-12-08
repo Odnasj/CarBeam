@@ -45,6 +45,7 @@ class CarSession(
 
     /** The driver left Android Auto on purpose; stay on Closed until they tap to reopen. */
     private fun closeAa() {
+        cockpitAaWaiting = false
         aaWatchdog.removeCallbacksAndMessages(null)
         dev.caraalink.aa.AaSessionProbe.active?.stop()
         display.showStatus(CarScreen.CLOSED)
@@ -76,7 +77,7 @@ class CarSession(
                 accessoryModel = accessory.model, lastError = null)
         }
         features.start()
-        transport = if (accessory.manufacturer?.equals(QdTransport.MANUFACTURER, ignoreCase = true) == true) {
+        transport = if (QdTransport.matchesAccessory(accessory)) {
             QdTransport(conn, logger, this, ::onTransportClosed).also { it.start() }
         } else {
             AdbTransport(conn, logger, channels(), ::onTransportClosed).also { it.start() }
@@ -128,6 +129,7 @@ class CarSession(
 
     private fun release() {
         released = true
+        cockpitAaWaiting = false
         aaWatchdog.removeCallbacksAndMessages(null)
         watchdog.removeCallbacksAndMessages(null)
         pollThread?.interrupt()
@@ -196,10 +198,12 @@ class CarSession(
     // `active` is null between an old probe stopping and the new one starting on the thread
     // below, so two calls could race through; this flag closes that gap.
     @Volatile private var openingAa = false
+    @Volatile private var cockpitAaWaiting = false
 
     private fun openWebMedia(url: String) {
         if (released) return
         logger.log("openWebMedia: projecting $url on car display")
+        cockpitAaWaiting = false
         aaWatchdog.removeCallbacks(aaWatchdogTick)
         pollThread?.interrupt()
         pollThread = null
@@ -242,12 +246,13 @@ class CarSession(
         openAndroidAuto(preferEmbedded = false)
     }
 
-    private fun openAndroidAuto(preferEmbedded: Boolean = false) {
+    private fun openAndroidAuto(preferEmbedded: Boolean = false, selectEmbeddedTab: Boolean = true) {
         if (released) return
         val embed = preferEmbedded || display.mode == CarDisplay.Mode.COCKPIT
         val existing = dev.caraalink.aa.AaSessionProbe.active
         if (existing != null) {
-            showAaSurface(embedded = embed)
+            cockpitAaWaiting = false
+            showAaSurface(embedded = embed, selectEmbeddedTab = selectEmbeddedTab)
             return
         }
         synchronized(this) {
@@ -257,12 +262,13 @@ class CarSession(
             }
             openingAa = true
         }
+        cockpitAaWaiting = false
         if (embed && display.mode == CarDisplay.Mode.COCKPIT) {
             display.showCockpitAaStatus(
                 title = context.getString(dev.caraalink.R.string.car_starting),
                 body = context.getString(dev.caraalink.R.string.cockpit_aa_standby_hint),
                 buttonLabel = context.getString(dev.caraalink.R.string.cockpit_aa_retry),
-                selectTab = true,
+                selectTab = selectEmbeddedTab,
             )
         } else {
             display.showStatus(CarScreen.STARTING)
@@ -275,11 +281,12 @@ class CarSession(
                 main.post {
                     if (released) return@post
                     if (embed && display.mode == CarDisplay.Mode.COCKPIT) {
+                        cockpitAaWaiting = true
                         display.showCockpitAaStatus(
                             title = context.getString(dev.caraalink.R.string.car_waiting_title),
                             body = context.getString(dev.caraalink.R.string.cockpit_aa_waiting_hint),
                             buttonLabel = context.getString(dev.caraalink.R.string.cockpit_aa_retry),
-                            selectTab = true,
+                            selectTab = selectEmbeddedTab,
                         )
                     } else {
                         display.showStatus(CarScreen.WAITING)
@@ -302,7 +309,14 @@ class CarSession(
             probe.onGaveUp = { main.post { onAaNotResponding() } }
             probe.start()
             openingAa = false
-            main.post { if (!released) showAaSurface(embedded = embed || display.mode == CarDisplay.Mode.COCKPIT) }
+            main.post {
+                if (!released) {
+                    showAaSurface(
+                        embedded = embed || display.mode == CarDisplay.Mode.COCKPIT,
+                        selectEmbeddedTab = selectEmbeddedTab,
+                    )
+                }
+            }
         }, "AA-server-check").start()
     }
 
@@ -313,11 +327,12 @@ class CarSession(
         if (!mayAutoOpenAa(released, display.screen)) return
         logger.log("AA handshake retries used up -- server not responding")
         if (display.mode == CarDisplay.Mode.COCKPIT) {
+            cockpitAaWaiting = true
             display.showCockpitAaStatus(
                 title = context.getString(dev.caraalink.R.string.car_not_responding_title),
                 body = context.getString(dev.caraalink.R.string.cockpit_aa_waiting_hint),
                 buttonLabel = context.getString(dev.caraalink.R.string.cockpit_aa_retry),
-                selectTab = true,
+                selectTab = display.isCockpitAaVisible,
             )
         } else {
             display.showStatus(CarScreen.NOT_RESPONDING)
@@ -334,15 +349,32 @@ class CarSession(
                 while (true) {
                     Thread.sleep(intervalMs)
                     val screen = display.screen
-                    val waiting = screen == CarScreen.WAITING || screen == CarScreen.NOT_RESPONDING
-                    if (display.mode != CarDisplay.Mode.STATUS || !waiting) return@Thread
-                    if (AndroidAutoServer.shouldAutoOpen(screen, AndroidAutoServer.isRunning())) {
+                    val statusWaiting = display.mode == CarDisplay.Mode.STATUS &&
+                        (screen == CarScreen.WAITING || screen == CarScreen.NOT_RESPONDING)
+                    val cockpitWaiting = display.mode == CarDisplay.Mode.COCKPIT &&
+                        cockpitAaWaiting &&
+                        !display.isCockpitAaBound
+                    if (!statusWaiting && !cockpitWaiting) return@Thread
+                    val running = AndroidAutoServer.isRunning()
+                    if (statusWaiting && AndroidAutoServer.shouldAutoOpen(screen, running)) {
                         main.post {
                             if (!released && display.mode == CarDisplay.Mode.STATUS &&
                                 AndroidAutoServer.shouldAutoOpen(display.screen, true)
                             ) openAndroidAuto()
                         }
                         return@Thread
+                    }
+                    if (cockpitWaiting && running) {
+                        main.post {
+                            if (!released && display.mode == CarDisplay.Mode.COCKPIT &&
+                                cockpitAaWaiting &&
+                                !display.isCockpitAaBound &&
+                                display.isCockpitAaVisible
+                            ) {
+                                openAndroidAuto(preferEmbedded = true, selectEmbeddedTab = true)
+                            }
+                        }
+                        if (display.isCockpitAaVisible) return@Thread
                     }
                 }
             } catch (_: InterruptedException) {
@@ -412,7 +444,12 @@ class CarSession(
                             logger.log("AA watchdog: no connection for ${now - inactiveSince}ms -- server lost")
                             inactiveSince = 0L
                             probe.stop()
-                            if (mayAutoOpenAa(released, display.screen)) openAndroidAuto(preferEmbedded = display.mode == CarDisplay.Mode.COCKPIT)
+                            if (mayAutoOpenAa(released, display.screen)) {
+                                openAndroidAuto(
+                                    preferEmbedded = display.mode == CarDisplay.Mode.COCKPIT,
+                                    selectEmbeddedTab = display.isCockpitAaVisible,
+                                )
+                            }
                             return
                         }
                         aaWatchdog.postDelayed(this, AA_WATCHDOG_CHECK_MS)
@@ -440,7 +477,12 @@ class CarSession(
                         dev.caraalink.diagnostics.PerfStats.aaReconnects++
                         watchdogRestartStreak++
                         probe.stop()
-                        if (mayAutoOpenAa(released, display.screen)) openAndroidAuto(preferEmbedded = display.mode == CarDisplay.Mode.COCKPIT)
+                        if (mayAutoOpenAa(released, display.screen)) {
+                            openAndroidAuto(
+                                preferEmbedded = display.mode == CarDisplay.Mode.COCKPIT,
+                                selectEmbeddedTab = display.isCockpitAaVisible,
+                            )
+                        }
                     } else if (staleMs < AA_WATCHDOG_CHECK_MS) {
                         watchdogRestartStreak = 0
                     }
@@ -488,7 +530,8 @@ class CarSession(
         )
     }
 
-    private fun showAaSurface(embedded: Boolean = false) {
+    private fun showAaSurface(embedded: Boolean = false, selectEmbeddedTab: Boolean = true) {
+        cockpitAaWaiting = false
         aaWatchdog.removeCallbacks(aaWatchdogTick)
         aaWatchdog.postDelayed(aaWatchdogTick, AA_WATCHDOG_CHECK_MS)
         dev.caraalink.aa.AaReconnectBus.onVideoSettingsChanged = {
@@ -497,6 +540,7 @@ class CarSession(
             } else {
                 logger.log("AA video settings changed -- reconnecting session")
                 val stayEmbedded = display.mode == CarDisplay.Mode.COCKPIT
+                val wasVisible = display.isCockpitAaVisible
                 aaWatchdog.removeCallbacks(aaWatchdogTick)
                 dev.caraalink.aa.AaSessionProbe.active?.stop()
                 aaWatchdog.postDelayed({
@@ -504,7 +548,7 @@ class CarSession(
                         display.mode != CarDisplay.Mode.MEDIA_WEB &&
                         (display.mode == CarDisplay.Mode.AA || display.isCockpitAaBound)
                     ) {
-                        openAndroidAuto(preferEmbedded = stayEmbedded)
+                        openAndroidAuto(preferEmbedded = stayEmbedded, selectEmbeddedTab = wasVisible)
                     }
                 }, 1500)
             }
@@ -522,7 +566,7 @@ class CarSession(
         val binding = buildAaBinding(myProbe)
         if (embedded) {
             if (display.mode == CarDisplay.Mode.COCKPIT) {
-                display.bindCockpitAaStream(binding, selectTab = true)
+                display.bindCockpitAaStream(binding, selectTab = selectEmbeddedTab)
             } else {
                 openCockpit(selectAaTab = true)
             }
@@ -632,10 +676,17 @@ class CarSession(
     override fun onKey(key: Int) {
         logger.log("car key $key")
         when (key) {
-            MirrorControlChannel.KEY_HOME, MirrorControlChannel.KEY_BACK -> {
-                dev.caraalink.audio.CarAudioRouter.recordSteeringKey(
-                    if (key == MirrorControlChannel.KEY_HOME) "HOME" else "BACK",
-                )
+            MirrorControlChannel.KEY_HOME -> {
+                dev.caraalink.audio.CarAudioRouter.recordSteeringKey("HOME")
+                closeAa()
+            }
+            MirrorControlChannel.KEY_BACK -> {
+                dev.caraalink.audio.CarAudioRouter.recordSteeringKey("BACK")
+                if (dev.caraalink.video.CarMediaBridge.state.value.mode == CarDisplay.Mode.MEDIA_WEB &&
+                    dev.caraalink.video.CarMediaBridge.sendWebCommand(dev.caraalink.video.WebMediaCommand.BACK)
+                ) {
+                    return
+                }
                 closeAa()
             }
             android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,

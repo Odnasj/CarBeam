@@ -71,4 +71,43 @@ class AppStateTest {
         assertEquals(picked, carToRetry(ConnectionSnapshot(target = picked), remembered))
         assertEquals(remembered, carToRetry(ConnectionSnapshot(), remembered))
     }
+
+    @Test
+    fun autoStartUsbWinsOverWirelessSearchUnlessCarConnectedOrCableErrored() {
+        assertTrue(shouldAutoStartUsb(ConnectionSnapshot()))
+        assertTrue(
+            shouldAutoStartUsb(
+                ConnectionSnapshot(link = CarLink.WIRELESS, wireless = WirelessPhase.SEARCHING),
+            ),
+        )
+        assertTrue(
+            shouldAutoStartUsb(
+                ConnectionSnapshot(link = CarLink.WIRELESS, wireless = WirelessPhase.NOT_FOUND),
+            ),
+        )
+        assertFalse(
+            shouldAutoStartUsb(
+                ConnectionSnapshot(
+                    link = CarLink.WIRELESS,
+                    phase = dev.caraalink.connection.ConnectionPhase.STREAMING,
+                ),
+            ),
+        )
+        assertFalse(
+            shouldAutoStartUsb(
+                ConnectionSnapshot(
+                    link = CarLink.CABLE,
+                    phase = dev.caraalink.connection.ConnectionPhase.ATTACHED,
+                ),
+            ),
+        )
+        assertFalse(
+            shouldAutoStartUsb(
+                ConnectionSnapshot(
+                    link = CarLink.CABLE,
+                    phase = dev.caraalink.connection.ConnectionPhase.ERROR,
+                ),
+            ),
+        )
+    }
 }
