@@ -67,14 +67,27 @@ jobs:
                 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
-          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
-            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "${GITHUB_WORKSPACE}/release.keystore"
+          CLEAN_B64="$(printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]')"
+          if [ -n "$CLEAN_B64" ]; then
+            if [ -z "$RELEASE_KEYSTORE_PASSWORD" ] || [ -z "$RELEASE_KEY_ALIAS" ] || [ -z "$RELEASE_KEY_PASSWORD" ]; then
+              echo "::error::RELEASE_KEYSTORE_BASE64 is set, but one or more of RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, or RELEASE_KEY_PASSWORD is missing."
+              exit 1
+            fi
+            printf '%s' "$CLEAN_B64" | base64 -d > "${GITHUB_WORKSPACE}/release.keystore"
+            if ! keytool -list -keystore "${GITHUB_WORKSPACE}/release.keystore" \
+              -storepass "$RELEASE_KEYSTORE_PASSWORD" \
+              -alias "$RELEASE_KEY_ALIAS" >/dev/null 2>&1; then
+              echo "::error::Decoded RELEASE_KEYSTORE_BASE64 could not be opened with RELEASE_KEYSTORE_PASSWORD / RELEASE_KEY_ALIAS. Check your repository secrets."
+              exit 1
+            fi
+            echo "Using persistent RELEASE_KEYSTORE_BASE64 repository secret."
             printf '%s\n' \
               "storeFile=${GITHUB_WORKSPACE}/release.keystore" \
               "storePassword=${RELEASE_KEYSTORE_PASSWORD}" \
               "keyAlias=${RELEASE_KEY_ALIAS}" \
               "keyPassword=${RELEASE_KEY_PASSWORD}" > keystore.properties
           else
+            echo "::warning::RELEASE_KEYSTORE_BASE64 is not set; using ephemeral CI keystore (signature will change on each build)."
             keytool -genkeypair -v \
               -keystore "${GITHUB_WORKSPACE}/release-ci.keystore" \
               -storepass "CarBeamRelease2026" \
@@ -99,9 +112,17 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          APK_PATH="app/build/outputs/apk/release/app-release.apk"
-          "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c -v 4 "$APK_PATH" >/dev/null
-          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+          if [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
+            APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          elif [ -f "app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
+            APK_PATH="app/build/outputs/apk/release/app-release-unsigned.apk"
+          else
+            echo "::error::Release APK not found in app/build/outputs/apk/release/"
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/34.0.0/zipalign" -f -p 4 "$APK_PATH" "app-release-aligned.apk"
+          CLEAN_B64="$(printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]')"
+          if [ -n "$CLEAN_B64" ]; then
             KS_FILE="${GITHUB_WORKSPACE}/release.keystore"
             KS_PASS="$RELEASE_KEYSTORE_PASSWORD"
             KEY_ALIAS="$RELEASE_KEY_ALIAS"
@@ -122,9 +143,10 @@ jobs:
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             --out "CarBeam.apk" \
-            "$APK_PATH"
+            "app-release-aligned.apk"
+          rm -f "app-release-aligned.apk"
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c -v 4 "CarBeam.apk" >/dev/null
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "CarBeam.apk"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "CarBeam.apk"
           cp "CarBeam.apk" "CarBeam-${TAG_NAME}.apk"
 
       - name: Upload APK artifact
