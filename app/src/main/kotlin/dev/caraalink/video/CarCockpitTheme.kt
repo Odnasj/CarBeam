@@ -292,6 +292,26 @@ object CockpitUiToolkit {
     @SuppressLint("ClickableViewAccessibility")
     fun attachPressFeedback(view: View, pressScale: Float = 0.965f) {
         view.outlineProvider = ViewOutlineProvider.BACKGROUND
+        val baseElevation = view.elevation
+        view.setOnFocusChangeListener { v, hasFocus ->
+            v.animate().cancel()
+            v.animate()
+                .scaleX(if (hasFocus) 1.03f else 1f)
+                .scaleY(if (hasFocus) 1.03f else 1f)
+                .setDuration(110L)
+                .setInterpolator(decelerate)
+                .start()
+            v.elevation = if (hasFocus) maxOf(baseElevation + dpF(v.context, 4f), dpF(v.context, 6f)) else baseElevation
+            v.foreground = if (hasFocus) {
+                GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT)
+                    setStroke(dp(v.context, 2).coerceAtLeast(2), 0xCC38BDF8.toInt())
+                    cornerRadius = dpF(v.context, 16f)
+                }
+            } else {
+                null
+            }
+        }
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -306,9 +326,10 @@ object CockpitUiToolkit {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.animate().cancel()
+                    val restScale = if (v.hasFocus()) 1.03f else 1f
                     v.animate()
-                        .scaleX(1f)
-                        .scaleY(1f)
+                        .scaleX(restScale)
+                        .scaleY(restScale)
                         .alpha(1f)
                         .setDuration(140L)
                         .setInterpolator(decelerate)

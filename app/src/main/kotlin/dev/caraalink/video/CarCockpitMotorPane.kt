@@ -117,8 +117,8 @@ class CarCockpitMotorPane(
         reconnectBtn = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            minimumHeight = dp(40)
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             isClickable = true
             isFocusable = true
             setOnClickListener { onRequestReconnect() }
@@ -209,7 +209,7 @@ class CarCockpitMotorPane(
         dtcScanBtn = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            minimumHeight = dp(44)
+            minimumHeight = dp(48)
             setPadding(dp(14), dp(8), dp(14), dp(8))
             isClickable = true
             isFocusable = true

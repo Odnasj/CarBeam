@@ -119,7 +119,7 @@ class CarCockpitPresentation(
     private lateinit var backdropView: CockpitBackdropView
     private lateinit var shellContainer: LinearLayout
 
-    // Classic Header Bar (TESLA_DRIVE, BENTO_STUDIO, OEM_CLUSTER)
+    // Classic Header Bar (BENTO_STUDIO, OEM_CLUSTER)
     private lateinit var headerBar: LinearLayout
     private lateinit var carHeaderIcon: ImageView
     private lateinit var carHeaderTitle: TextView
@@ -127,8 +127,6 @@ class CarCockpitPresentation(
     private lateinit var voiceBtn: LinearLayout
     private lateinit var voiceBtnIcon: ImageView
     private lateinit var voiceBtnText: TextView
-    private lateinit var editLayoutBtn: LinearLayout
-    private lateinit var editLayoutBtnIcon: ImageView
     private lateinit var controlBtn: LinearLayout
     private lateinit var controlBtnIcon: ImageView
     private lateinit var themeBtn: LinearLayout
@@ -142,7 +140,7 @@ class CarCockpitPresentation(
     private lateinit var tabMotorBtn: SegmentTabHolder
     private lateinit var tabAppsBtn: SegmentTabHolder
 
-    // Auto Dock Minimal Status Capsule (AUTO_DOCK)
+    // Minimal Top Status Capsule (AUTO_DOCK, TESLA_DRIVE)
     private lateinit var statusCapsule: LinearLayout
     private lateinit var capsuleClockView: TextView
     private lateinit var capsuleIdentityView: TextView
@@ -164,13 +162,19 @@ class CarCockpitPresentation(
     private lateinit var oemTempOrVoltVal: TextView
     private lateinit var oemAudioVal: TextView
 
-    // Persistent Dock Rail (AUTO_DOCK)
+    // Persistent Dock Rail (AUTO_DOCK) & Centered Floating Bottom Dock (TESLA_DRIVE)
     private lateinit var bodyArea: LinearLayout
     private lateinit var dockRailScroll: ViewGroup
     private lateinit var dockRailContainer: LinearLayout
     private val dockTabButtons = LinkedHashMap<CockpitTab, DockButtonHolder>()
     private lateinit var dockControlHolder: DockButtonHolder
     private lateinit var dockThemeHolder: DockButtonHolder
+
+    private lateinit var bottomDockScroll: HorizontalScrollView
+    private lateinit var bottomDockContainer: LinearLayout
+    private val bottomDockButtons = LinkedHashMap<CockpitTab, DockButtonHolder>()
+    private lateinit var bottomDockControlHolder: DockButtonHolder
+    private lateinit var bottomDockThemeHolder: DockButtonHolder
 
     // Content Frame & Panes
     private lateinit var contentFrame: FrameLayout
@@ -182,14 +186,7 @@ class CarCockpitPresentation(
     private lateinit var splitSidePane: CarCockpitSplitPane
 
     // Overlays
-    private lateinit var modelPickerOverlay: FrameLayout
-    private lateinit var modelPickerCard: LinearLayout
-    private lateinit var modelPickerTitle: TextView
-    private lateinit var modelPickerPaintTitle: TextView
-    private lateinit var modelPickerCloseBtn: FrameLayout
-    private lateinit var modelPickerCloseIcon: ImageView
-    private val modelPickerButtons = LinkedHashMap<String, TextView>()
-    private val pickerPaintSwatches = LinkedHashMap<CarPaintColor, Pair<FrameLayout, View>>()
+    private lateinit var modelPickerOverlay: CarCockpitModelPickerOverlay
 
     private lateinit var voiceBannerCard: LinearLayout
     private lateinit var voiceBannerBadge: TextView
@@ -286,6 +283,7 @@ class CarCockpitPresentation(
             orientation = if (isPortraitScreen) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         }
         dockRailScroll = buildDockRail(portrait = isPortraitScreen)
+        bottomDockScroll = buildBottomDock()
 
         contentFrame = FrameLayout(context).apply {
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -392,7 +390,12 @@ class CarCockpitPresentation(
             },
         )
 
-        modelPickerOverlay = buildModelPickerOverlay()
+        modelPickerOverlay = CarCockpitModelPickerOverlay(
+            context = context,
+            outfitTypeface = outfitTypeface,
+            onSelectPaint = { paint -> selectPaintFromCar(paint) },
+            onSelectModel = { modelKey -> selectGeelyModelFromCar(modelKey) },
+        )
         voiceBannerCard = buildVoiceBannerCard()
 
         contentFrame.addView(aaPane.rootView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -401,7 +404,7 @@ class CarCockpitPresentation(
         contentFrame.addView(motorPane.rootView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         contentFrame.addView(appsPane.rootView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         contentFrame.addView(splitSidePane.rootView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        contentFrame.addView(modelPickerOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        contentFrame.addView(modelPickerOverlay.rootView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val bannerW = minOf(dp(560), (metrics.widthPixels * 0.80f).toInt())
         contentFrame.addView(
@@ -430,6 +433,13 @@ class CarCockpitPresentation(
         }
 
         shellContainer.addView(bodyArea, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        shellContainer.addView(
+            bottomDockScroll,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(8)
+            },
+        )
         outerRoot.addView(shellContainer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         controlCenterOverlay = CarControlCenterOverlay(
@@ -450,6 +460,9 @@ class CarCockpitPresentation(
             },
             onOpenThemeStudio = {
                 openThemeStudio()
+            },
+            onToggleEditLayout = {
+                toggleEditFromControlCenter()
             },
         )
         themeStudioOverlay = CarThemeStudioOverlay(
@@ -605,21 +618,6 @@ class CarCockpitPresentation(
         voiceBtn.addView(voiceBtnIcon, LinearLayout.LayoutParams(dp(18), dp(18)))
         voiceBtn.addView(voiceBtnText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(4) })
 
-        editLayoutBtn = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            minimumHeight = dp(48)
-            minimumWidth = dp(48)
-            setPadding(dp(9), dp(6), dp(9), dp(6))
-            contentDescription = context.getString(R.string.cockpit_edit_layout)
-            isClickable = true
-            isFocusable = true
-            CockpitUiToolkit.attachPressFeedback(this)
-            setOnClickListener { setLayoutEditActive(!layoutEditActive) }
-        }
-        editLayoutBtnIcon = ImageView(context).apply { setImageResource(R.drawable.ic_edit_layout) }
-        editLayoutBtn.addView(editLayoutBtnIcon, LinearLayout.LayoutParams(dp(18), dp(18)))
-
         controlBtn = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -684,7 +682,6 @@ class CarCockpitPresentation(
 
         bar.addView(leftCluster, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
         bar.addView(voiceBtn, wrapMargin(right = dp(5)))
-        bar.addView(editLayoutBtn, wrapMargin(right = dp(5)))
         bar.addView(controlBtn, wrapMargin(right = dp(5)))
         bar.addView(themeBtn, wrapMargin(right = dp(6)))
         bar.addView(tabScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -850,6 +847,44 @@ class CarCockpitPresentation(
         }
     }
 
+    private fun buildBottomDock(): HorizontalScrollView {
+        bottomDockContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            CockpitUiToolkit.applyCardDepth(this, context, elevationDp = 6)
+        }
+        bottomDockButtons.clear()
+        val tabSpecs = listOf(
+            Triple(CockpitTab.INICIO, R.drawable.ic_home, context.getString(R.string.cockpit_tab_inicio)),
+            Triple(CockpitTab.SPLIT, R.drawable.ic_split_screen, context.getString(R.string.cockpit_tab_split)),
+            Triple(CockpitTab.AA, R.drawable.ic_brand_aa, context.getString(R.string.cockpit_tab_aa)),
+            Triple(CockpitTab.WIDGETS, R.drawable.ic_widgets_bento, context.getString(R.string.cockpit_tab_widgets)),
+            Triple(CockpitTab.MOTOR, R.drawable.ic_engine_obd, context.getString(R.string.cockpit_tab_motor)),
+            Triple(CockpitTab.APPS, R.drawable.ic_apps_grid, context.getString(R.string.cockpit_tab_apps)),
+        )
+        for ((tab, iconRes, label) in tabSpecs) {
+            val holder = dockRailItem(iconRes, label, portrait = true) { switchTab(tab) }
+            bottomDockButtons[tab] = holder
+            bottomDockContainer.addView(holder.container, dockItemLp(portrait = true))
+        }
+        bottomDockControlHolder = dockRailItem(R.drawable.ic_brightness, context.getString(R.string.cockpit_dock_control_short), portrait = true) {
+            openControlCenter()
+        }
+        bottomDockThemeHolder = dockRailItem(R.drawable.ic_palette, context.getString(R.string.cockpit_dock_theme_short), portrait = true) {
+            openThemeStudio()
+        }
+        bottomDockContainer.addView(bottomDockControlHolder.container, dockItemLp(portrait = true))
+        bottomDockContainer.addView(bottomDockThemeHolder.container, dockItemLp(portrait = true, last = true))
+
+        return HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            visibility = View.GONE
+            addView(bottomDockContainer)
+        }
+    }
+
     private fun dockItemLp(portrait: Boolean, last: Boolean = false): LinearLayout.LayoutParams =
         if (portrait) {
             LinearLayout.LayoutParams(dp(68), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -960,6 +995,18 @@ class CarCockpitPresentation(
         return SegmentTabHolder(row, ic, tv, tintIcon)
     }
 
+    private fun toggleEditFromControlCenter() {
+        if (activeTab != CockpitTab.INICIO && activeTab != CockpitTab.WIDGETS) {
+            activeTab = if (appearancePrefs.shellStyle == CockpitShellStyle.BENTO_STUDIO) {
+                CockpitTab.WIDGETS
+            } else {
+                CockpitTab.INICIO
+            }
+            applyActiveTab()
+        }
+        setLayoutEditActive(!layoutEditActive)
+    }
+
     private fun openControlCenter() {
         closeModelPicker()
         themeStudioOverlay.hide()
@@ -979,6 +1026,7 @@ class CarCockpitPresentation(
             tabMotorBtn.container.visibility = if (showMotor) View.VISIBLE else View.GONE
         }
         dockTabButtons[CockpitTab.MOTOR]?.container?.visibility = if (showMotor) View.VISIBLE else View.GONE
+        bottomDockButtons[CockpitTab.MOTOR]?.container?.visibility = if (showMotor) View.VISIBLE else View.GONE
         if (!showMotor && activeTab == CockpitTab.MOTOR) {
             activeTab = CockpitTab.INICIO
             applyActiveTab()
@@ -1001,168 +1049,24 @@ class CarCockpitPresentation(
             inicioPane.official360View.requestActiveGallery()
         }
         widgetsPane.updatePaintSwatches(paint)
-        applyModelPickerStyles()
+        if (::modelPickerOverlay.isInitialized) {
+            modelPickerOverlay.applyPalette(palette)
+        }
         updateHeroStageVisibility()
         applyThemePalette()
         refreshDynamicValues()
         CarMediaBridge.notifyDisplayPrefsChanged()
     }
 
-    private fun buildModelPickerOverlay(): FrameLayout {
-        val scrim = FrameLayout(context).apply {
-            setBackgroundColor(0xA6040812.toInt())
-            visibility = View.GONE
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { closeModelPicker() }
-        }
-
-        modelPickerCard = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
-            isClickable = true
-            isFocusable = true
-            CockpitUiToolkit.applyCardDepth(this, context, elevationDp = 8)
-        }
-
-        val topBar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        modelPickerTitle = TextView(context).apply {
-            text = context.getString(R.string.car_360_model_label)
-            textSize = 16f
-            typeface = outfitTypeface
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        modelPickerCloseIcon = ImageView(context).apply {
-            setImageResource(R.drawable.ic_close)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = context.getString(R.string.action_close)
-        }
-        modelPickerCloseBtn = FrameLayout(context).apply {
-            minimumHeight = dp(48)
-            minimumWidth = dp(48)
-            contentDescription = context.getString(R.string.action_close)
-            isClickable = true
-            isFocusable = true
-            CockpitUiToolkit.attachPressFeedback(this, pressScale = 0.92f)
-            setOnClickListener { closeModelPicker() }
-            addView(modelPickerCloseIcon, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
-        }
-        topBar.addView(modelPickerTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(10) })
-        topBar.addView(modelPickerCloseBtn, LinearLayout.LayoutParams(dp(48), dp(48)))
-        modelPickerCard.addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
-
-        modelPickerPaintTitle = TextView(context).apply {
-            text = context.getString(R.string.cockpit_picker_paint_title)
-            textSize = 12f
-            typeface = outfitTypeface
-        }
-        modelPickerCard.addView(modelPickerPaintTitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
-
-        val swatchScroll = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            isFillViewport = true
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        val swatchRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        pickerPaintSwatches.clear()
-        for (paint in CarPaintColor.entries) {
-            val outer = FrameLayout(context).apply {
-                minimumWidth = dp(48)
-                minimumHeight = dp(48)
-                setPadding(dp(4), dp(4), dp(4), dp(4))
-                contentDescription = context.getString(paint.labelRes)
-                isClickable = true
-                isFocusable = true
-                CockpitUiToolkit.attachPressFeedback(this, pressScale = 0.90f)
-                setOnClickListener { selectPaintFromCar(paint) }
-            }
-            val dot = View(context)
-            outer.addView(dot, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
-            pickerPaintSwatches[paint] = outer to dot
-            swatchRow.addView(outer, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(4) })
-        }
-        swatchScroll.addView(swatchRow, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        modelPickerCard.addView(swatchScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
-
-        val optionsScroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
-        val rowsContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-
-        val entries = mutableListOf<Pair<String, String>>()
-        entries += "auto" to "${context.getString(R.string.car_360_model_auto)} (Auto)"
-        for (m in GeelyOfficialModel.entries) {
-            entries += m.slug to m.displayName
-        }
-
-        modelPickerButtons.clear()
-        for (rowIdx in entries.indices step 2) {
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            for (col in 0 until 2) {
-                val itemIdx = rowIdx + col
-                if (itemIdx < entries.size) {
-                    val (key, label) = entries[itemIdx]
-                    val btn = TextView(context).apply {
-                        text = label
-                        textSize = 13f
-                        typeface = outfitTypeface
-                        gravity = Gravity.CENTER
-                        minimumHeight = dp(48)
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                        setPadding(dp(12), dp(8), dp(12), dp(8))
-                        isClickable = true
-                        isFocusable = true
-                        CockpitUiToolkit.attachPressFeedback(this)
-                        setOnClickListener { selectGeelyModelFromCar(key) }
-                    }
-                    modelPickerButtons[key] = btn
-                    row.addView(
-                        btn,
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                            if (col == 0) rightMargin = dp(8)
-                        },
-                    )
-                } else {
-                    row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-                }
-            }
-            rowsContainer.addView(
-                row,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(8)
-                },
-            )
-        }
-        optionsScroll.addView(rowsContainer)
-        modelPickerCard.addView(optionsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        val cardWidth = minOf(dp(560), (context.resources.displayMetrics.widthPixels * 0.86f).toInt())
-        scrim.addView(
-            modelPickerCard,
-            FrameLayout.LayoutParams(cardWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply {
-                setMargins(dp(16), dp(16), dp(16), dp(16))
-            },
-        )
-        return scrim
-    }
-
     private fun openModelPicker() {
         if (::controlCenterOverlay.isInitialized) controlCenterOverlay.hide()
         if (::themeStudioOverlay.isInitialized) themeStudioOverlay.hide()
-        applyModelPickerStyles()
-        modelPickerOverlay.visibility = View.VISIBLE
-        CockpitUiToolkit.animateModalReveal(modelPickerCard)
+        modelPickerOverlay.show(palette)
     }
 
     private fun closeModelPicker() {
         if (::modelPickerOverlay.isInitialized) {
-            modelPickerOverlay.visibility = View.GONE
+            modelPickerOverlay.hide()
         }
     }
 
@@ -1177,56 +1081,6 @@ class CarCockpitPresentation(
         closeModelPicker()
         refreshDynamicValues()
         CarMediaBridge.notifyDisplayPrefsChanged()
-    }
-
-    private fun applyModelPickerStyles() {
-        if (!::modelPickerCard.isInitialized) return
-        val cardRadius = dp(palette.cardCornerDp).toFloat()
-        val pillRadius = dp(palette.pillCornerDp).toFloat()
-        modelPickerCard.background = palette.nativeCardDrawable(
-            context = context,
-            cornerRadiusPx = cardRadius,
-            elevated = true,
-        )
-        modelPickerTitle.setTextColor(palette.textPrimary)
-        modelPickerPaintTitle.setTextColor(palette.textSecondary)
-        modelPickerCloseBtn.background = palette.tonalIconButtonDrawable(
-            context = context,
-            cornerRadiusPx = dp(24).toFloat(),
-            circular = true,
-        )
-        modelPickerCloseIcon.imageTintList = ColorStateList.valueOf(palette.textPrimary)
-
-        val currentKey = AppSettings.geelyModelKey(context)
-        for ((key, btn) in modelPickerButtons) {
-            val selected = key.equals(currentKey, ignoreCase = true)
-            btn.background = if (selected) {
-                palette.primaryCtaDrawable(context, pillRadius)
-            } else {
-                palette.tonalIconButtonDrawable(context, pillRadius)
-            }
-            btn.setTextColor(if (selected) palette.ctaText else palette.textPrimary)
-        }
-        val selectedPaint = CarPaintColor.fromKey(AppSettings.carPaintColorKey(context))
-        for ((paint, pair) in pickerPaintSwatches) {
-            val (outer, dot) = pair
-            outer.background = if (paint == selectedPaint) {
-                val ringColor = if (paint == CarPaintColor.BLACK || paint == CarPaintColor.DARK_BLUE) palette.accent else paint.argb
-                GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.TRANSPARENT)
-                    setStroke(dp(2), ringColor)
-                }
-            } else {
-                null
-            }
-            val dotStroke = if (paint.isLightSwatch) 0x440F172A else 0x55FFFFFF
-            dot.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(paint.argb)
-                setStroke(dp(1), dotStroke)
-            }
-        }
     }
 
     private fun updateHeroStageVisibility(visualOverride: ResolvedCarVisual? = null) {
@@ -1376,7 +1230,6 @@ class CarCockpitPresentation(
 
         val editableTab = activeTab == CockpitTab.INICIO || activeTab == CockpitTab.WIDGETS
         val editVis = if (editableTab) View.VISIBLE else View.GONE
-        editLayoutBtn.visibility = editVis
         capsuleEditBtn.visibility = editVis
         if (!editableTab && layoutEditActive) {
             layoutEditActive = false
@@ -1434,13 +1287,21 @@ class CarCockpitPresentation(
         val dimFraction = ((100 - appearancePrefs.brightnessPercent.coerceIn(25, 100)) / 100f) * 0.72f
         brightnessDimmerView.alpha = dimFraction
 
-        // Toggle adaptive OS Shell Visibility
+        // Toggle adaptive OS Shell Visibility across 4 distinct interfaces:
+        // - AUTO_DOCK: minimal status capsule + persistent side/bottom rail
+        // - TESLA_DRIVE: minimal status capsule + centered floating bottom dock
+        // - BENTO_STUDIO: decluttered segmented top header bar
+        // - OEM_CLUSTER: segmented top header bar + instrument telemetry strip
         val shell = appearancePrefs.shellStyle
         val isAutoDock = shell == CockpitShellStyle.AUTO_DOCK
-        headerBar.visibility = if (isAutoDock) View.GONE else View.VISIBLE
-        statusCapsule.visibility = if (isAutoDock) View.VISIBLE else View.GONE
+        val isTeslaDrive = shell == CockpitShellStyle.TESLA_DRIVE
+        val usesCapsule = isAutoDock || isTeslaDrive
+        headerBar.visibility = if (usesCapsule) View.GONE else View.VISIBLE
+        statusCapsule.visibility = if (usesCapsule) View.VISIBLE else View.GONE
         dockRailScroll.visibility = if (isAutoDock) View.VISIBLE else View.GONE
+        bottomDockScroll.visibility = if (isTeslaDrive) View.VISIBLE else View.GONE
         oemClusterStrip.visibility = if (shell == CockpitShellStyle.OEM_CLUSTER) View.VISIBLE else View.GONE
+        splitSidePane.setShowClockWeather(shell == CockpitShellStyle.BENTO_STUDIO)
 
         val cardRadius = dp(palette.cardCornerDp).toFloat()
         val pillRadius = dp(palette.pillCornerDp).toFloat()
@@ -1487,6 +1348,18 @@ class CarCockpitPresentation(
             pillRadius = pillRadius,
         )
 
+        bottomDockContainer.background = palette.nativeCardDrawable(context, pillRadius, elevated = true)
+        styleDockActionButton(
+            bottomDockControlHolder,
+            active = ::controlCenterOverlay.isInitialized && controlCenterOverlay.isVisible,
+            pillRadius = pillRadius,
+        )
+        styleDockActionButton(
+            bottomDockThemeHolder,
+            active = ::themeStudioOverlay.isInitialized && themeStudioOverlay.isVisible,
+            pillRadius = pillRadius,
+        )
+
         voiceBtn.background = palette.tonalIconButtonDrawable(context, pillRadius)
         voiceBtnIcon.imageTintList = ColorStateList.valueOf(palette.accent)
         voiceBtnText.setTextColor(palette.textPrimary)
@@ -1517,7 +1390,9 @@ class CarCockpitPresentation(
         motorPane.render(ObdConnectionManager.state.value)
         appsPane.applyPalette(palette)
         splitSidePane.applyPalette(palette)
-        applyModelPickerStyles()
+        if (::modelPickerOverlay.isInitialized) {
+            modelPickerOverlay.applyPalette(palette)
+        }
         if (::controlCenterOverlay.isInitialized) {
             controlCenterOverlay.applyPalette(palette, appearancePrefs)
         }
@@ -1549,12 +1424,8 @@ class CarCockpitPresentation(
             palette.tonalIconButtonDrawable(context, radius)
         }
         val tintColor = if (layoutEditActive) palette.ctaText else palette.accent
-        if (::editLayoutBtn.isInitialized) {
-            editLayoutBtn.background = bg
-            editLayoutBtnIcon.imageTintList = ColorStateList.valueOf(tintColor)
-        }
         if (::capsuleEditBtn.isInitialized) {
-            capsuleEditBtn.background = bg.constantState?.newDrawable()?.mutate() ?: bg
+            capsuleEditBtn.background = bg
             capsuleEditIcon.imageTintList = ColorStateList.valueOf(tintColor)
         }
     }
@@ -1568,7 +1439,12 @@ class CarCockpitPresentation(
         styleSegmentChip(tabAppsBtn, selected = activeTab == CockpitTab.APPS)
 
         val pillRadius = dp(palette.pillCornerDp).toFloat()
-        for ((tab, holder) in dockTabButtons) {
+        styleDockTabMap(dockTabButtons, pillRadius)
+        styleDockTabMap(bottomDockButtons, pillRadius)
+    }
+
+    private fun styleDockTabMap(map: Map<CockpitTab, DockButtonHolder>, pillRadius: Float) {
+        for ((tab, holder) in map) {
             val selected = activeTab == tab
             holder.container.background = if (selected) {
                 palette.primaryCtaDrawable(context, pillRadius)

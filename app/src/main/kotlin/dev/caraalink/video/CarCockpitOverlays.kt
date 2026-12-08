@@ -52,6 +52,7 @@ class CarControlCenterOverlay(
     private val onToggleAudioRoute: () -> Unit,
     private val onStartScreenClean: () -> Unit,
     private val onOpenThemeStudio: () -> Unit,
+    private val onToggleEditLayout: (() -> Unit)? = null,
 ) {
     val rootView: FrameLayout
     private val card: LinearLayout
@@ -89,6 +90,9 @@ class CarControlCenterOverlay(
     private val screenCleanBtn: LinearLayout
     private val screenCleanIcon: ImageView
     private val screenCleanText: TextView
+    private val editLayoutBtn: LinearLayout
+    private val editLayoutIcon: ImageView
+    private val editLayoutText: TextView
     private val openStudioBtn: LinearLayout
     private val openStudioIcon: ImageView
     private val openStudioText: TextView
@@ -187,7 +191,7 @@ class CarControlCenterOverlay(
         brightnessSeek = SeekBar(context).apply {
             max = 75 // 25..100
             progress = (prefs.brightnessPercent - 25).coerceIn(0, 75)
-            minimumHeight = dp(40)
+            minimumHeight = dp(48)
             splitTrack = false
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -373,6 +377,15 @@ class CarControlCenterOverlay(
         screenCleanIcon = cleanIc
         screenCleanText = cleanTxt
 
+        val (editBtn, editIc, editTxt) = actionPill(R.drawable.ic_edit_layout, context.getString(R.string.cockpit_edit_layout)) {
+            hide()
+            onToggleEditLayout?.invoke()
+        }
+        editLayoutBtn = editBtn
+        editLayoutIcon = editIc
+        editLayoutText = editTxt
+        editLayoutBtn.visibility = if (onToggleEditLayout != null) View.VISIBLE else View.GONE
+
         val (studioBtn, studioIc, studioTxt) = actionPill(R.drawable.ic_palette, context.getString(R.string.cockpit_open_studio_btn)) {
             hide()
             onOpenThemeStudio()
@@ -382,6 +395,7 @@ class CarControlCenterOverlay(
         openStudioText = studioTxt
 
         footerRow.addView(screenCleanBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
+        footerRow.addView(editLayoutBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
         footerRow.addView(openStudioBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f))
 
         card.addView(topRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
@@ -461,6 +475,10 @@ class CarControlCenterOverlay(
         screenCleanBtn.background = palette.tonalIconButtonDrawable(context, pillRadius)
         screenCleanIcon.imageTintList = ColorStateList.valueOf(palette.accent)
         screenCleanText.setTextColor(palette.textPrimary)
+
+        editLayoutBtn.background = palette.tonalIconButtonDrawable(context, pillRadius)
+        editLayoutIcon.imageTintList = ColorStateList.valueOf(palette.accent)
+        editLayoutText.setTextColor(palette.textPrimary)
 
         openStudioBtn.background = palette.primaryCtaDrawable(context, pillRadius)
         CockpitUiToolkit.applyCardDepth(openStudioBtn, context, elevationDp = 3)
@@ -888,7 +906,7 @@ class CarThemeStudioOverlay(
         brightnessSeek = SeekBar(context).apply {
             max = 75
             progress = (prefs.brightnessPercent - 25).coerceIn(0, 75)
-            minimumHeight = dp(40)
+            minimumHeight = dp(48)
             splitTrack = false
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {

@@ -293,8 +293,8 @@ class CarCockpitSplitPane(
         btPill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            minimumHeight = dp(40)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            minimumHeight = dp(48)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
             isClickable = true
             isFocusable = true
             setOnClickListener { onToggleAudioRoute() }
@@ -385,6 +385,10 @@ class CarCockpitSplitPane(
             preferWebSource = useWeb
             applySourceStyles()
         }
+    }
+
+    fun setShowClockWeather(show: Boolean) {
+        clockWeatherCard.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     fun applyPalette(newPalette: CockpitPalette) {
@@ -588,8 +592,8 @@ class CarCockpitSplitPane(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            minimumHeight = dp(38)
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            minimumHeight = dp(48)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }

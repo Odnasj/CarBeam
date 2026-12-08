@@ -134,8 +134,8 @@ class CarCockpitAaPane(
         fullscreenPill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(44)
-            setPadding(dp(12), dp(6), dp(14), dp(6))
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(8), dp(14), dp(8))
             visibility = View.GONE
             isClickable = true
             isFocusable = true

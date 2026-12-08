@@ -258,9 +258,9 @@ class CarCockpitWidgetsPane(
                 textSize = 11f
                 typeface = outfitTypeface
                 gravity = Gravity.CENTER
-                minWidth = dp(40)
-                minHeight = dp(36)
-                setPadding(dp(8), dp(4), dp(8), dp(4))
+                minWidth = dp(48)
+                minHeight = dp(48)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
@@ -543,8 +543,8 @@ class CarCockpitWidgetsPane(
         btAudioPill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            minimumHeight = dp(42)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            minimumHeight = dp(48)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
             addView(btAudioIcon, LinearLayout.LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(6) })
             addView(btAudioLabel)
         }
@@ -580,8 +580,8 @@ class CarCockpitWidgetsPane(
         heroCarPickerBtn = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(38)
-            setPadding(dp(10), dp(5), dp(8), dp(5))
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(8), dp(10), dp(8))
             isClickable = true
             isFocusable = true
             setOnClickListener { onOpenModelPicker() }
@@ -659,9 +659,9 @@ class CarCockpitWidgetsPane(
         paintSwatchViews.clear()
         for (paint in CarPaintColor.entries) {
             val outer = FrameLayout(context).apply {
-                minimumWidth = dp(38)
-                minimumHeight = dp(38)
-                setPadding(dp(4), dp(4), dp(4), dp(4))
+                minimumWidth = dp(48)
+                minimumHeight = dp(48)
+                setPadding(dp(6), dp(6), dp(6), dp(6))
                 contentDescription = context.getString(paint.labelRes)
                 isClickable = true
                 isFocusable = true
@@ -671,7 +671,7 @@ class CarCockpitWidgetsPane(
             val dot = View(context)
             outer.addView(dot, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             paintSwatchViews[paint] = outer to dot
-            swatchRow.addView(outer, LinearLayout.LayoutParams(dp(38), dp(38)))
+            swatchRow.addView(outer, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
         swatchScroll.addView(swatchRow, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
