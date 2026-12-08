@@ -20,7 +20,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.aistudio.carbeam.kxmpzq"
+        applicationId = "com.aistudio.carbeam.osv2qx"
         minSdk = 29
         targetSdk = 34
         versionCode = 12
