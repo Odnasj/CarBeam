@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -322,6 +323,7 @@ object ObdConnectionManager {
             }
             try {
                 candidate.connect(timeoutMs = 9_000L)
+                kotlin.coroutines.coroutineContext.ensureActive()
                 connectedTransport = candidate
                 activeTransport = candidate
                 break
@@ -390,7 +392,7 @@ object ObdConnectionManager {
             var fastCycleCounter = 0
             var consecutiveTransportErrors = 0
 
-            while (sessionJob?.isActive == true && connectedTransport.isConnected) {
+            while (kotlin.coroutines.coroutineContext.isActive && connectedTransport.isConnected) {
                 // High-priority on-demand DTC scan
                 if (pendingDtcScanRequested) {
                     pendingDtcScanRequested = false
@@ -493,7 +495,7 @@ object ObdConnectionManager {
             )
             return false
         } finally {
-            closeActiveTransport()
+            closeTransportIfSame(connectedTransport)
         }
     }
 
@@ -551,5 +553,12 @@ object ObdConnectionManager {
         val t = activeTransport
         activeTransport = null
         runCatching { t?.close() }
+    }
+
+    private fun closeTransportIfSame(expected: ObdTransport) {
+        if (activeTransport === expected) {
+            activeTransport = null
+        }
+        runCatching { expected.close() }
     }
 }

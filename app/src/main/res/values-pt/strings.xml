@@ -597,4 +597,13 @@
     <string name="car_3d_auto_spin">Giro automático</string>
     <string name="car_3d_lights">Luzes LED</string>
     <string name="car_3d_paint_label">Acabamento</string>
+
+    <string name="fgs_exit_app">Fechar app</string>
+    <string name="fgs_searching_wireless">Procurando %1$s…</string>
+    <string name="home_stop_search">Parar</string>
+    <string name="action_exit_app_short">Fechar app</string>
+    <string name="action_exit_app_desc">Encerrar todos os serviços, buscas e notificações</string>
+    <string name="exit_app_confirm_title">Fechar o CarBeam completamente?</string>
+    <string name="exit_app_confirm_body">Isso encerra o serviço de conexão, cancela buscas sem fio ou USB, fecha monitores OBD/áudio e limpa as notificações.</string>
+    <string name="exit_app_confirm_button">Fechar e parar tudo</string>
 </resources>

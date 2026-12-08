@@ -867,4 +867,13 @@
     <string name="cockpit_shield_on">Shield</string>
     <string name="cockpit_shield_off">Shield Off</string>
     <string name="cockpit_shield_desc">Toggle ad and tracker blocking</string>
+
+    <string name="fgs_exit_app">Close app</string>
+    <string name="fgs_searching_wireless">Searching for %1$s…</string>
+    <string name="home_stop_search">Stop</string>
+    <string name="action_exit_app_short">Close app</string>
+    <string name="action_exit_app_desc">Stop all services, scans and notifications</string>
+    <string name="exit_app_confirm_title">Close CarBeam completely?</string>
+    <string name="exit_app_confirm_body">This stops the connection service, cancels any wireless or USB search, closes OBD/audio monitors and clears notifications.</string>
+    <string name="exit_app_confirm_button">Close &amp; stop all</string>
 </resources>

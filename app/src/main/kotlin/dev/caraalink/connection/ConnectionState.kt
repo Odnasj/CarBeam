@@ -63,7 +63,9 @@ object ConnectionStateHolder {
 
     @Synchronized
     fun addListener(listener: (ConnectionSnapshot) -> Unit) {
-        listeners.add(listener)
+        if (!listeners.contains(listener)) {
+            listeners.add(listener)
+        }
     }
 
     @Synchronized

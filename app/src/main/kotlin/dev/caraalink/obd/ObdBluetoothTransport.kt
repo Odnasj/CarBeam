@@ -50,6 +50,9 @@ class ClassicObdTransport(
     private var socket: BluetoothSocket? = null
 
     @Volatile
+    private var connectingSocket: BluetoothSocket? = null
+
+    @Volatile
     private var input: InputStream? = null
 
     @Volatile
@@ -61,7 +64,7 @@ class ClassicObdTransport(
         get() = socket?.isConnected == true
 
     @SuppressLint("MissingPermission")
-    override suspend fun connect(timeoutMs: Long) = withContext(Dispatchers.IO) {
+    override suspend fun connect(timeoutMs: Long) {
         val btManager = context.getSystemService(BluetoothManager::class.java)
             ?: throw IOException("BluetoothManager unavailable")
         val adapter: BluetoothAdapter = btManager.adapter
@@ -70,22 +73,41 @@ class ClassicObdTransport(
         runCatching { adapter.cancelDiscovery() }
 
         val sock = try {
-            val spp = device.createRfcommSocketToServiceRecord(SPP_UUID)
-            spp.connect()
-            spp
-        } catch (primaryErr: Exception) {
-            Log.w(TAG, "Standard SPP RFCOMM failed (${primaryErr.message}); trying channel 1 fallback")
-            try {
-                @Suppress("DiscouragedPrivateApi")
-                val m = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
-                val fallback = m.invoke(device, 1) as BluetoothSocket
-                fallback.connect()
-                fallback
-            } catch (fallbackErr: Exception) {
-                throw IOException("Bluetooth Classic OBD connect failed: ${fallbackErr.message}", primaryErr)
+            withTimeout(timeoutMs.coerceAtLeast(1_000L)) {
+                withContext(Dispatchers.IO) {
+                    try {
+                        val spp = device.createRfcommSocketToServiceRecord(SPP_UUID)
+                        connectingSocket = spp
+                        spp.connect()
+                        spp
+                    } catch (primaryErr: Exception) {
+                        runCatching { connectingSocket?.close() }
+                        connectingSocket = null
+                        if (primaryErr is kotlinx.coroutines.CancellationException) throw primaryErr
+                        Log.w(TAG, "Standard SPP RFCOMM failed (${primaryErr.message}); trying channel 1 fallback")
+                        try {
+                            @Suppress("DiscouragedPrivateApi")
+                            val m = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+                            val fallback = m.invoke(device, 1) as BluetoothSocket
+                            connectingSocket = fallback
+                            fallback.connect()
+                            fallback
+                        } catch (fallbackErr: Exception) {
+                            runCatching { connectingSocket?.close() }
+                            connectingSocket = null
+                            if (fallbackErr is kotlinx.coroutines.CancellationException) throw fallbackErr
+                            throw IOException("Bluetooth Classic OBD connect failed: ${fallbackErr.message}", primaryErr)
+                        }
+                    }
+                }
             }
+        } catch (t: Throwable) {
+            runCatching { connectingSocket?.close() }
+            connectingSocket = null
+            throw t
         }
 
+        connectingSocket = null
         socket = sock
         input = sock.inputStream
         output = sock.outputStream
@@ -122,6 +144,8 @@ class ClassicObdTransport(
     }
 
     override fun close() {
+        runCatching { connectingSocket?.close() }
+        connectingSocket = null
         runCatching { input?.close() }
         runCatching { output?.close() }
         runCatching { socket?.close() }
@@ -334,38 +358,36 @@ class BleObdTransport(
         }
         val responseDeferred = CompletableDeferred<String>()
         pendingCommandDeferred = responseDeferred
-
-        val bytes = (command.trim() + "\r").toByteArray(Charsets.US_ASCII)
-        val chunkLimit = negotiatedPayloadBytes.coerceAtLeast(20)
-        val writeType = if ((ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0 &&
-            (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) == 0
-        ) {
-            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-        } else {
-            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        }
-
-        var offset = 0
-        while (offset < bytes.size) {
-            val end = minOf(offset + chunkLimit, bytes.size)
-            val slice = bytes.copyOfRange(offset, end)
-            val writeWait = if (writeType == BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) {
-                CompletableDeferred<Unit>().also { pendingWriteDeferred = it }
-            } else {
-                null
-            }
-            val initiated = writeCharacteristicBytes(g, ch, slice, writeType)
-            if (!initiated) {
-                pendingCommandDeferred = null
-                throw IOException("BLE characteristic write failed to initiate")
-            }
-            if (writeWait != null) {
-                withTimeout(timeoutMs) { writeWait.await() }
-            }
-            offset = end
-        }
-
         try {
+            val bytes = (command.trim() + "\r").toByteArray(Charsets.US_ASCII)
+            val chunkLimit = negotiatedPayloadBytes.coerceAtLeast(20)
+            val writeType = if ((ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0 &&
+                (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) == 0
+            ) {
+                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            } else {
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            }
+
+            var offset = 0
+            while (offset < bytes.size) {
+                val end = minOf(offset + chunkLimit, bytes.size)
+                val slice = bytes.copyOfRange(offset, end)
+                val writeWait = if (writeType == BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) {
+                    CompletableDeferred<Unit>().also { pendingWriteDeferred = it }
+                } else {
+                    null
+                }
+                val initiated = writeCharacteristicBytes(g, ch, slice, writeType)
+                if (!initiated) {
+                    throw IOException("BLE characteristic write failed to initiate")
+                }
+                if (writeWait != null) {
+                    withTimeout(timeoutMs) { writeWait.await() }
+                }
+                offset = end
+            }
+
             return withTimeout(timeoutMs) {
                 responseDeferred.await()
             }

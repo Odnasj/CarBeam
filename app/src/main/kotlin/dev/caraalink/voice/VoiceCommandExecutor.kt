@@ -18,6 +18,8 @@ import dev.caraalink.diagnostics.BugReportRepository
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.service.UsbLinkForegroundService
 import dev.caraalink.settings.AppSettings
+import dev.caraalink.settings.CockpitAppearancePrefs
+import dev.caraalink.settings.CockpitDayNightOverride
 import dev.caraalink.video.CarDisplay
 import dev.caraalink.video.CarMediaBridge
 import dev.caraalink.video.WebMediaCommand
@@ -82,8 +84,7 @@ object VoiceCommandExecutor {
                     systemInDarkMode = systemDark,
                     carNightMode = carNight,
                 )
-                AppSettings.setDayNightMode(appCtx, nextMode)
-                CarMediaBridge.notifyDisplayPrefsChanged()
+                applyDayNightMode(appCtx, nextMode)
                 val msgRes = if (nextMode == AppSettings.DayNightMode.NIGHT) {
                     R.string.voice_fb_night
                 } else {
@@ -93,14 +94,12 @@ object VoiceCommandExecutor {
             }
 
             VoiceActionType.NIGHT_MODE -> {
-                AppSettings.setDayNightMode(appCtx, AppSettings.DayNightMode.NIGHT)
-                CarMediaBridge.notifyDisplayPrefsChanged()
+                applyDayNightMode(appCtx, AppSettings.DayNightMode.NIGHT)
                 VoiceExecutionResult(command.actionType, appCtx.getString(R.string.voice_fb_night))
             }
 
             VoiceActionType.DAY_MODE -> {
-                AppSettings.setDayNightMode(appCtx, AppSettings.DayNightMode.DAY)
-                CarMediaBridge.notifyDisplayPrefsChanged()
+                applyDayNightMode(appCtx, AppSettings.DayNightMode.DAY)
                 VoiceExecutionResult(command.actionType, appCtx.getString(R.string.voice_fb_day))
             }
 
@@ -245,6 +244,16 @@ object VoiceCommandExecutor {
                 VoiceExecutionResult(command.actionType, appCtx.getString(R.string.voice_fb_disconnect))
             }
         }
+    }
+
+    private fun applyDayNightMode(context: Context, mode: AppSettings.DayNightMode) {
+        CockpitAppearancePrefs.save(
+            context,
+            CockpitAppearancePrefs.load(context).copy(
+                dayNightOverride = CockpitDayNightOverride.fromLegacy(mode),
+            ),
+        )
+        CarMediaBridge.notifyDisplayPrefsChanged()
     }
 
     private fun triggerAndSaveDiagnosticReport(context: Context, spokenPhrase: String) {

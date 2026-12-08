@@ -69,7 +69,7 @@ object UpdateChecker {
                     )
                 }
             }
-        }, "UpdateChecker").start()
+        }, "UpdateChecker").apply { isDaemon = true }.start()
     }
 
     /**
@@ -170,14 +170,16 @@ object UpdateChecker {
         } else {
             activity.getString(R.string.updates_no_apk_message, BuildConfig.VERSION_NAME)
         }
-        AlertDialog.Builder(activity)
-            .setTitle(info.title)
-            .setMessage(message)
-            .setPositiveButton(activity.getString(R.string.updates_download_action)) { _, _ ->
-                openPage(activity, info.apkUrl ?: info.htmlUrl)
-            }
-            .setNegativeButton(activity.getString(R.string.updates_later_action), null)
-            .show()
+        runCatching {
+            AlertDialog.Builder(activity)
+                .setTitle(info.title)
+                .setMessage(message)
+                .setPositiveButton(activity.getString(R.string.updates_download_action)) { _, _ ->
+                    openPage(activity, info.apkUrl ?: info.htmlUrl)
+                }
+                .setNegativeButton(activity.getString(R.string.updates_later_action), null)
+                .show()
+        }
     }
 
     private fun openPage(context: Context, url: String) {
@@ -190,7 +192,7 @@ object UpdateChecker {
 
     private fun notify(context: Context, info: UpdateInfo) {
         val appContext = context.applicationContext
-        val manager = appContext.getSystemService(NotificationManager::class.java)
+        val manager = appContext.getSystemService(NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_DEFAULT),
@@ -207,6 +209,6 @@ object UpdateChecker {
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .build()
-        manager.notify(NOTIFICATION_ID, notification)
+        runCatching { manager.notify(NOTIFICATION_ID, notification) }
     }
 }

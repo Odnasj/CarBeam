@@ -242,10 +242,22 @@ class AaSessionProbe(
      * event (which finger went down/up/moved); [action] is a `PointerAction`:
      * DOWN=0, UP=1, MOVED=2.
      */
+    private inline fun runOnExecutor(
+        executor: java.util.concurrent.ExecutorService,
+        crossinline block: () -> Unit,
+    ) {
+        if (executor.isShutdown) return
+        try {
+            executor.execute { block() }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // Expected race when stop() shuts down executors while a touch/frame is arriving.
+        }
+    }
+
     fun sendTouch(pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) {
         val channel = activeChannel ?: return
         if (pointers.isEmpty()) return
-        touchExecutor.execute {
+        runOnExecutor(touchExecutor) {
             val touchEventWriter = AaProtobuf.Writer()
             for ((x, y, pointerId) in pointers) {
                 val pointer = AaProtobuf.Writer().int(1, x).int(2, y).int(3, pointerId).build()
@@ -273,7 +285,7 @@ class AaSessionProbe(
     /** Makes a live phone send something, so the watchdog can tell a still screen from a dead session. */
     fun ping() {
         val channel = activeChannel ?: return
-        runCatching { touchExecutor.execute { sendPing(channel) } } // Rejected once stop() ran.
+        runOnExecutor(touchExecutor) { sendPing(channel) }
     }
 
     private fun sendPing(channel: AaTlsChannel) {
@@ -631,7 +643,7 @@ class AaSessionProbe(
                             lastVideoFrameAt = System.currentTimeMillis()
                             hasReceivedVideo = true
                             videoThisConnection = true
-                            mediaExecutor.execute { videoSink?.invoke(ts, frame) }
+                            runOnExecutor(mediaExecutor) { videoSink?.invoke(ts, frame) }
                         }
                         // Flow control (AVMediaAckIndication, 0x8004): our own
                         // MEDIA_SETUP response above grants max_unacked=1, so
@@ -647,7 +659,7 @@ class AaSessionProbe(
                         logger.log("RX MEDIA_CODEC_CONFIG on MEDIA_SINK_VIDEO (${chBody.size}B)")
                         if (chBody.isNotEmpty()) {
                             cachedCodecConfig = chBody
-                            mediaExecutor.execute { videoSink?.invoke(0L, chBody) }
+                            runOnExecutor(mediaExecutor) { videoSink?.invoke(0L, chBody) }
                         }
                         sendAvAck(channel, message.channelId)
                     } else if (message.channelId == AaServiceDiscovery.CHANNEL_MEDIA_SINK_MEDIA_AUDIO &&
@@ -672,11 +684,11 @@ class AaSessionProbe(
                                 // since music doesn't resend its own config afterward.
                                 val player = audioPlayer
                                     ?: AaAudioPlayer(context, sampleRate = 48_000, channelCount = 2, preview = config.preview).also { audioPlayer = it }
-                                audioExecutor.execute { player.setCodecConfig(chBody) }
+                                runOnExecutor(audioExecutor) { player.setCodecConfig(chBody) }
                             }
                         } else if (chBody.size > 8) {
                             val pcm = chBody.copyOfRange(8, chBody.size)
-                            audioExecutor.execute { audioPlayer?.feed(pcm) }
+                            runOnExecutor(audioExecutor) { audioPlayer?.feed(pcm) }
                         }
                         // Audio's own MEDIA_SETUP grants max_unacked=1 same as
                         // video -- the phone sends exactly one buffer then
@@ -818,8 +830,9 @@ class AaSessionProbe(
             cachedKeyframe = null
             micCapture?.stop()
             micCapture = null
-            audioPlayer?.stop()
+            val player = audioPlayer
             audioPlayer = null
+            runCatching { player?.stop() }
             runCatching { socket?.close() }
             socket = null
         }

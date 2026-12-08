@@ -53,6 +53,9 @@ class CarSession(
 
     @Volatile private var released = false
     @Volatile private var userStopped = false
+    private val starvationExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "CarSession-starvation").apply { isDaemon = true }
+    }
 
     private val frameLock = Any()
     @Volatile private var dataStream: MirrorStream? = null
@@ -132,6 +135,7 @@ class CarSession(
         cockpitAaWaiting = false
         aaWatchdog.removeCallbacksAndMessages(null)
         watchdog.removeCallbacksAndMessages(null)
+        runCatching { starvationExecutor.shutdownNow() }
         pollThread?.interrupt()
         pollThread = null
         AndroidAutoServer.cancelNeedsTap(context)
@@ -140,7 +144,7 @@ class CarSession(
         if (!keepAndroidAuto) dev.caraalink.aa.AaSessionProbe.active?.stop()
         aaDecoder?.stop()
         aaDecoder = null
-        android.os.Handler(android.os.Looper.getMainLooper()).post { features.stop() }
+        main.post { features.stop() }
         dev.caraalink.video.CarMediaBridge.unbind()
         encoder?.release()
         encoder = null
@@ -275,49 +279,55 @@ class CarSession(
         }
         logger.log("openAndroidAuto: checking 127.0.0.1:5277 before starting (embed=$embed)")
         Thread({
-            if (!AndroidAutoServer.isRunning()) {
-                logger.log("openAndroidAuto: server not listening -- waiting for the driver to start it")
-                openingAa = false
-                main.post {
-                    if (released) return@post
-                    if (embed && display.mode == CarDisplay.Mode.COCKPIT) {
-                        cockpitAaWaiting = true
-                        display.showCockpitAaStatus(
-                            title = context.getString(dev.caraalink.R.string.car_waiting_title),
-                            body = context.getString(dev.caraalink.R.string.cockpit_aa_waiting_hint),
-                            buttonLabel = context.getString(dev.caraalink.R.string.cockpit_aa_retry),
-                            selectTab = selectEmbeddedTab,
-                        )
-                    } else {
-                        display.showStatus(CarScreen.WAITING)
+            try {
+                if (!AndroidAutoServer.isRunning()) {
+                    logger.log("openAndroidAuto: server not listening -- waiting for the driver to start it")
+                    openingAa = false
+                    main.post {
+                        if (released) return@post
+                        if (embed && display.mode == CarDisplay.Mode.COCKPIT) {
+                            cockpitAaWaiting = true
+                            display.showCockpitAaStatus(
+                                title = context.getString(dev.caraalink.R.string.car_waiting_title),
+                                body = context.getString(dev.caraalink.R.string.cockpit_aa_waiting_hint),
+                                buttonLabel = context.getString(dev.caraalink.R.string.cockpit_aa_retry),
+                                selectTab = selectEmbeddedTab,
+                            )
+                        } else {
+                            display.showStatus(CarScreen.WAITING)
+                        }
+                        AndroidAutoServer.notifyNeedsTap(context)
+                        startServerPoll(SERVER_POLL_MS)
                     }
-                    AndroidAutoServer.notifyNeedsTap(context)
-                    startServerPoll(SERVER_POLL_MS)
+                    return@Thread
                 }
-                return@Thread
-            }
-            // Gearhead tears down the previous session for ~2s after an exit; don't race it.
-            Thread.sleep(2000)
-            if (!mayAutoOpenAa(released, display.screen)) {
-                logger.log("openAndroidAuto: unplugged or closed while starting -- not opening")
+                // Gearhead tears down the previous session for ~2s after an exit; don't race it.
+                Thread.sleep(2000)
+                if (!mayAutoOpenAa(released, display.screen)) {
+                    logger.log("openAndroidAuto: unplugged or closed while starting -- not opening")
+                    return@Thread
+                }
+                logger.log("openAndroidAuto: starting AA session probe")
+                val probe = dev.caraalink.aa.AaSessionProbe(context)
+                probe.onEstablished = { AndroidAutoServer.cancelNeedsTap(context) }
+                probe.onGaveUp = { main.post { onAaNotResponding() } }
+                probe.start()
+                main.post {
+                    if (!released) {
+                        showAaSurface(
+                            embedded = embed || display.mode == CarDisplay.Mode.COCKPIT,
+                            selectEmbeddedTab = selectEmbeddedTab,
+                        )
+                    }
+                }
+            } catch (_: InterruptedException) {
+                logger.log("openAndroidAuto: check interrupted")
+            } catch (t: Throwable) {
+                logger.log("openAndroidAuto failed: ${t.javaClass.simpleName}: ${t.message}")
+            } finally {
                 openingAa = false
-                return@Thread
             }
-            logger.log("openAndroidAuto: starting AA session probe")
-            val probe = dev.caraalink.aa.AaSessionProbe(context)
-            probe.onEstablished = { AndroidAutoServer.cancelNeedsTap(context) }
-            probe.onGaveUp = { main.post { onAaNotResponding() } }
-            probe.start()
-            openingAa = false
-            main.post {
-                if (!released) {
-                    showAaSurface(
-                        embedded = embed || display.mode == CarDisplay.Mode.COCKPIT,
-                        selectEmbeddedTab = selectEmbeddedTab,
-                    )
-                }
-            }
-        }, "AA-server-check").start()
+        }, "AA-server-check").apply { isDaemon = true }.start()
     }
 
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -504,7 +514,12 @@ class CarSession(
             onSurface = { surface ->
                 if (surface != null) {
                     val dec = dev.caraalink.aa.AaVideoDecoder(config.resolution.width, config.resolution.height)
-                    dec.start(surface)
+                    val started = runCatching { dec.start(surface) }
+                    if (started.isFailure) {
+                        logger.log("AA video decoder start failed: ${started.exceptionOrNull()}")
+                        dec.stop()
+                        return@AaVideoBinding
+                    }
                     attachedDecoder = dec
                     aaDecoder = dec
                     myProbe?.attachVideoSink { ts, nal -> dec.feed(ts, nal) }
@@ -762,14 +777,25 @@ class CarSession(
     private fun scheduleStarvationCheck(stream: MirrorStream) {
         val sentBefore = framesSent
         watchdog.postDelayed({
-            synchronized(frameLock) {
+            val shouldWriteNoFrame = synchronized(frameLock) {
                 // Anything sent since this request means the encoder is alive and the request will be answered.
                 if (framesSent == sentBefore && pendingRequests > 0 && dataStream === stream) {
                     pendingRequests--
-                    stream.write(MirrorDataChannel.NO_FRAME)
-                    // A still screen gives the encoder nothing, so a waiting car never got a keyframe.
-                    display.redraw()
+                    true
+                } else {
+                    false
                 }
+            }
+            if (shouldWriteNoFrame) {
+                runCatching {
+                    starvationExecutor.execute {
+                        if (!released && !stream.closed && dataStream === stream) {
+                            stream.write(MirrorDataChannel.NO_FRAME)
+                        }
+                    }
+                }
+                // A still screen gives the encoder nothing, so a waiting car never got a keyframe.
+                display.redraw()
             }
         }, ENCODER_STALL_MS)
     }

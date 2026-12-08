@@ -251,10 +251,12 @@ class CarWebPresentation(
             webView = wv,
             backgroundColor = palette.bgBottom,
             onProgress = { newProgress ->
+                if (webView == null) return@configure
                 progressBar.progress = newProgress
                 progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
             },
             onPageFinished = {
+                if (webView == null) return@configure
                 progressBar.visibility = View.GONE
                 if (muted) CarWebHelper.applyMuteState(webView, true)
                 syncWebMediaStatus()
@@ -486,16 +488,18 @@ class CarWebPresentation(
     }
 
     override fun dismiss() {
-        main.removeCallbacks(statusSyncTick)
+        main.removeCallbacksAndMessages(null)
         CarMediaBridge.unbindWebController()
         customVideoOverlay.removeAllViews()
+        runCatching { activeCustomViewCallback?.onCustomViewHidden() }
         activeCustomViewCallback = null
-        webView?.let { wv ->
-            wv.stopLoading()
-            wv.loadUrl("about:blank")
-            wv.destroy()
-        }
+        val wv = webView
         webView = null
+        wv?.let {
+            it.stopLoading()
+            it.loadUrl("about:blank")
+            it.destroy()
+        }
         super.dismiss()
     }
 

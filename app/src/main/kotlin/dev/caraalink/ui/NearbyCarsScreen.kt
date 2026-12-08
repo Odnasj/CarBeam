@@ -6,15 +6,19 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.sp
 import dev.caraalink.ui.theme.CarBeamThemeTokens
 import androidx.compose.foundation.layout.Column
@@ -25,10 +29,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,8 +54,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.caraalink.R
+import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.diagnostics.DiagnosticLogger
+import dev.caraalink.service.AppShutdownController
 import dev.caraalink.settings.AppSettings
+import dev.caraalink.ui.theme.OutfitFontFamily
 import dev.caraalink.wireless.NearbyDevice
 import dev.caraalink.wireless.WirelessLink
 import dev.caraalink.wireless.listOrder
@@ -69,6 +79,15 @@ fun NearbyCarsScreen(onBack: () -> Unit, onConnecting: () -> Unit) {
     var wifiOn by remember { mutableStateOf(true) }
     var peers by remember { mutableStateOf(emptyList<NearbyDevice>()) }
     var connecting by remember { mutableStateOf<String?>(null) }
+    var connection by remember { mutableStateOf(ConnectionStateHolder.snapshot) }
+    DisposableEffect(Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val listener: (dev.caraalink.connection.ConnectionSnapshot) -> Unit = { s ->
+            main.post { connection = s }
+        }
+        ConnectionStateHolder.addListener(listener)
+        onDispose { ConnectionStateHolder.removeListener(listener) }
+    }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         granted = it
         asks++
@@ -127,6 +146,64 @@ fun NearbyCarsScreen(onBack: () -> Unit, onConnecting: () -> Unit) {
                     amber = true,
                 ) { context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) }
                 else -> {
+                    val colors = CarBeamThemeTokens.colors
+                    if (isWirelessSearchingOrConnecting(connection)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                                .bentoCard(
+                                    cornerRadius = 18.dp,
+                                    borderColor = colors.warning.copy(alpha = 0.4f),
+                                )
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.accent)
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.home_connecting_title),
+                                    color = colors.textPrimary,
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Text(
+                                    text = connection.target?.name ?: stringResource(R.string.home_searching_body),
+                                    color = colors.textSecondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.warningContainer)
+                                    .border(1.dp, colors.warning.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        connecting = null
+                                        AppShutdownController.stopActiveLinks(context)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .testTag("nearby_stop_search_btn"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.home_stop_search),
+                                    tint = colors.warning,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.home_stop_search),
+                                    color = colors.warning,
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
                     Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(12.dp))

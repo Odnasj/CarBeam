@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
@@ -62,6 +63,8 @@ import androidx.compose.ui.unit.sp
 import dev.caraalink.R
 import dev.caraalink.settings.AppLanguage
 import dev.caraalink.settings.AppSettings
+import dev.caraalink.settings.CockpitAppearancePrefs
+import dev.caraalink.settings.CockpitDayNightOverride
 import dev.caraalink.ui.theme.CarBeamThemeTokens
 import dev.caraalink.ui.theme.OutfitFontFamily
 import dev.caraalink.update.UpdateChecker
@@ -138,6 +141,7 @@ fun SettingsScreen(
     val currentLanguage = remember { AppLanguage.activeLanguage(context) }
     var dayNightMode by remember { mutableStateOf(AppSettings.dayNightMode(context)) }
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showExitAppDialog by remember { mutableStateOf(false) }
     val configuredPaypal = dev.caraalink.support.SupportAsk.DEFAULT_PAYPAL_URL
     val themeLabel = when (dayNightMode) {
         AppSettings.DayNightMode.AUTO -> stringResource(R.string.settings_theme_auto)
@@ -231,6 +235,16 @@ fun SettingsScreen(
             DashDivider()
             SettingsRow(rememberVectorPainter(Icons.Rounded.Info), stringResource(R.string.settings_about), onClick = onAbout)
         }
+        DashGroup {
+            SettingsRow(
+                icon = rememberVectorPainter(Icons.Rounded.Close),
+                label = stringResource(R.string.action_exit_app_short),
+                supporting = stringResource(R.string.action_exit_app_desc),
+                accentTint = colors.warning,
+                modifier = Modifier.testTag("settings_exit_app_row"),
+                onClick = { showExitAppDialog = true },
+            )
+        }
         Byline(Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
     }
 
@@ -261,7 +275,12 @@ fun SettingsScreen(
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
-                                    AppSettings.setDayNightMode(context, mode)
+                                    CockpitAppearancePrefs.save(
+                                        context,
+                                        CockpitAppearancePrefs.load(context).copy(
+                                            dayNightOverride = CockpitDayNightOverride.fromLegacy(mode),
+                                        ),
+                                    )
                                     dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
                                     dayNightMode = mode
                                     showThemeDialog = false
@@ -273,7 +292,12 @@ fun SettingsScreen(
                             RadioButton(
                                 selected = dayNightMode == mode,
                                 onClick = {
-                                    AppSettings.setDayNightMode(context, mode)
+                                    CockpitAppearancePrefs.save(
+                                        context,
+                                        CockpitAppearancePrefs.load(context).copy(
+                                            dayNightOverride = CockpitDayNightOverride.fromLegacy(mode),
+                                        ),
+                                    )
                                     dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
                                     dayNightMode = mode
                                     showThemeDialog = false
@@ -294,6 +318,19 @@ fun SettingsScreen(
                 TextButton(onClick = { showThemeDialog = false }) {
                     Text(stringResource(R.string.action_cancel), color = colors.textSecondary)
                 }
+            },
+        )
+    }
+
+    if (showExitAppDialog) {
+        ExitAppConfirmDialog(
+            onDismiss = { showExitAppDialog = false },
+            onConfirmExit = {
+                showExitAppDialog = false
+                dev.caraalink.service.AppShutdownController.shutdownAllServicesAndCloseApp(
+                    context = context,
+                    activity = context as? android.app.Activity,
+                )
             },
         )
     }
@@ -357,21 +394,31 @@ private fun SettingsRow(
     label: String,
     modifier: Modifier = Modifier,
     supporting: String? = null,
+    accentTint: Color? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = CarBeamThemeTokens.colors
+    val rowTint = accentTint ?: colors.accent
+    val rowBg = accentTint?.copy(alpha = 0.14f) ?: colors.accentSoft.copy(alpha = 0.7f)
     val side = if (LocalLayoutDirection.current == LayoutDirection.Ltr) TextAlign.Left else TextAlign.Right
     val own = TextStyle(textDirection = TextDirection.Content, textAlign = side)
     ListItem(
-        headlineContent = { Text(label, style = MaterialTheme.typography.bodyLarge.merge(own), color = colors.textPrimary, fontWeight = FontWeight.Medium) },
+        headlineContent = {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge.merge(own),
+                color = accentTint ?: colors.textPrimary,
+                fontWeight = FontWeight.Medium,
+            )
+        },
         supportingContent = supporting?.let { { Text(it, color = colors.textSecondary, style = LocalTextStyle.current.merge(own)) } },
         leadingContent = {
             Box(
-                Modifier.size(40.dp).background(colors.accentSoft.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
+                Modifier.size(40.dp).background(rowBg, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = null, tint = rowTint, modifier = Modifier.size(20.dp))
             }
         },
         trailingContent = trailing,

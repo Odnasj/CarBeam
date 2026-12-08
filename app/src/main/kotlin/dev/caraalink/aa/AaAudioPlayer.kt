@@ -30,15 +30,19 @@ class AaAudioPlayer(
         private const val TAG = "AaAudioPlayer"
     }
 
+    private val codecLock = Any()
     private var codec: MediaCodec? = null
     private var track: AudioTrack? = null
+    @Volatile
+    private var trackRef: AudioTrack? = null
     private var trackStarted = false
     private val bufferInfo = MediaCodec.BufferInfo()
     private var lastCsd0: ByteArray? = null
+    @Volatile
     private var audioFocusRequest: AudioFocusRequest? = null
     private val logger = dev.caraalink.diagnostics.DiagnosticLogger(context, "aa-audio")
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        val t = track ?: return@OnAudioFocusChangeListener
+        val t = trackRef ?: return@OnAudioFocusChangeListener
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> runCatching { t.setVolume(0.25f) }
             AudioManager.AUDIOFOCUS_GAIN -> runCatching { t.setVolume(1.0f) }
@@ -49,9 +53,8 @@ class AaAudioPlayer(
         applyPreferredRoute()
     }
 
-    @Synchronized
     private fun applyPreferredRoute() {
-        val t = track ?: return
+        val t = trackRef ?: return
         if (preview) {
             val am = context.getSystemService(AudioManager::class.java)
             val speaker = am?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
@@ -79,10 +82,10 @@ class AaAudioPlayer(
      * decoder/track every time that happens was killing whatever was
      * already mid-playback and never resuming it.
      */
-    @Synchronized
     fun setCodecConfig(csd0: ByteArray) {
-        if (codec != null && track != null && csd0.contentEquals(lastCsd0)) return
-        lastCsd0 = csd0
+        synchronized(codecLock) {
+            if (codec != null && track != null && csd0.contentEquals(lastCsd0)) return
+        }
         stop()
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channelCount).apply {
             setByteBuffer("csd-0", ByteBuffer.wrap(csd0))
@@ -99,8 +102,44 @@ class AaAudioPlayer(
 
         val channelMask = if (channelCount >= 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
         val minBuf = AudioTrack.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT)
+            .coerceAtLeast(1024)
         val lowLatency = dev.caraalink.settings.AppSettings.btAudioLowLatency(context)
         val bufSize = if (lowLatency) minBuf.coerceAtLeast(2048) else minBuf.coerceAtLeast(4096) * 2
+        val t = buildAudioTrack(channelMask, bufSize, tryLowLatency = lowLatency)
+            ?: if (lowLatency) buildAudioTrack(channelMask, bufSize, tryLowLatency = false) else null
+
+        if (t == null) {
+            runCatching { c.stop() }
+            runCatching { c.release() }
+            logger.log("AudioTrack init failed -- released AAC decoder")
+            return
+        }
+
+        synchronized(codecLock) {
+            codec = c
+            track = t
+            trackRef = t
+            trackStarted = false
+            lastCsd0 = csd0.copyOf()
+        }
+
+        CarAudioRouter.startMonitoring(context)
+        CarAudioRouter.registerRouteListener(routeListener)
+        applyPreferredRoute()
+
+        runCatching {
+            val am = context.getSystemService(AudioManager::class.java)
+            val vol = am?.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val max = am?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            logger.log("AA audio: STREAM_MUSIC volume = $vol/$max")
+        }
+    }
+
+    private fun buildAudioTrack(
+        channelMask: Int,
+        bufSize: Int,
+        tryLowLatency: Boolean,
+    ): AudioTrack? = runCatching {
         val builder = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -117,71 +156,90 @@ class AaAudioPlayer(
             )
             .setBufferSizeInBytes(bufSize)
             .setTransferMode(AudioTrack.MODE_STREAM)
-        if (lowLatency && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+        if (tryLowLatency && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
         }
-        val t = builder.build()
+        builder.build()
+    }.onFailure {
+        Log.w(TAG, "AudioTrack build failed (lowLatency=$tryLowLatency)", it)
+    }.getOrNull()
 
-        codec = c
-        track = t
-        trackStarted = false
-
-        CarAudioRouter.startMonitoring(context)
-        CarAudioRouter.registerRouteListener(routeListener)
-        applyPreferredRoute()
-
-        runCatching {
-            val am = context.getSystemService(AudioManager::class.java)
-            val vol = am?.getStreamVolume(AudioManager.STREAM_MUSIC)
-            val max = am?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            logger.log("AA audio: STREAM_MUSIC volume = $vol/$max")
-        }
-    }
-
-    @Synchronized
     fun feed(aacFrame: ByteArray) {
-        val c = codec ?: return
-        val t = track ?: return
-        try {
-            val inIndex = c.dequeueInputBuffer(10_000)
-            if (inIndex >= 0) {
-                val buffer = c.getInputBuffer(inIndex) ?: return
-                buffer.clear()
-                buffer.put(aacFrame)
-                c.queueInputBuffer(inIndex, 0, aacFrame.size, 0, 0)
-            }
-            var outIndex = c.dequeueOutputBuffer(bufferInfo, 0)
-            while (outIndex >= 0) {
-                val out = c.getOutputBuffer(outIndex)
-                if (out != null && bufferInfo.size > 0) {
-                    val pcm = ByteArray(bufferInfo.size)
-                    out.get(pcm)
-                    if (!trackStarted) {
-                        if (!preview) {
-                            audioFocusRequest = CarAudioRouter.requestMediaAudioFocus(context, focusListener)
+        val pcmChunks = mutableListOf<ByteArray>()
+        val t: AudioTrack
+        var needsPlay = false
+        synchronized(codecLock) {
+            val c = codec ?: return
+            t = track ?: return
+            try {
+                val inIndex = c.dequeueInputBuffer(10_000)
+                if (inIndex >= 0) {
+                    val buffer = c.getInputBuffer(inIndex)
+                    if (buffer != null) {
+                        buffer.clear()
+                        if (aacFrame.size <= buffer.remaining()) {
+                            buffer.put(aacFrame)
+                            c.queueInputBuffer(inIndex, 0, aacFrame.size, 0, 0)
+                        } else {
+                            c.queueInputBuffer(inIndex, 0, 0, 0, 0)
                         }
-                        t.play()
-                        trackStarted = true
                     }
-                    t.write(pcm, 0, pcm.size)
                 }
-                c.releaseOutputBuffer(outIndex, false)
-                outIndex = c.dequeueOutputBuffer(bufferInfo, 0)
+                var outIndex = c.dequeueOutputBuffer(bufferInfo, 0)
+                while (outIndex >= 0) {
+                    val out = c.getOutputBuffer(outIndex)
+                    if (out != null && bufferInfo.size > 0) {
+                        val pcm = ByteArray(bufferInfo.size)
+                        out.get(pcm)
+                        pcmChunks.add(pcm)
+                        if (!trackStarted) {
+                            trackStarted = true
+                            needsPlay = true
+                        }
+                    }
+                    c.releaseOutputBuffer(outIndex, false)
+                    outIndex = c.dequeueOutputBuffer(bufferInfo, 0)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "feed failed", e)
+            }
+        }
+        if (pcmChunks.isEmpty()) return
+        try {
+            if (needsPlay) {
+                if (!preview) {
+                    audioFocusRequest = CarAudioRouter.requestMediaAudioFocus(context, focusListener)
+                }
+                t.play()
+            }
+            for (pcm in pcmChunks) {
+                if (trackRef !== t) break
+                t.write(pcm, 0, pcm.size)
             }
         } catch (e: Exception) {
-            Log.w(TAG, "feed failed", e)
+            Log.w(TAG, "AudioTrack write failed", e)
         }
     }
 
-    @Synchronized
     fun stop() {
         CarAudioRouter.unregisterRouteListener(routeListener)
-        CarAudioRouter.abandonMediaAudioFocus(context, audioFocusRequest)
-        audioFocusRequest = null
-        codec?.let { runCatching { it.stop() }; runCatching { it.release() } }
-        codec = null
-        track?.let { runCatching { it.stop() }; runCatching { it.release() } }
-        track = null
-        trackStarted = false
+        val staleTrack = trackRef
+        trackRef = null
+        // Pause/flush before acquiring codecLock so any blocking AudioTrack.write() returns promptly.
+        staleTrack?.let {
+            runCatching { it.pause() }
+            runCatching { it.flush() }
+            runCatching { it.stop() }
+        }
+        synchronized(codecLock) {
+            CarAudioRouter.abandonMediaAudioFocus(context, audioFocusRequest)
+            audioFocusRequest = null
+            codec?.let { runCatching { it.stop() }; runCatching { it.release() } }
+            codec = null
+            track?.let { runCatching { it.release() } }
+            track = null
+            trackStarted = false
+            lastCsd0 = null
+        }
     }
 }

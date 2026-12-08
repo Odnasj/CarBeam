@@ -862,4 +862,13 @@
     <string name="cockpit_shield_on">Escudo</string>
     <string name="cockpit_shield_off">Sin escudo</string>
     <string name="cockpit_shield_desc">Activar o desactivar bloqueo de anuncios</string>
+
+    <string name="fgs_exit_app">Cerrar app</string>
+    <string name="fgs_searching_wireless">Buscando %1$s…</string>
+    <string name="home_stop_search">Detener</string>
+    <string name="action_exit_app_short">Cerrar app</string>
+    <string name="action_exit_app_desc">Detiene todos los servicios, búsquedas y notificaciones</string>
+    <string name="exit_app_confirm_title">¿Cerrar CarBeam por completo?</string>
+    <string name="exit_app_confirm_body">Se detendrá el servicio de conexión, se cancelará cualquier búsqueda inalámbrica o USB, se cerrarán los monitores de OBD/audio y se quitarán las notificaciones.</string>
+    <string name="exit_app_confirm_button">Cerrar y detener todo</string>
 </resources>

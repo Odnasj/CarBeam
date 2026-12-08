@@ -97,7 +97,10 @@ class AaPreviewActivity : Activity() {
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 val dec = AaVideoDecoder(config.resolution.width, config.resolution.height)
-                dec.start(holder.surface)
+                if (runCatching { dec.start(holder.surface) }.isFailure) {
+                    dec.stop()
+                    return
+                }
                 decoder = dec
 
                 val target = AaSessionProbe.active

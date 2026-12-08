@@ -118,11 +118,12 @@ jobs:
             --ks-key-alias "$KEY_ALIAS" \
             --key-pass "pass:${KEY_PASS}" \
             --min-sdk-version 29 \
-            --v1-signing-enabled false \
+            --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             --out "CarBeam.apk" \
             "$APK_PATH"
+          "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c -v 4 "CarBeam.apk" >/dev/null
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "CarBeam.apk"
           cp "CarBeam.apk" "CarBeam-${TAG_NAME}.apk"
 

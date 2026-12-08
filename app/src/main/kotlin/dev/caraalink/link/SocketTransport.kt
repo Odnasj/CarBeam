@@ -45,7 +45,11 @@ class SocketTransport(
             servers += server
             thread(name = "SocketTransport-accept-$port", isDaemon = true) { acceptLoop(server, port) }
         }
-        listening = servers.isNotEmpty()
+        if (servers.isEmpty()) {
+            stop("listen failed: no port bound")
+            return
+        }
+        listening = true
         logger.log("listening on ${servers.joinToString { it.localPort.toString() }}")
     }
 

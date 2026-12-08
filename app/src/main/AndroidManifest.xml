@@ -159,6 +159,10 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".service.AppActionReceiver"
+            android:exported="false" />
+
 
         <provider
             android:name="androidx.core.content.FileProvider"

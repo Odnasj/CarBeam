@@ -241,6 +241,7 @@ class CarCockpitAppsPane(
             webView = wv,
             backgroundColor = currentPalette.bgBottom,
             onProgress = { progress ->
+                if (!isWebOpen || webView == null) return@configure
                 progressBar.progress = progress
                 val loading = progress in 1..99
                 progressBar.visibility = if (loading) View.VISIBLE else View.GONE
@@ -248,6 +249,7 @@ class CarCockpitAppsPane(
                 loadingChip.visibility = if (loading) View.VISIBLE else View.GONE
             },
             onPageFinished = { loadedUrl ->
+                if (!isWebOpen || webView == null) return@configure
                 progressBar.visibility = View.GONE
                 loadingChip.visibility = View.GONE
                 loadedUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }?.let { currentUrl = it }
@@ -255,6 +257,7 @@ class CarCockpitAppsPane(
                 syncWebStatus()
             },
             onMainFrameError = {
+                if (!isWebOpen || webView == null) return@configure
                 progressBar.visibility = View.GONE
                 loadingChip.visibility = View.GONE
                 errorOverlay.visibility = View.VISIBLE
@@ -767,15 +770,19 @@ class CarCockpitAppsPane(
     }
 
     fun destroy() {
+        isWebOpen = false
+        main.removeCallbacksAndMessages(null)
         CarMediaBridge.unbindWebController()
         customVideoOverlay.removeAllViews()
+        runCatching { activeCustomViewCallback?.onCustomViewHidden() }
         activeCustomViewCallback = null
-        webView?.let { wv ->
-            wv.stopLoading()
-            wv.loadUrl("about:blank")
-            wv.destroy()
-        }
+        val wv = webView
         webView = null
+        wv?.let {
+            it.stopLoading()
+            it.loadUrl("about:blank")
+            it.destroy()
+        }
     }
 
     private fun iconLabelPill(

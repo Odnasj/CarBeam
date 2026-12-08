@@ -56,4 +56,12 @@ class CockpitAppearancePrefsTest {
         assertEquals(CockpitDayNightOverride.NIGHT, CockpitDayNightOverride.DAY.stepped(1))
         assertEquals(CockpitDayNightOverride.AUTO, CockpitDayNightOverride.NIGHT.stepped(1))
     }
+
+    @Test
+    fun legacyDayNightModesRoundTripWithCockpitOverride() {
+        AppSettings.DayNightMode.entries.forEach { legacy ->
+            val converted = CockpitDayNightOverride.fromLegacy(legacy)
+            assertEquals(legacy, converted.toLegacy())
+        }
+    }
 }

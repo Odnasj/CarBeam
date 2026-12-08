@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,14 +83,21 @@ fun QuickDiagnosticsScreen(
     val scope = rememberCoroutineScope()
     val polledServerRunning = rememberServerRunning()
     var manualServerOverride by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(polledServerRunning) {
+        manualServerOverride = null
+    }
     val serverRunning = manualServerOverride ?: polledServerRunning
 
     var checkNonce by remember { mutableIntStateOf(0) }
     var snapshot by remember { mutableStateOf(ConnectionStateHolder.snapshot) }
     DisposableEffect(Unit) {
-        val listener: (ConnectionSnapshot) -> Unit = { s -> snapshot = s }
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val listener: (ConnectionSnapshot) -> Unit = { s -> main.post { snapshot = s } }
         ConnectionStateHolder.addListener(listener)
-        onDispose { ConnectionStateHolder.removeListener(listener) }
+        onDispose {
+            ConnectionStateHolder.removeListener(listener)
+            main.removeCallbacksAndMessages(null)
+        }
     }
 
     val askNearby = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -576,6 +584,7 @@ private fun runLiveMicTest(context: Context): Pair<Boolean, String> {
         return false to ctx.getString(R.string.diagnostics_mic_test_fail, "AudioRecord buffer=$minBuf")
     }
 
+    val bufBytes = minBuf.coerceAtLeast(chunkBytes * 4)
     val btResult = dev.caraalink.audio.CarAudioRouter.activateCarBluetoothMicBlocking(ctx, timeoutMs = 800L)
     var usedBt = btResult.usedBluetoothMic
     var sourceLabel = ctx.getString(
@@ -584,27 +593,8 @@ private fun runLiveMicTest(context: Context): Pair<Boolean, String> {
 
     var rec: AudioRecord? = null
     try {
-        var initial = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            minBuf.coerceAtLeast(chunkBytes * 4),
-        )
-        if (initial.state != AudioRecord.STATE_INITIALIZED) {
-            initial.release()
-            initial = AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                minBuf.coerceAtLeast(chunkBytes * 4),
-            )
-        }
-        if (initial.state != AudioRecord.STATE_INITIALIZED) {
-            initial.release()
-            return false to ctx.getString(R.string.diagnostics_mic_test_fail, "AudioRecord init failed")
-        }
+        val initial = openTestAudioRecord(sampleRate, bufBytes)
+            ?: return false to ctx.getString(R.string.diagnostics_mic_test_fail, "AudioRecord init failed")
         if (usedBt && btResult.inputDevice != null) {
             initial.setPreferredDevice(btResult.inputDevice)
         } else if (!usedBt) {
@@ -632,16 +622,12 @@ private fun runLiveMicTest(context: Context): Pair<Boolean, String> {
                 if (btZeroChunks >= 45) {
                     runCatching { current.stop() }
                     runCatching { current.release() }
+                    rec = null
                     dev.caraalink.audio.CarAudioRouter.ensureMediaRoutingReady(ctx)
                     usedBt = false
                     sourceLabel = ctx.getString(R.string.voice_mic_phone_fallback)
-                    val phoneRec = AudioRecord(
-                        MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                        sampleRate,
-                        AudioFormat.CHANNEL_IN_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT,
-                        minBuf.coerceAtLeast(chunkBytes * 4),
-                    )
+                    val phoneRec = openTestAudioRecord(sampleRate, bufBytes)
+                        ?: return false to ctx.getString(R.string.diagnostics_mic_test_fail, "Fallback AudioRecord init failed")
                     dev.caraalink.audio.CarAudioRouter.findBuiltInMicInput(ctx)?.let { phoneRec.setPreferredDevice(it) }
                     phoneRec.startRecording()
                     rec = phoneRec
@@ -661,4 +647,28 @@ private fun runLiveMicTest(context: Context): Pair<Boolean, String> {
         runCatching { rec?.release() }
         dev.caraalink.audio.CarAudioRouter.resetAfterMicCapture(ctx)
     }
+}
+
+@android.annotation.SuppressLint("MissingPermission")
+private fun openTestAudioRecord(sampleRate: Int, bufferBytes: Int): AudioRecord? {
+    val sources = intArrayOf(
+        MediaRecorder.AudioSource.VOICE_RECOGNITION,
+        MediaRecorder.AudioSource.MIC,
+    )
+    for (source in sources) {
+        val candidate = runCatching {
+            AudioRecord(
+                source,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                bufferBytes,
+            )
+        }.getOrNull() ?: continue
+        if (candidate.state == AudioRecord.STATE_INITIALIZED) {
+            return candidate
+        }
+        runCatching { candidate.release() }
+    }
+    return null
 }

@@ -597,4 +597,13 @@
     <string name="car_3d_auto_spin">دوران تلقائي</string>
     <string name="car_3d_lights">أضواء LED</string>
     <string name="car_3d_paint_label">الطلاء</string>
+
+    <string name="fgs_exit_app">إغلاق التطبيق</string>
+    <string name="fgs_searching_wireless">جارٍ البحث عن %1$s…</string>
+    <string name="home_stop_search">إيقاف</string>
+    <string name="action_exit_app_short">إغلاق التطبيق</string>
+    <string name="action_exit_app_desc">إيقاف جميع الخدمات وعمليات البحث والإشعارات</string>
+    <string name="exit_app_confirm_title">إغلاق CarBeam بالكامل؟</string>
+    <string name="exit_app_confirm_body">سيؤدي هذا إلى إيقاف خدمة الاتصال وإلغاء أي بحث لاسلكي أو عبر USB وإغلاق مراقبة OBD/الصوت ومسح الإشعارات.</string>
+    <string name="exit_app_confirm_button">إغلاق وإيقاف الكل</string>
 </resources>

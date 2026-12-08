@@ -73,6 +73,9 @@ object VoiceSessionHost {
     private var manager: VoiceControlManager? = null
 
     @Volatile
+    private var uiOwner: Any? = null
+
+    @Volatile
     private var uiCallbacksProvider: (() -> VoiceExecutionCallbacks)? = null
 
     @Volatile
@@ -98,10 +101,12 @@ object VoiceSessionHost {
     }
 
     fun attachUi(
+        owner: Any,
         context: Context,
         callbacksProvider: () -> VoiceExecutionCallbacks,
         onRequestMicPermission: () -> Unit,
     ): VoiceControlManager {
+        uiOwner = owner
         uiCallbacksProvider = callbacksProvider
         uiPermissionRequester = onRequestMicPermission
         val mgr = getOrCreate(context)
@@ -112,7 +117,9 @@ object VoiceSessionHost {
         return mgr
     }
 
-    fun detachUi() {
+    fun detachUi(owner: Any) {
+        if (uiOwner !== owner) return
+        uiOwner = null
         uiCallbacksProvider = null
         uiPermissionRequester = null
         val ctx = appContext
@@ -124,6 +131,18 @@ object VoiceSessionHost {
         } else {
             VoiceTriggerBus.unregister()
         }
+    }
+
+    fun shutdown() {
+        VoiceTriggerBus.unregister()
+        uiOwner = null
+        uiCallbacksProvider = null
+        uiPermissionRequester = null
+        val mgr = synchronized(this) {
+            manager.also { manager = null }
+        }
+        mgr?.destroy()
+        _sharedState.value = VoiceUiState.Idle
     }
 
     fun triggerWithUi(context: Context) {
@@ -227,9 +246,11 @@ class VoiceControlManager(
     private var retriedOnDeviceThisTurn = false
     private var fromCarSession = false
     private var voiceAudioFocus: AudioFocusRequest? = null
+    @Volatile
+    private var destroyed = false
 
     private val autoResetRunnable = Runnable {
-        if (_state.value !is VoiceUiState.Listening) {
+        if (!destroyed && _state.value !is VoiceUiState.Listening) {
             publishState(VoiceUiState.Idle)
         }
     }
@@ -283,6 +304,7 @@ class VoiceControlManager(
         forcePhoneMic: Boolean,
         preferOnDevice: Boolean,
     ) {
+        if (destroyed) return
         mainHandler.removeCallbacks(autoResetRunnable)
         if (!hasRecordAudioPermission()) {
             val msg = appContext.getString(
@@ -366,9 +388,15 @@ class VoiceControlManager(
 
     fun stopListening() {
         runOnMain {
+            if (destroyed) return@runOnMain
             isActiveSession = false
-            runCatching { recognizer?.stopListening() }
-            cleanupAudioAfterAttempt()
+            val rec = recognizer
+            if (rec != null) {
+                // Let onResults/onError finish draining buffered speech before releasing BT SCO / focus.
+                runCatching { rec.stopListening() }
+            } else {
+                cleanupAudioAfterAttempt()
+            }
             if (_state.value is VoiceUiState.Listening) {
                 publishState(VoiceUiState.Idle)
             }
@@ -512,6 +540,7 @@ class VoiceControlManager(
             val wasActive = isActiveSession
             isActiveSession = false
             cleanupAudioAfterAttempt()
+            if (destroyed) return
             if (!wasActive && error == SpeechRecognizer.ERROR_CLIENT) return
 
             logger.log("SpeechRecognizer onError code=$error btMic=$attemptedBtMic onDevice=$recognizerOnDevice")
@@ -524,7 +553,9 @@ class VoiceControlManager(
                 retriedOnPhoneMicThisTurn = true
                 logger.log("Retrying SpeechRecognizer on phone mic after BT error=$error")
                 mainHandler.postDelayed(
-                    { startListeningInternal(forcePhoneMic = true, preferOnDevice = recognizerOnDevice) },
+                    {
+                        if (!destroyed) startListeningInternal(forcePhoneMic = true, preferOnDevice = recognizerOnDevice)
+                    },
                     140L,
                 )
                 return
@@ -537,7 +568,9 @@ class VoiceControlManager(
                 retriedOnDeviceThisTurn = true
                 logger.log("Retrying SpeechRecognizer with on-device engine after error=$error")
                 mainHandler.postDelayed(
-                    { startListeningInternal(forcePhoneMic = true, preferOnDevice = true) },
+                    {
+                        if (!destroyed) startListeningInternal(forcePhoneMic = true, preferOnDevice = true)
+                    },
                     120L,
                 )
                 return
@@ -591,11 +624,13 @@ class VoiceControlManager(
     }
 
     private fun speakIfEnabled(text: String) {
-        if (!AppSettings.voiceFeedbackTts(appContext) || text.isBlank()) return
+        if (destroyed || !AppSettings.voiceFeedbackTts(appContext) || text.isBlank()) return
         runOnMain {
+            if (destroyed) return@runOnMain
             if (tts == null) {
                 pendingSpeech = text
                 tts = TextToSpeech(appContext) { status ->
+                    if (destroyed) return@TextToSpeech
                     if (status == TextToSpeech.SUCCESS) {
                         tts?.language = Locale.getDefault()
                         ttsReady = true
@@ -618,6 +653,7 @@ class VoiceControlManager(
     }
 
     private fun scheduleAutoReset(delayMs: Long) {
+        if (destroyed) return
         mainHandler.removeCallbacks(autoResetRunnable)
         mainHandler.postDelayed(autoResetRunnable, delayMs)
     }
@@ -631,6 +667,7 @@ class VoiceControlManager(
     }
 
     fun destroy() {
+        destroyed = true
         mainHandler.removeCallbacksAndMessages(null)
         runOnMain {
             isActiveSession = false

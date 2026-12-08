@@ -72,6 +72,7 @@ class CarDisplay(
     }
 
     fun showStatus(screen: CarScreen) = main.post {
+        aaBinding = null
         this.screen = screen
         mode = Mode.STATUS
         CarMediaBridge.updateMode(Mode.STATUS)
@@ -160,6 +161,7 @@ class CarDisplay(
         onOpenCockpit: () -> Unit = {},
     ) = main.post {
         val safe = CarMediaBridge.normalizeHttpsUrl(url) ?: return@post
+        aaBinding = null
         webUrl = safe
         webOnReturnAa = onReturnAa
         webOnOpenCockpit = onOpenCockpit
@@ -181,25 +183,27 @@ class CarDisplay(
     private fun showCurrent() {
         val display = carDisplay?.display ?: return
         appliedOverscan = AppSettings.carOverscan(context)
-        presentation?.dismiss()
+        runCatching { presentation?.dismiss() }
+        val binding = aaBinding
+        val url = webUrl
         presentation = try {
             when {
-                mode == Mode.AA && aaBinding != null -> aaPresentation(display)
+                mode == Mode.AA && binding != null -> aaPresentation(display, binding)
                 mode == Mode.COCKPIT -> CarCockpitPresentation(
                     context = context,
                     display = display,
                     onOpenAa = { (cockpitOnOpenAa ?: onOpenAa).invoke() },
-                    onOpenWeb = { url -> cockpitOnOpenWeb?.invoke(url) },
+                    onOpenWeb = { nextUrl -> cockpitOnOpenWeb?.invoke(nextUrl) },
                     onExpandAaFullscreen = { cockpitOnExpandAa?.invoke() },
-                    initialAaBinding = aaBinding,
+                    initialAaBinding = binding,
                     startOnAaTab = cockpitSelectAaOnOpen,
                 ).also {
                     cockpitSelectAaOnOpen = false
                 }
-                mode == Mode.MEDIA_WEB && webUrl != null -> CarWebPresentation(
+                mode == Mode.MEDIA_WEB && url != null -> CarWebPresentation(
                     context = context,
                     display = display,
-                    initialUrl = webUrl!!,
+                    initialUrl = url,
                     onReturnAa = { webOnReturnAa?.invoke() },
                     onOpenCockpit = { (webOnOpenCockpit ?: onOpenCockpit).invoke() },
                 )
@@ -208,15 +212,14 @@ class CarDisplay(
                     CarStatusPresentation(context, display, screen, onOpenAa, onOpenCockpit)
                 }
             }.also { it.show() }
-        } catch (e: WindowManager.InvalidDisplayException) {
-            logger.log("presentation failed: $e")
+        } catch (e: Exception) {
+            logger.log("presentation failed: ${e.javaClass.simpleName}: ${e.message}")
             null
         }
     }
 
-    private fun aaPresentation(display: Display): Presentation {
-        val b = aaBinding!!
-        return AaCarPresentation(
+    private fun aaPresentation(display: Display, b: AaVideoBinding): Presentation =
+        AaCarPresentation(
             context = context,
             display = display,
             videoWidth = b.videoWidth,
@@ -227,7 +230,6 @@ class CarDisplay(
             onTouch = b.onTouch,
             onReturnCockpit = aaReturnCockpit ?: onOpenCockpit,
         )
-    }
 
     /** Car touch in car-display pixels, delivered to whatever is on screen. */
     fun touch(action: Int, x: Float, y: Float) = main.post {
@@ -259,9 +261,9 @@ class CarDisplay(
     }
 
     fun release() = main.post {
-        presentation?.dismiss()
+        runCatching { presentation?.dismiss() }
         presentation = null
-        carDisplay?.release()
+        runCatching { carDisplay?.release() }
         carDisplay = null
     }
 }

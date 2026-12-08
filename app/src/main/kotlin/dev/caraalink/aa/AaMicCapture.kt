@@ -120,6 +120,8 @@ class AaMicCapture(private val context: Context, private val onChunk: (ByteArray
                 null
             }
 
+            if (!running.get()) return
+
             var usingBtMic = btResult?.usedBluetoothMic == true
             var switchedToPhoneFallback = false
 
@@ -129,12 +131,18 @@ class AaMicCapture(private val context: Context, private val onChunk: (ByteArray
                 openRecorder(preferredDevice = CarAudioRouter.findBuiltInMicInput(appContext))
             }
 
-            if (currentRec == null && usingBtMic) {
+            if (currentRec == null && usingBtMic && running.get()) {
                 logger.log("BT AudioRecord failed (${btResult?.reason}) -> falling back to phone mic")
                 CarAudioRouter.ensureMediaRoutingReady(appContext)
                 usingBtMic = false
                 switchedToPhoneFallback = true
                 currentRec = openRecorder(preferredDevice = CarAudioRouter.findBuiltInMicInput(appContext))
+            }
+
+            if (!running.get()) {
+                releaseRecorder(currentRec)
+                currentRec = null
+                return
             }
 
             if (currentRec == null) {
@@ -250,11 +258,13 @@ class AaMicCapture(private val context: Context, private val onChunk: (ByteArray
             logger.log("AaMicCapture loop aborted: ${t.javaClass.simpleName}: ${t.message}")
         } finally {
             running.set(false)
-            releaseRecorder(currentRec)
-            if (record !== currentRec) {
-                releaseRecorder(record)
-            }
+            thread = null
+            val activeRecord = record
             record = null
+            releaseRecorder(currentRec)
+            if (activeRecord !== currentRec) {
+                releaseRecorder(activeRecord)
+            }
             CarAudioRouter.resetAfterMicCapture(appContext)
             AaMicStatusStore.update { it.copy(active = false) }
         }
@@ -331,11 +341,15 @@ class AaMicCapture(private val context: Context, private val onChunk: (ByteArray
         if (!running.compareAndSet(true, false)) return
         val activeRec = record
         val worker = thread
-        thread = null
-        releaseRecorder(activeRec)
-        record = null
+        // Only stop() here so a blocked AudioRecord.read() returns cleanly;
+        // runCaptureLoop()'s finally owns release() so native memory isn't freed mid-read.
+        runCatching { activeRec?.stop() }
         worker?.interrupt()
-        CarAudioRouter.resetAfterMicCapture(appContext)
+        if (worker == null) {
+            releaseRecorder(activeRec)
+            record = null
+            CarAudioRouter.resetAfterMicCapture(appContext)
+        }
         AaMicStatusStore.update { it.copy(active = false) }
     }
 }

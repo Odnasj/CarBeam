@@ -53,7 +53,10 @@ class CarVideoEncoder(
             override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {}
 
             override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
-                if (released) return
+                if (released) {
+                    runCatching { codec.releaseOutputBuffer(index, false) }
+                    return
+                }
                 try {
                     val buf = codec.getOutputBuffer(index)
                     if (buf != null && info.size > 0) {
@@ -64,9 +67,10 @@ class CarVideoEncoder(
                         val isKey = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
                         onFrame(bytes, isConfig, isKey)
                     }
-                    codec.releaseOutputBuffer(index, false)
                 } catch (e: IllegalStateException) {
                     if (!released) log("encoder output failed: $e")
+                } finally {
+                    runCatching { codec.releaseOutputBuffer(index, false) }
                 }
             }
 
@@ -79,24 +83,29 @@ class CarVideoEncoder(
             }
         }
         val handler = Handler(thread.looper)
-        codec.setCallback(callback, handler)
         try {
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        } catch (e: Exception) {
-            // Some encoders reject the baseline/level/low-latency hints; retry plain.
-            log("encoder configure with hints failed, retrying plain: $e")
-            listOfNotNull(
-                MediaFormat.KEY_PROFILE,
-                MediaFormat.KEY_LEVEL,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) MediaFormat.KEY_LOW_LATENCY else null,
-            ).forEach { format.removeKey(it) }
-            codec.reset()
             codec.setCallback(callback, handler)
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            try {
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            } catch (e: Exception) {
+                // Some encoders reject the baseline/level/low-latency hints; retry plain.
+                log("encoder configure with hints failed, retrying plain: $e")
+                listOfNotNull(
+                    MediaFormat.KEY_PROFILE,
+                    MediaFormat.KEY_LEVEL,
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) MediaFormat.KEY_LOW_LATENCY else null,
+                ).forEach { format.removeKey(it) }
+                codec.reset()
+                codec.setCallback(callback, handler)
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            }
+            inputSurface = codec.createInputSurface()
+            codec.start()
+            log("encoder started: ${codec.name} ${width}x$height ${fps}fps ${bitRate}bps")
+        } catch (e: Exception) {
+            release()
+            throw e
         }
-        inputSurface = codec.createInputSurface()
-        codec.start()
-        log("encoder started: ${codec.name} ${width}x$height ${fps}fps ${bitRate}bps")
     }
 
     fun requestKeyFrame() {

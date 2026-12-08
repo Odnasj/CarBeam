@@ -93,6 +93,7 @@ class UsbLinkForegroundService : Service() {
     private var carHost: Pair<String, InetAddress?>? = null
     private var wirelessStreamed = false
     private var wirelessTimeout: Runnable? = null
+    private var helloThread: Thread? = null
     private var reconnectUntil = 0L
     private var hasMicrophoneForegroundType = false
     private var hasLocationForegroundType = false
@@ -100,17 +101,19 @@ class UsbLinkForegroundService : Service() {
     private var destroyed = false
 
     private val stateListener: (ConnectionSnapshot) -> Unit = { snapshot ->
-        handler.post {
-            if (destroyed) return@post
-            updateNotification(snapshot)
-            // A reconnect that streams again refills the budget; a dead link never streams, so it still gives up.
-            if (snapshot.phase == ConnectionPhase.STREAMING && snapshot.link == CarLink.WIRELESS && snapshot.wireless != WirelessPhase.IDLE) {
-                onWirelessStreaming()
-            }
-            if (snapshot.phase == ConnectionPhase.STREAMING) {
-                transportReconnectAttempts = 0
-                if (snapshot.link == CarLink.CABLE) dev.caraalink.usb.UsbAccessoryHelper.clearUsbDrops()
-                AppSettings.setCarConnectedOnce(this)
+        if (!destroyed && !stopping && !cleaningUp) {
+            handler.post {
+                if (destroyed || stopping || cleaningUp) return@post
+                updateNotification(snapshot)
+                // A reconnect that streams again refills the budget; a dead link never streams, so it still gives up.
+                if (snapshot.phase == ConnectionPhase.STREAMING && snapshot.link == CarLink.WIRELESS && snapshot.wireless != WirelessPhase.IDLE) {
+                    onWirelessStreaming()
+                }
+                if (snapshot.phase == ConnectionPhase.STREAMING) {
+                    transportReconnectAttempts = 0
+                    if (snapshot.link == CarLink.CABLE) dev.caraalink.usb.UsbAccessoryHelper.clearUsbDrops()
+                    AppSettings.setCarConnectedOnce(this)
+                }
             }
         }
     }
@@ -149,7 +152,7 @@ class UsbLinkForegroundService : Service() {
 
             val poll = object : Runnable {
                 override fun run() {
-                    if (destroyed || stopping || !usbPhysicallyDetached) return
+                    if (destroyed || stopping || cleaningUp || !usbPhysicallyDetached) return
                     val usbManager = getSystemService(Context.USB_SERVICE) as? UsbManager
                     val reattached = runCatching { usbManager?.accessoryList?.firstOrNull() }.getOrNull()
                     if (reattached != null && runCatching { usbManager?.hasPermission(reattached) == true }.getOrDefault(false)) {
@@ -201,6 +204,7 @@ class UsbLinkForegroundService : Service() {
                 handleStart(intent) { accessory -> beginSession(accessory, fresh) }
             }
             ACTION_START_WIRELESS -> {
+                clearUserStoppedWireless()
                 val address = intent.getStringExtra(EXTRA_CAR_ADDRESS)
                 val target = address?.let { RememberedCar(intent.getStringExtra(EXTRA_CAR_NAME) ?: it, it) }
                     ?: AppSettings.wirelessCar(this)
@@ -212,6 +216,12 @@ class UsbLinkForegroundService : Service() {
                 Log.i(TAG, "onStartCommand: ACTION_STOP")
                 if (pendingAccessory != null || ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
                     dev.caraalink.usb.UsbAccessoryHelper.markUserStopped(pendingAccessory)
+                }
+                if (wirelessTarget != null ||
+                    ConnectionStateHolder.snapshot.link == CarLink.WIRELESS ||
+                    dev.caraalink.ui.isWirelessSearchingOrConnecting(ConnectionStateHolder.snapshot)
+                ) {
+                    markUserStoppedWireless()
                 }
                 stopping = true
                 stopSelfCleanly()
@@ -262,6 +272,7 @@ class UsbLinkForegroundService : Service() {
         transportReconnectRunnable = null
         transportReconnectAttempts = 0
         stopping = false
+        ConnectionStateHolder.addListener(stateListener)
         // CRASH SEEN ON REAL HARDWARE (claude/roadmap.md): starting a
         // connectedDevice-typed foreground service throws SecurityException
         // once the accessory's permission grant has lapsed (e.g. it was
@@ -409,6 +420,7 @@ class UsbLinkForegroundService : Service() {
 
     override fun onDestroy() {
         destroyed = true
+        stopping = true
         isServiceRunning = false
         hasMicrophoneForegroundType = false
         hasLocationForegroundType = false
@@ -424,6 +436,11 @@ class UsbLinkForegroundService : Service() {
         sniffer?.stop()
         adbProbe?.stop()
         releaseWakeLock()
+        runCatching {
+            val mgr = getSystemService(NotificationManager::class.java)
+            mgr?.cancel(NOTIFICATION_ID)
+            mgr?.cancel(OPEN_TO_RECONNECT_ID)
+        }
         super.onDestroy()
     }
 
@@ -573,12 +590,16 @@ class UsbLinkForegroundService : Service() {
         if (!started) return
         if (target == null || ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
             wirelessLog.log("start wireless ignored: ${if (target == null) "no car" else "cable session active"}")
-            if (session == null) stopSelfCleanly()
+            if (session == null) {
+                stopping = true
+                stopSelfCleanly()
+            }
             return
         }
         wirelessLog.log("start wireless: looking for '${target.name}' ${target.address}")
         dev.caraalink.settings.CarProfiles.findAndApplyForCar(this, target.address)
         stopping = false
+        ConnectionStateHolder.addListener(stateListener)
         acquireWakeLock()
         closeWireless(disconnect = false)
         wirelessTarget = target
@@ -658,20 +679,37 @@ class UsbLinkForegroundService : Service() {
 
     /** Our own name first; CarbitLink's only if the car hasn't connected back within 3 s. */
     private fun sendHello(host: String, local: InetAddress?) {
-        Thread({
+        helloThread?.interrupt()
+        helloThread = Thread({
             val before = SocketTransport.accepted
             for ((label, pkg) in listOf("own" to packageName, "carbitlink" to CarHello.CARBITLINK_PACKAGE)) {
+                if (stopping || destroyed || Thread.currentThread().isInterrupted) return@Thread
                 val answered = CarHello.send(host, local, pkg)
                 val until = android.os.SystemClock.elapsedRealtime() + HELLO_WAIT_MS
-                while (SocketTransport.accepted == before && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(100)
+                while (!stopping && !destroyed &&
+                    SocketTransport.accepted == before &&
+                    android.os.SystemClock.elapsedRealtime() < until
+                ) {
+                    try {
+                        Thread.sleep(100)
+                    } catch (_: InterruptedException) {
+                        return@Thread
+                    }
+                }
+                if (stopping || destroyed) return@Thread
                 if (SocketTransport.accepted > before) {
                     wirelessLog.log("hello answered: $label (reply=$answered)")
                     return@Thread
                 }
                 wirelessLog.log("hello as $label: no connect-back (reply=$answered)")
             }
-            handler.post { if (carHost?.first == host) onAttemptFailed() }
-        }, "car-hello").start()
+            if (!stopping && !destroyed) {
+                handler.post { if (!stopping && !destroyed && carHost?.first == host) onAttemptFailed() }
+            }
+        }, "car-hello").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     /** Gives up, or inside the reconnect window drops the attempt and scans again. */
@@ -717,6 +755,8 @@ class UsbLinkForegroundService : Service() {
 
     private fun closeWireless(disconnect: Boolean) {
         cancelWirelessTimeout()
+        helloThread?.interrupt()
+        helloThread = null
         wirelessLink?.let {
             if (disconnect) it.disconnect()
             it.close()
@@ -836,21 +876,24 @@ class UsbLinkForegroundService : Service() {
     }
 
     private fun cleanUp() {
-        transportReconnectRunnable?.let { handler.removeCallbacks(it) }
+        // Remove listener & queued callbacks BEFORE updating ConnectionStateHolder so our own reset
+        // cannot re-enqueue a sticky ongoing notification via updateNotification().
+        ConnectionStateHolder.removeListener(stateListener)
+        handler.removeCallbacksAndMessages(null)
         transportReconnectRunnable = null
-        detachStopRunnable?.let { handler.removeCallbacks(it) }
         detachStopRunnable = null
-        reattachPollRunnable?.let { handler.removeCallbacks(it) }
         reattachPollRunnable = null
         pendingAccessory = null
         usbPhysicallyDetached = false
         transportReconnectAttempts = 0
+        dev.caraalink.obd.ObdConnectionManager.disconnect()
         closeWireless(disconnect = true)
         session?.stop()
         session = null
         // Wireless sessions leave Android Auto running for a handover; the service ending is the last owner.
         dev.caraalink.aa.AaSessionProbe.active?.stop()
-        // Searching phases end with the service; NOT_FOUND, FAILED and WIFI_OFF stay for Home.
+        dev.caraalink.aa.AndroidAutoServer.cancelNeedsTap(this)
+        // Searching phases end with the service; NOT_FOUND, FAILED and WIFI_OFF stay for Home unless user stopped.
         ConnectionStateHolder.update {
             val active = it.wireless == WirelessPhase.SEARCHING || it.wireless == WirelessPhase.CONNECTING || it.wireless == WirelessPhase.RECONNECTING
             val nextPhase = when {
@@ -865,7 +908,8 @@ class UsbLinkForegroundService : Service() {
                 reconnectAttempts = 0,
                 accessoryManufacturer = if (stopping) null else it.accessoryManufacturer,
                 accessoryModel = if (stopping) null else it.accessoryModel,
-                wireless = if (active) WirelessPhase.IDLE else it.wireless,
+                wireless = if (active || stopping) WirelessPhase.IDLE else it.wireless,
+                target = if (stopping) null else it.target,
             )
         }
         sniffer?.stop()
@@ -877,6 +921,11 @@ class UsbLinkForegroundService : Service() {
         isServiceRunning = false
         clearUsbStartPending()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        runCatching {
+            val mgr = getSystemService(NotificationManager::class.java)
+            mgr?.cancel(NOTIFICATION_ID)
+            mgr?.cancel(OPEN_TO_RECONNECT_ID)
+        }
         stopSelf()
     }
 
@@ -890,7 +939,9 @@ class UsbLinkForegroundService : Service() {
     }
 
     private fun releaseWakeLock() {
-        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock?.let {
+            runCatching { if (it.isHeld) it.release() }
+        }
         wakeLock = null
     }
 
@@ -901,26 +952,39 @@ class UsbLinkForegroundService : Service() {
     }
 
     private fun updateNotification(snapshot: ConnectionSnapshot) {
+        if (destroyed || stopping || cleaningUp) return
         maybeScheduleReconnect(snapshot)
+        if (destroyed || stopping || cleaningUp) return
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(NOTIFICATION_ID, buildNotification(snapshot))
     }
 
     private fun buildNotification(snapshot: ConnectionSnapshot): Notification {
         val openAppIntent = PendingIntent.getActivity(
-            this, 0,
+            this,
+            100,
             Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val stopIntent = PendingIntent.getService(
-            this, 0,
-            Intent(this, UsbLinkForegroundService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE,
+        val stopIntent = PendingIntent.getBroadcast(
+            this,
+            101,
+            Intent(this, AppActionReceiver::class.java).setAction(AppActionReceiver.ACTION_NOTIFICATION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val exitIntent = PendingIntent.getBroadcast(
+            this,
+            102,
+            Intent(this, AppActionReceiver::class.java).setAction(AppActionReceiver.ACTION_NOTIFICATION_EXIT),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
         // Drivers see this on every drive, so plain words; the raw error stays in the logs.
-        val carName = wirelessTarget?.name ?: snapshot.carName ?: ""
+        val carName = wirelessTarget?.name ?: snapshot.carName ?: snapshot.target?.name ?: ""
         val statusText = when {
+            snapshot.link == CarLink.WIRELESS &&
+                (snapshot.wireless == WirelessPhase.SEARCHING || snapshot.wireless == WirelessPhase.CONNECTING) ->
+                getString(R.string.fgs_searching_wireless, carName.ifBlank { getString(R.string.row_car) })
             snapshot.link == CarLink.WIRELESS && snapshot.wireless == WirelessPhase.RECONNECTING ->
                 getString(R.string.fgs_reconnecting_wireless, carName)
             snapshot.link == CarLink.WIRELESS && snapshot.phase == ConnectionPhase.STREAMING ->
@@ -936,6 +1000,7 @@ class UsbLinkForegroundService : Service() {
             .setOngoing(true)
             .setContentIntent(openAppIntent)
             .addAction(0, getString(R.string.fgs_stop), stopIntent)
+            .addAction(0, getString(R.string.fgs_exit_app), exitIntent)
             .build()
     }
 
@@ -1010,6 +1075,9 @@ class UsbLinkForegroundService : Service() {
         @Volatile
         private var usbStartPendingUntilElapsedMs = 0L
 
+        @Volatile
+        private var userStoppedWireless = false
+
         internal fun markUsbStartPending() {
             usbStartPendingUntilElapsedMs = android.os.SystemClock.elapsedRealtime() + USB_START_PENDING_WINDOW_MS
         }
@@ -1017,6 +1085,16 @@ class UsbLinkForegroundService : Service() {
         internal fun clearUsbStartPending() {
             usbStartPendingUntilElapsedMs = 0L
         }
+
+        fun markUserStoppedWireless() {
+            userStoppedWireless = true
+        }
+
+        fun clearUserStoppedWireless() {
+            userStoppedWireless = false
+        }
+
+        fun isUserStoppedWireless(): Boolean = userStoppedWireless
 
         fun isUsbSessionActiveOrStarting(): Boolean {
             if (android.os.SystemClock.elapsedRealtime() < usbStartPendingUntilElapsedMs) return true
@@ -1026,11 +1104,58 @@ class UsbLinkForegroundService : Service() {
         }
 
         fun stopIfRunning(context: Context) {
-            if (!isServiceRunning) return
             val ctx = context.applicationContext
-            runCatching {
-                ctx.startService(Intent(ctx, UsbLinkForegroundService::class.java).setAction(ACTION_STOP))
+            val snap = ConnectionStateHolder.snapshot
+            if (snap.link == CarLink.CABLE) {
+                dev.caraalink.usb.UsbAccessoryHelper.markUserStopped(null)
             }
+            if (snap.link == CarLink.WIRELESS || dev.caraalink.ui.isWirelessSearchingOrConnecting(snap)) {
+                markUserStoppedWireless()
+            }
+            clearUsbStartPending()
+            val intent = Intent(ctx, UsbLinkForegroundService::class.java)
+            if (!isServiceRunning) {
+                cancelStaleServiceNotifications(ctx)
+                runCatching { ctx.stopService(intent) }
+                ConnectionStateHolder.update {
+                    it.copy(
+                        link = CarLink.NONE,
+                        phase = ConnectionPhase.DISCONNECTED,
+                        wireless = WirelessPhase.IDLE,
+                        lastError = null,
+                        target = null,
+                    )
+                }
+                return
+            }
+            runCatching {
+                ctx.startService(intent.setAction(ACTION_STOP))
+            }.onFailure {
+                cancelStaleServiceNotifications(ctx)
+                runCatching { ctx.stopService(intent) }
+            }
+        }
+
+        fun forceStopNotificationsAndService(context: Context) {
+            val ctx = context.applicationContext
+            markUserStoppedWireless()
+            dev.caraalink.usb.UsbAccessoryHelper.markUserStopped(null)
+            clearUsbStartPending()
+            val intent = Intent(ctx, UsbLinkForegroundService::class.java)
+            if (isServiceRunning) {
+                runCatching { ctx.startService(intent.setAction(ACTION_STOP)) }
+            }
+            runCatching { ctx.stopService(intent) }
+            cancelStaleServiceNotifications(ctx)
+        }
+
+        private fun cancelStaleServiceNotifications(context: Context) {
+            runCatching {
+                val mgr = context.getSystemService(NotificationManager::class.java)
+                mgr?.cancel(NOTIFICATION_ID)
+                mgr?.cancel(OPEN_TO_RECONNECT_ID)
+            }
+            runCatching { dev.caraalink.aa.AndroidAutoServer.cancelNeedsTap(context) }
         }
 
         fun requestMicrophoneUpgradeIfRunning(context: Context) {

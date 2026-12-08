@@ -79,6 +79,8 @@ object CarAudioRouter {
     @Volatile
     private var lastSteeringKeyTimestamp: Long = 0L
 
+    private var deviceCallback: AudioDeviceCallback? = null
+
     fun startMonitoring(context: Context) {
         val ctx = context.applicationContext
         appContext = ctx
@@ -86,20 +88,46 @@ object CarAudioRouter {
         if (!monitoring.compareAndSet(false, true)) return
 
         val am = ctx.getSystemService(AudioManager::class.java) ?: return
-        am.registerAudioDeviceCallback(
-            object : AudioDeviceCallback() {
-                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
-                    refresh(ctx)
-                    notifyListeners()
-                }
+        val cb = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                refresh(ctx)
+                notifyListeners()
+            }
 
-                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
-                    refresh(ctx)
-                    notifyListeners()
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                refresh(ctx)
+                notifyListeners()
+            }
+        }
+        deviceCallback = cb
+        am.registerAudioDeviceCallback(cb, mainHandler)
+    }
+
+    fun shutdown(context: Context) {
+        val ctx = context.applicationContext
+        val am = ctx.getSystemService(AudioManager::class.java)
+        if (am != null) {
+            deviceCallback?.let { runCatching { am.unregisterAudioDeviceCallback(it) } }
+            runCatching {
+                @Suppress("DEPRECATION")
+                if (am.isBluetoothScoOn) {
+                    am.stopBluetoothSco()
+                    am.isBluetoothScoOn = false
                 }
-            },
-            mainHandler,
-        )
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching { am.clearCommunicationDevice() }
+            }
+            runCatching {
+                if (am.mode != AudioManager.MODE_NORMAL) {
+                    am.mode = AudioManager.MODE_NORMAL
+                }
+            }
+        }
+        deviceCallback = null
+        monitoring.set(false)
+        listeners.clear()
+        mainHandler.removeCallbacksAndMessages(null)
     }
 
     fun registerRouteListener(listener: () -> Unit) {
@@ -498,7 +526,7 @@ object CarAudioRouter {
             .setAcceptsDelayedFocusGain(true)
             .setOnAudioFocusChangeListener(listener, mainHandler)
             .build()
-        am.requestAudioFocus(req)
+        runCatching { am.requestAudioFocus(req) }
         return req
     }
 

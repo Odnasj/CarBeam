@@ -22,11 +22,24 @@ fun homeState(serverRunning: Boolean, carConnected: Boolean, wireless: WirelessP
 /** The car the last search was for, so Try again doesn't silently switch to the remembered one. */
 fun carToRetry(snapshot: ConnectionSnapshot, remembered: RememberedCar?): RememberedCar? = snapshot.target ?: remembered
 
-/** Opening the app connects to the remembered car, unless a cable or wireless attempt is already running. */
-fun shouldAutoConnect(snapshot: ConnectionSnapshot, hasRememberedCar: Boolean): Boolean =
-    hasRememberedCar && snapshot.link == CarLink.NONE && !snapshot.phase.isCarConnected() && snapshot.wireless in setOf(
-        WirelessPhase.IDLE, WirelessPhase.NOT_FOUND, WirelessPhase.FAILED, WirelessPhase.WIFI_OFF,
-    )
+/** Opening the app connects to the remembered car, unless a cable/wireless attempt is already running or the user stopped it. */
+fun shouldAutoConnect(
+    snapshot: ConnectionSnapshot,
+    hasRememberedCar: Boolean,
+    userStoppedWireless: Boolean = false,
+): Boolean =
+    !userStoppedWireless &&
+        hasRememberedCar &&
+        snapshot.link == CarLink.NONE &&
+        !snapshot.phase.isCarConnected() &&
+        snapshot.wireless in setOf(
+            WirelessPhase.IDLE, WirelessPhase.NOT_FOUND, WirelessPhase.FAILED, WirelessPhase.WIFI_OFF,
+        )
+
+fun isWirelessSearchingOrConnecting(snapshot: ConnectionSnapshot): Boolean =
+    snapshot.wireless == WirelessPhase.SEARCHING ||
+        snapshot.wireless == WirelessPhase.CONNECTING ||
+        snapshot.wireless == WirelessPhase.RECONNECTING
 
 /**
  * Permitted USB cable wins over idle, searching, or failed wireless attempts, as long as no car is

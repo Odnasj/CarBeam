@@ -153,7 +153,7 @@ class AaVideoSurfaceView(context: Context) : FrameLayout(context) {
         val sizeChanged = this.videoWidth != videoWidth || this.videoHeight != videoHeight ||
             this.widthMargin != widthMargin || this.heightMargin != heightMargin
         this.videoWidth = videoWidth.coerceAtLeast(1)
-        this.videoHeight = heightMargin.let { videoHeight.coerceAtLeast(1) }
+        this.videoHeight = videoHeight.coerceAtLeast(1)
         this.widthMargin = widthMargin
         this.heightMargin = heightMargin
         this.onSurfaceCallback = onSurface
@@ -179,11 +179,13 @@ class AaVideoSurfaceView(context: Context) : FrameLayout(context) {
     }
 
     fun detachVideo() {
+        val cb = if (surfaceBound) onSurfaceCallback else null
         surfaceBound = false
         onTouchCallback = null
         onFirstFrameCallback = null
         onSurfaceCallback = null
         startingOverlay.visibility = View.GONE
+        cb?.invoke(null)
     }
 
     fun refreshScaling() {

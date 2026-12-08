@@ -1476,8 +1476,16 @@ class CarCockpitPresentation(
         tabSegmentContainer.background = palette.recessedTrackDrawable(context, pillRadius)
 
         dockRailContainer.background = palette.nativeCardDrawable(context, cardRadius, elevated = true)
-        styleDockActionButton(dockControlHolder, active = controlCenterOverlay.isVisible, pillRadius = pillRadius)
-        styleDockActionButton(dockThemeHolder, active = themeStudioOverlay.isVisible, pillRadius = pillRadius)
+        styleDockActionButton(
+            dockControlHolder,
+            active = ::controlCenterOverlay.isInitialized && controlCenterOverlay.isVisible,
+            pillRadius = pillRadius,
+        )
+        styleDockActionButton(
+            dockThemeHolder,
+            active = ::themeStudioOverlay.isInitialized && themeStudioOverlay.isVisible,
+            pillRadius = pillRadius,
+        )
 
         voiceBtn.background = palette.tonalIconButtonDrawable(context, pillRadius)
         voiceBtnIcon.imageTintList = ColorStateList.valueOf(palette.accent)
@@ -1942,7 +1950,7 @@ class CarCockpitPresentation(
         }
 
     override fun dismiss() {
-        main.removeCallbacks(refreshTick)
+        main.removeCallbacksAndMessages(null)
         screenCleanOverlay.stop()
         presentationScope.cancel()
         telemetryMonitor.stop()

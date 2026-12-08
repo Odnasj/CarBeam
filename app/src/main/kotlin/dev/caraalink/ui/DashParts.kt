@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -258,4 +259,64 @@ fun DashTopBar(onOpenSettings: () -> Unit) {
             )
         }
     }
+}
+
+@Composable
+fun ExitAppConfirmDialog(
+    onDismiss: () -> Unit,
+    onConfirmExit: () -> Unit,
+) {
+    val colors = CarBeamThemeTokens.colors
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.cardSurface,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textSecondary,
+        modifier = Modifier.testTag("exit_app_confirm_dialog"),
+        title = {
+            Text(
+                text = stringResource(R.string.exit_app_confirm_title),
+                fontFamily = OutfitFontFamily,
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary,
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.exit_app_confirm_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmExit,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.warning,
+                    contentColor = colors.onWarning,
+                ),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("exit_app_confirm_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.exit_app_confirm_button),
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.minimumInteractiveComponentSize(),
+            ) {
+                Text(
+                    text = stringResource(R.string.action_cancel),
+                    color = colors.textSecondary,
+                )
+            }
+        },
+    )
 }

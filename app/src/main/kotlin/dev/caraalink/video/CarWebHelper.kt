@@ -287,10 +287,11 @@ object CarWebHelper {
 
     fun togglePlayPause(webView: WebView?, muted: Boolean, onResult: (title: String?, playing: Boolean) -> Unit) {
         val wv = webView ?: return
+        val fallbackTitle = wv.title
         sessions[wv]?.userMuted = muted
         val js = "(function(){window.__cbUserMuted=$muted;var m=$ACTIVE_MEDIA_JS;if(m){if(m.paused){var p=m.play();if(p&&p.catch)p.catch(function(){});}else{m.pause();}m.muted=$muted;return JSON.stringify({playing:!m.paused,title:document.title||''});}return JSON.stringify({playing:false,title:document.title||''});})();"
         wv.evaluateJavascript(js) { res ->
-            val parsed = parseMediaStatus(res, wv.title)
+            val parsed = parseMediaStatus(res, fallbackTitle)
             onResult(parsed.first, parsed.second)
         }
     }

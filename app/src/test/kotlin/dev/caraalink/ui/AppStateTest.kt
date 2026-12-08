@@ -110,4 +110,29 @@ class AppStateTest {
             ),
         )
     }
+
+    @Test
+    fun userStoppedWirelessSuppressesAutoConnectUntilCleared() {
+        val idle = ConnectionSnapshot()
+        assertTrue(shouldAutoConnect(idle, hasRememberedCar = true, userStoppedWireless = false))
+        assertFalse(shouldAutoConnect(idle, hasRememberedCar = true, userStoppedWireless = true))
+        assertFalse(
+            shouldAutoConnect(
+                idle.copy(wireless = WirelessPhase.NOT_FOUND),
+                hasRememberedCar = true,
+                userStoppedWireless = true,
+            ),
+        )
+    }
+
+    @Test
+    fun wirelessBusyMatchesSearchingConnectingAndReconnecting() {
+        assertTrue(isWirelessSearchingOrConnecting(ConnectionSnapshot(wireless = WirelessPhase.SEARCHING)))
+        assertTrue(isWirelessSearchingOrConnecting(ConnectionSnapshot(wireless = WirelessPhase.CONNECTING)))
+        assertTrue(isWirelessSearchingOrConnecting(ConnectionSnapshot(wireless = WirelessPhase.RECONNECTING)))
+        assertFalse(isWirelessSearchingOrConnecting(ConnectionSnapshot(wireless = WirelessPhase.IDLE)))
+        assertFalse(isWirelessSearchingOrConnecting(ConnectionSnapshot(wireless = WirelessPhase.NOT_FOUND)))
+        assertFalse(isWirelessSearchingOrConnecting(ConnectionSnapshot(wireless = WirelessPhase.FAILED)))
+        assertFalse(isWirelessSearchingOrConnecting(ConnectionSnapshot(wireless = WirelessPhase.WIFI_OFF)))
+    }
 }

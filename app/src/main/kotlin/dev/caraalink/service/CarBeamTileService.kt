@@ -59,21 +59,26 @@ class CarBeamTileService : TileService() {
             return
         }
 
-        io.execute {
-            val serverRunning = AndroidAutoServer.isRunning()
-            val hasCar = AppSettings.wirelessCar(this) != null
-            val canScan = checkSelfPermission(NEARBY_PERMISSION) == PackageManager.PERMISSION_GRANTED
-            main.post {
-                when {
-                    !serverRunning -> {
-                        val target = AndroidAutoServer.settingsIntent(this)
-                            ?: Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        launchAndCollapse(target)
+        if (io.isShutdown) return
+        try {
+            io.execute {
+                val serverRunning = AndroidAutoServer.isRunning()
+                val hasCar = AppSettings.wirelessCar(this) != null
+                val canScan = checkSelfPermission(NEARBY_PERMISSION) == PackageManager.PERMISSION_GRANTED
+                main.post {
+                    when {
+                        !serverRunning -> {
+                            val target = AndroidAutoServer.settingsIntent(this)
+                                ?: Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            launchAndCollapse(target)
+                        }
+                        hasCar && canScan -> startWireless(this)
+                        else -> launchAndCollapse(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
-                    hasCar && canScan -> startWireless(this)
-                    else -> launchAndCollapse(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // Tile destroyed before click runnable queued.
         }
     }
 
@@ -84,17 +89,19 @@ class CarBeamTileService : TileService() {
 
     @SuppressLint("StartActivityAndCollapseDeprecated")
     private fun launchAndCollapse(intent: Intent) {
-        if (Build.VERSION.SDK_INT >= 34) {
-            val pending = PendingIntent.getActivity(
-                this,
-                0,
-                intent,
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            startActivityAndCollapse(pending)
-        } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                val pending = PendingIntent.getActivity(
+                    this,
+                    0,
+                    intent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                startActivityAndCollapse(pending)
+            } else {
+                @Suppress("DEPRECATION")
+                startActivityAndCollapse(intent)
+            }
         }
     }
 

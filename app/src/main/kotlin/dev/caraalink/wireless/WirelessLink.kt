@@ -20,6 +20,7 @@ import dev.caraalink.diagnostics.DiagnosticLogger
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Wi-Fi Direct to the car: scan, push-button connect, and the car's address once the group forms.
@@ -125,8 +126,15 @@ class WirelessLink(
         closed = true
         stopScanning()
         stopNsd()
+        main.removeCallbacksAndMessages(null)
+        val mgr = manager
+        val ch = channel
+        if (mgr != null && ch != null) {
+            runCatching { mgr.stopPeerDiscovery(ch, null) }
+            runCatching { mgr.cancelConnect(ch, null) }
+        }
         runCatching { context.unregisterReceiver(receiver) }
-        runCatching { channel?.close() }
+        runCatching { ch?.close() }
     }
 
     private fun stopScanning() {
@@ -164,7 +172,7 @@ class WirelessLink(
     private fun findCarByMdns() {
         stopNsd()
         val nsdMgr = nsd ?: return
-        var reported = false
+        val reported = AtomicBoolean(false)
         val l = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(type: String) = logger.log("mDNS: looking for $type")
             override fun onDiscoveryStopped(type: String) {}
@@ -179,8 +187,7 @@ class WirelessLink(
                         @Suppress("DEPRECATION")
                         val host = s.host?.hostAddress ?: return
                         logger.log("mDNS: '${s.serviceName}' at $host:${s.port}")
-                        if (!reported && !closed) {
-                            reported = true
+                        if (!closed && reported.compareAndSet(false, true)) {
                             main.post {
                                 stopNsd()
                                 if (!closed) listener.onCarReachable(host, p2pAddress())

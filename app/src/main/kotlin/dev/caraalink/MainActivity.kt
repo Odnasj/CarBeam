@@ -77,6 +77,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        dev.caraalink.service.AppShutdownController.registerActivity(this)
         val initialDark = when (AppSettings.dayNightMode(this)) {
             AppSettings.DayNightMode.NIGHT -> true
             AppSettings.DayNightMode.DAY -> false
@@ -184,16 +185,11 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 voiceManager = remember {
-                    VoiceSessionHost.attachUi(
-                        context = applicationContext,
-                        callbacksProvider = { currentCallbacks },
-                        onRequestMicPermission = {
-                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        },
-                    )
+                    VoiceSessionHost.getOrCreate(applicationContext)
                 }
                 DisposableEffect(voiceManager) {
                     VoiceSessionHost.attachUi(
+                        owner = this@MainActivity,
                         context = applicationContext,
                         callbacksProvider = { currentCallbacks },
                         onRequestMicPermission = {
@@ -201,7 +197,7 @@ class MainActivity : AppCompatActivity() {
                         },
                     )
                     onDispose {
-                        VoiceSessionHost.detachUi()
+                        VoiceSessionHost.detachUi(this@MainActivity)
                     }
                 }
                 val voiceState by VoiceSessionHost.state.collectAsStateWithLifecycle()
@@ -470,9 +466,20 @@ class MainActivity : AppCompatActivity() {
         // Opening the app connects to the remembered car; the cable and a running attempt both win.
         // Without Nearby devices the scan can only fail; Home's Connect without a cable asks for it instead.
         val canScan = checkSelfPermission(dev.caraalink.ui.NEARBY_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (canScan && dev.caraalink.ui.shouldAutoConnect(snap, AppSettings.wirelessCar(this) != null)) {
+        if (canScan &&
+            dev.caraalink.ui.shouldAutoConnect(
+                snapshot = snap,
+                hasRememberedCar = AppSettings.wirelessCar(this) != null,
+                userStoppedWireless = UsbLinkForegroundService.isUserStoppedWireless(),
+            )
+        ) {
             dev.caraalink.ui.startWireless(this)
         }
+    }
+
+    override fun onDestroy() {
+        dev.caraalink.service.AppShutdownController.unregisterActivity(this)
+        super.onDestroy()
     }
 
     /** The car's USB attach opens the app right as the driver sets off; no pop-up then. */

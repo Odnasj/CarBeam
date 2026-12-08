@@ -50,6 +50,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -157,6 +158,7 @@ fun BrandBar(modifier: Modifier = Modifier) {
 
 /** Starts the wireless search: the remembered car, or [address] when the driver picked one. */
 fun startWireless(context: Context, address: String? = null, name: String? = null) {
+    UsbLinkForegroundService.clearUserStoppedWireless()
     val intent = Intent(context, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_START_WIRELESS)
     if (address != null) intent.putExtra(UsbLinkForegroundService.EXTRA_CAR_ADDRESS, address).putExtra(UsbLinkForegroundService.EXTRA_CAR_NAME, name)
     context.startForegroundService(intent)
@@ -168,7 +170,7 @@ private fun retryWireless(context: Context, connection: ConnectionSnapshot) {
 }
 
 private fun stopLink(context: Context) {
-    UsbLinkForegroundService.stopIfRunning(context)
+    dev.caraalink.service.AppShutdownController.stopActiveLinks(context)
 }
 
 @Composable
@@ -189,6 +191,8 @@ fun HomeScreen(
     val serverRunning = rememberServerRunning()
     val connection = rememberConnection()
     val carConnected = connection.phase.isCarConnected()
+    val wirelessBusy = isWirelessSearchingOrConnecting(connection)
+    val linkBusy = carConnected || wirelessBusy
     val state = homeState(serverRunning, carConnected, connection.wireless)
     val searchName = carToRetry(connection, AppSettings.wirelessCar(context))?.name
     val carName = connection.carName ?: searchName ?: stringResource(R.string.state_connected)
@@ -241,6 +245,7 @@ fun HomeScreen(
     var showProfilesSheet by remember { mutableStateOf(false) }
     var showCustomizerSheet by remember { mutableStateOf(false) }
     var showUsbSheet by remember { mutableStateOf(false) }
+    var showExitAppDialog by remember { mutableStateOf(false) }
     var dimModeActive by rememberSaveable { mutableStateOf(false) }
     var usbPort by remember { mutableStateOf(dev.caraalink.usb.UsbAccessoryHelper.inspectPort(context)) }
     val carPhotoPicker = rememberLauncherForActivityResult(
@@ -377,7 +382,7 @@ fun HomeScreen(
                             .padding(top = 12.dp, bottom = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        // Top bar: Car Profile selector + Connection state pill
+                        // Top bar: Car Profile selector + Connection state pill + Close App trigger
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -385,6 +390,7 @@ fun HomeScreen(
                         ) {
                             Row(
                                 modifier = Modifier
+                                    .weight(1f, fill = false)
                                     .clip(CircleShape)
                                     .background(Color.White.copy(alpha = 0.16f))
                                     .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
@@ -411,11 +417,36 @@ fun HomeScreen(
                                 )
                             }
 
-                            HeroConnectionStatusChip(
-                                state = state,
-                                carName = carName,
-                                link = connection.link,
-                            )
+                            Spacer(Modifier.width(8.dp))
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HeroConnectionStatusChip(
+                                    state = state,
+                                    carName = carName,
+                                    link = connection.link,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.16f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                                        .clickable { showExitAppDialog = true }
+                                        .testTag("home_top_exit_btn"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.action_exit_app_short),
+                                        tint = colors.heroContent,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
                         }
 
                         Spacer(Modifier.height(14.dp))
@@ -707,6 +738,7 @@ fun HomeScreen(
                         onOpenUsb = openUsbConnect,
                         onOpenDiagnostics = onOpenDiagnostics,
                         onOpenSupport = onOpenSupport,
+                        onStopSearch = { stopLink(context) },
                     )
 
                     Spacer(Modifier.height(14.dp))
@@ -714,18 +746,19 @@ fun HomeScreen(
                     // 3. Row of 4 Circular Quick Actions (56.dp circles)
                     val connectLabel = when {
                         carConnected -> stringResource(R.string.home_disconnect)
+                        wirelessBusy -> stringResource(R.string.home_stop_search)
                         usbPort.hasAccessory -> stringResource(R.string.home_connect_usb)
                         else -> stringResource(R.string.quick_connect)
                     }
                     EvQuickActionsRow(
                         connectLabel = connectLabel,
-                        connectActive = carConnected || usbPort.hasAccessory,
+                        connectActive = linkBusy || usbPort.hasAccessory,
                         connectIcon = painterResource(
                             if (usbPort.hasAccessory || connection.link == CarLink.CABLE) R.drawable.ic_usb else R.drawable.ic_car,
                         ),
                         onConnectAction = {
                             when {
-                                carConnected -> stopLink(context)
+                                linkBusy -> stopLink(context)
                                 usbPort.hasAccessory -> openUsbConnect()
                                 else -> onOpenNearby()
                             }
@@ -886,7 +919,39 @@ fun HomeScreen(
                     }
 
                     Spacer(Modifier.height(10.dp))
-                    SendLogsLink()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SendLogsLink()
+                        Row(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.warningContainer.copy(alpha = 0.65f))
+                                .border(1.dp, colors.warning.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                .clickable { showExitAppDialog = true }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .testTag("home_exit_app_btn"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = null,
+                                tint = colors.warning,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.action_exit_app_short),
+                                color = colors.warning,
+                                fontFamily = OutfitFontFamily,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(14.dp))
                 }
             }
@@ -948,6 +1013,19 @@ fun HomeScreen(
             },
             onOpenProfiles = { showProfilesSheet = true },
             onDismiss = { showShowroomDialog = false },
+        )
+    }
+
+    if (showExitAppDialog) {
+        ExitAppConfirmDialog(
+            onDismiss = { showExitAppDialog = false },
+            onConfirmExit = {
+                showExitAppDialog = false
+                dev.caraalink.service.AppShutdownController.shutdownAllServicesAndCloseApp(
+                    context = context,
+                    activity = context as? android.app.Activity,
+                )
+            },
         )
     }
 }
@@ -1039,6 +1117,7 @@ private fun FloatingStatusPill(
     onOpenUsb: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenSupport: () -> Unit,
+    onStopSearch: () -> Unit,
 ) {
     val context = LocalContext.current
     val colors = CarBeamThemeTokens.colors
@@ -1200,12 +1279,41 @@ private fun FloatingStatusPill(
             )
         }
         Spacer(Modifier.width(8.dp))
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(22.dp),
-        )
+        if (state == HomeState.SEARCHING || state == HomeState.CONNECTING) {
+            Row(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.warningContainer)
+                    .border(1.dp, colors.warning.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onStopSearch)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .testTag("home_stop_search_btn"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.home_stop_search),
+                    tint = colors.warning,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.home_stop_search),
+                    color = colors.warning,
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        } else {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 
