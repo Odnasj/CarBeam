@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothSocket
+import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -380,7 +381,7 @@ class BleObdTransport(
         descriptor: BluetoothGattDescriptor,
         value: ByteArray,
     ): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        g.writeDescriptor(descriptor, value) == BluetoothGatt.GATT_SUCCESS
+        g.writeDescriptor(descriptor, value) == BluetoothStatusCodes.SUCCESS
     } else {
         @Suppress("DEPRECATION")
         descriptor.value = value
@@ -395,7 +396,7 @@ class BleObdTransport(
         value: ByteArray,
         writeType: Int,
     ): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        g.writeCharacteristic(characteristic, value, writeType) == BluetoothGatt.GATT_SUCCESS
+        g.writeCharacteristic(characteristic, value, writeType) == BluetoothStatusCodes.SUCCESS
     } else {
         @Suppress("DEPRECATION")
         characteristic.writeType = writeType

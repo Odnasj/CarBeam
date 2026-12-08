@@ -611,33 +611,45 @@ object CarAudioRouter {
 
     private fun hasConnectedHandsFreeProfile(context: Context): Boolean {
         if (!hasBluetoothConnectPermission(context)) return false
-        return runCatching {
+        return try {
             val bm = context.getSystemService(BluetoothManager::class.java) ?: return false
             val adapter = bm.adapter ?: return false
             if (!adapter.isEnabled) return false
             bm.getConnectedDevices(BluetoothProfile.HEADSET).isNotEmpty()
-        }.getOrDefault(false)
+        } catch (_: SecurityException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun readConnectedHeadsetProfileName(context: Context): String? {
         if (!hasBluetoothConnectPermission(context)) return null
-        return runCatching {
+        return try {
             val bm = context.getSystemService(BluetoothManager::class.java) ?: return null
             val adapter = bm.adapter ?: return null
             if (!adapter.isEnabled) return null
             bm.getConnectedDevices(BluetoothProfile.HEADSET)
                 .firstOrNull()?.name?.trim()?.takeIf { it.isNotEmpty() }
-        }.getOrNull()
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun readConnectedA2dpProfileName(context: Context): String? {
         if (!hasBluetoothConnectPermission(context)) return null
-        return runCatching {
+        return try {
             val bm = context.getSystemService(BluetoothManager::class.java) ?: return null
             val adapter = bm.adapter ?: return null
             if (!adapter.isEnabled) return null
             val connected = bm.getConnectedDevices(BluetoothProfile.A2DP)
             connected.firstOrNull()?.name?.trim()?.takeIf { it.isNotEmpty() }
-        }.getOrNull()
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 }
