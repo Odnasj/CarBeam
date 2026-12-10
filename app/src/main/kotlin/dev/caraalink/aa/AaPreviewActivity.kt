@@ -15,6 +15,7 @@ class AaPreviewActivity : Activity() {
 
     private var decoder: AaVideoDecoder? = null
     private var probe: AaSessionProbe? = null
+    private var activeSink: ((Long, ByteArray) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,6 +97,7 @@ class AaPreviewActivity : Activity() {
 
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
+                decoder?.stop()
                 val dec = AaVideoDecoder(config.resolution.width, config.resolution.height)
                 if (runCatching { dec.start(holder.surface) }.isFailure) {
                     dec.stop()
@@ -105,7 +107,9 @@ class AaPreviewActivity : Activity() {
 
                 val target = AaSessionProbe.active
                     ?: AaSessionProbe(this@AaPreviewActivity, AaSessionProbe.Config(preview = true))
-                target.attachVideoSink { ts, nal -> decoder?.feed(ts, nal) }
+                val sink: (Long, ByteArray) -> Unit = { ts, nal -> dec.feed(ts, nal) }
+                activeSink = sink
+                target.attachVideoSink(sink)
                 probe = target
                 if (AaSessionProbe.active == null) target.start()
             }
@@ -117,8 +121,9 @@ class AaPreviewActivity : Activity() {
                 // session instead of just detaching the sink, so backing
                 // out of the preview disconnects from the phone's own
                 // head-unit-server mode instead of leaving it connected.
+                probe?.detachVideoSink(activeSink)
+                activeSink = null
                 probe?.stop()
-                probe?.videoSink = null
                 decoder?.stop()
                 decoder = null
             }

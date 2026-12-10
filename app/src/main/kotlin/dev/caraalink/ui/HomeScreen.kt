@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -48,8 +49,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -272,24 +277,34 @@ fun HomeScreen(
         UsbLinkForegroundService.requestLocationUpgradeIfRunning(context)
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val usbPortVersion by dev.caraalink.usb.UsbAccessoryHelper.portChangeVersion.collectAsStateWithLifecycle()
 
-    LaunchedEffect(lifecycle) {
+    LaunchedEffect(lifecycle, usbPortVersion) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 val inspected = dev.caraalink.usb.UsbAccessoryHelper.inspectPort(context)
                 usbPort = inspected
                 val currentSnap = ConnectionStateHolder.snapshot
+                val pendingRetry = dev.caraalink.usb.UsbAccessoryHelper.consumePendingRetryOnResume()
                 if (inspected.hasAccessory &&
-                    inspected.hasPermissionForFirst &&
-                    shouldAutoStartUsb(currentSnap) &&
-                    !UsbLinkForegroundService.isUsbSessionActiveOrStarting() &&
                     !dev.caraalink.usb.UsbAccessoryHelper.isUserStoppedForAccessory(inspected.firstAccessory)
                 ) {
-                    dev.caraalink.usb.UsbAccessoryHelper.startUsbSession(
-                        context = context,
-                        accessory = inspected.firstAccessory!!,
-                        forceRestart = false,
-                    )
+                    if (inspected.hasPermissionForFirst) {
+                        if ((pendingRetry || shouldAutoStartUsb(currentSnap)) &&
+                            !UsbLinkForegroundService.isUsbSessionActiveOrStarting()
+                        ) {
+                            dev.caraalink.usb.UsbAccessoryHelper.startUsbSession(
+                                context = context,
+                                accessory = inspected.firstAccessory!!,
+                                forceRestart = false,
+                            )
+                        }
+                    } else if (!currentSnap.phase.isCarConnected()) {
+                        dev.caraalink.usb.UsbAccessoryHelper.autoRequestPermissionIfNeeded(
+                            context = context,
+                            accessory = inspected.firstAccessory,
+                        )
+                    }
                 }
                 delay(2_000L)
             }
@@ -340,32 +355,44 @@ fun HomeScreen(
     val btActive = audioRoute.activeTarget == AudioOutputTarget.BLUETOOTH_A2DP ||
         audioRoute.activeTarget == AudioOutputTarget.BLUETOOTH_BLE
 
-    Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = colors.canvas,
-            floatingActionButton = {
-                if (!dimModeActive) {
-                    VoiceFab(
-                        isListening = isVoiceListening,
-                        onClick = onVoiceClick,
-                    )
-                }
-            },
-            bottomBar = {
-                EvBottomNavigationBar(
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val useNavigationRail = maxWidth >= 600.dp
+        Row(Modifier.fillMaxSize()) {
+            if (useNavigationRail) {
+                EvNavigationRail(
                     onOpenNearby = onOpenNearby,
                     onOpenDiagnostics = onOpenDiagnostics,
                     onOpenSettings = onOpenSettings,
                 )
-            },
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = innerPadding.calculateBottomPadding())
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            }
+            Scaffold(
+                modifier = Modifier.weight(1f),
+                containerColor = colors.canvas,
+                floatingActionButton = {
+                    if (!dimModeActive) {
+                        VoiceFab(
+                            isListening = isVoiceListening,
+                            onClick = onVoiceClick,
+                        )
+                    }
+                },
+                bottomBar = {
+                    if (!useNavigationRail) {
+                        EvBottomNavigationBar(
+                            onOpenNearby = onOpenNearby,
+                            onOpenDiagnostics = onOpenDiagnostics,
+                            onOpenSettings = onOpenSettings,
+                        )
+                    }
+                },
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = innerPadding.calculateBottomPadding())
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                 // 1. Hero with steel-blue gradient fading smoothly to #F4F6F9
                 Box(
                     modifier = Modifier
@@ -391,6 +418,7 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .weight(1f, fill = false)
+                                    .minimumInteractiveComponentSize()
                                     .clip(CircleShape)
                                     .background(Color.White.copy(alpha = 0.16f))
                                     .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
@@ -430,21 +458,27 @@ fun HomeScreen(
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(38.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.16f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
                                         .clickable { showExitAppDialog = true }
                                         .testTag("home_top_exit_btn"),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.action_exit_app_short),
-                                        tint = colors.heroContent,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.16f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.action_exit_app_short),
+                                            tint = colors.heroContent,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -479,7 +513,7 @@ fun HomeScreen(
                                         }
                                     },
                             ) {
-                                val speedUnit = remember(perfTick) { AppSettings.speedUnit(context) }
+                                val speedUnit = remember(context) { AppSettings.speedUnit(context) }
                                 val displaySpeed = telemetry.speedKmh?.let { kmh ->
                                     if (speedUnit == AppSettings.SpeedUnit.MPH) kotlin.math.round(kmh * 0.621371f).toInt() else kmh
                                 }
@@ -582,7 +616,8 @@ fun HomeScreen(
                                 Row(
                                     modifier = Modifier
                                         .align(Alignment.BottomStart)
-                                        .padding(start = 6.dp, bottom = 6.dp)
+                                        .padding(start = 4.dp, bottom = 4.dp)
+                                        .minimumInteractiveComponentSize()
                                         .clip(CircleShape)
                                         .background(colors.scrimBadge.copy(alpha = 0.60f))
                                         .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
@@ -595,7 +630,7 @@ fun HomeScreen(
                                             imageVersion++
                                             dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
                                         .testTag("home_car_reset_image_btn"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -616,7 +651,8 @@ fun HomeScreen(
                                 Row(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
-                                        .padding(end = 6.dp, bottom = 6.dp)
+                                        .padding(end = 4.dp, bottom = 4.dp)
+                                        .minimumInteractiveComponentSize()
                                         .clip(CircleShape)
                                         .background(colors.scrimBadge)
                                         .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape)
@@ -625,7 +661,7 @@ fun HomeScreen(
                                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                                             )
                                         }
-                                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
                                         .testTag("home_car_change_image_btn"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -663,7 +699,8 @@ fun HomeScreen(
                                 Row(
                                     modifier = Modifier
                                         .align(Alignment.BottomStart)
-                                        .padding(start = 6.dp, bottom = 6.dp)
+                                        .padding(start = 4.dp, bottom = 4.dp)
+                                        .minimumInteractiveComponentSize()
                                         .clip(CircleShape)
                                         .background(colors.scrimBadge.copy(alpha = 0.72f))
                                         .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
@@ -672,7 +709,7 @@ fun HomeScreen(
                                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                                             )
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
                                         .testTag("home_car_upload_photo_btn"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -731,6 +768,8 @@ fun HomeScreen(
                         state = state,
                         connection = connection,
                         usbHasAccessory = usbPort.hasAccessory,
+                        usbHasPermission = usbPort.hasPermissionForFirst,
+                        usbHostDevicesCount = usbPort.usbDevicesCount,
                         showSupportBanner = showSupportBanner,
                         carName = carName,
                         searchName = searchName,
@@ -797,8 +836,10 @@ fun HomeScreen(
                             title = stringResource(R.string.home_connect_usb),
                             subtitle = when {
                                 carConnected && connection.link == CarLink.CABLE -> stringResource(R.string.state_connected)
-                                usbPort.hasAccessory -> stringResource(R.string.usb_sheet_connect_now)
+                                usbPort.hasAccessory && usbPort.hasPermissionForFirst -> stringResource(R.string.usb_sheet_connect_now)
+                                usbPort.hasAccessory -> stringResource(R.string.usb_sheet_permission_hint)
                                 usbPort.isLikelyChargeOnlyOrBadCable -> stringResource(R.string.usb_charge_only_short)
+                                usbPort.usbDevicesCount > 0 -> stringResource(R.string.usb_sheet_host_device_detected, usbPort.usbDevicesCount)
                                 else -> stringResource(R.string.link_cable_short)
                             },
                             highlighted = (carConnected && connection.link == CarLink.CABLE) || usbPort.hasAccessory,
@@ -956,6 +997,7 @@ fun HomeScreen(
                 }
             }
         }
+        }
 
         if (dimModeActive) {
             DrivingDimOverlay(
@@ -1110,6 +1152,8 @@ private fun FloatingStatusPill(
     state: HomeState,
     connection: ConnectionSnapshot,
     usbHasAccessory: Boolean,
+    usbHasPermission: Boolean,
+    usbHostDevicesCount: Int,
     showSupportBanner: Boolean,
     carName: String,
     searchName: String?,
@@ -1132,6 +1176,20 @@ private fun FloatingStatusPill(
     )
 
     val pill = when {
+        state != HomeState.CONNECTED && usbHasAccessory -> PillData(
+            title = stringResource(R.string.usb_sheet_connect_now),
+            subtitle = when {
+                connection.link == CarLink.CABLE &&
+                    connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR &&
+                    !connection.lastError.isNullOrBlank() -> connection.lastError
+                usbHasPermission -> stringResource(R.string.usb_sheet_ready_hint)
+                else -> stringResource(R.string.usb_sheet_permission_hint)
+            },
+            tint = if (connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR) colors.warning else colors.success,
+            containerTint = if (connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR) colors.warningContainer else colors.successContainer,
+            isWarning = connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR,
+            onClick = onOpenUsb,
+        )
         state == HomeState.NEEDS_TAP -> PillData(
             title = stringResource(R.string.home_needs_tap_title),
             subtitle = stringResource(R.string.home_needs_tap_body),
@@ -1140,13 +1198,12 @@ private fun FloatingStatusPill(
             isWarning = true,
             onClick = { AndroidAutoServer.openSettings(context) },
         )
-        state != HomeState.CONNECTED && usbHasAccessory -> PillData(
-            title = stringResource(R.string.usb_sheet_connect_now),
-            subtitle = connection.lastError?.takeIf { connection.link == CarLink.CABLE }
-                ?: stringResource(R.string.usb_sheet_ready_hint),
-            tint = if (connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR) colors.warning else colors.success,
-            containerTint = if (connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR) colors.warningContainer else colors.successContainer,
-            isWarning = connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR,
+        state != HomeState.CONNECTED && usbHostDevicesCount > 0 -> PillData(
+            title = stringResource(R.string.usb_sheet_host_device_detected, usbHostDevicesCount),
+            subtitle = stringResource(R.string.usb_sheet_host_hint),
+            tint = colors.warning,
+            containerTint = colors.warningContainer,
+            isWarning = true,
             onClick = onOpenUsb,
         )
         state == HomeState.WIFI_OFF -> PillData(
@@ -1349,7 +1406,7 @@ private fun BentoActionTile(
             Icon(
                 painter = icon,
                 contentDescription = null,
-                tint = if (highlighted) Color.White else colors.accent,
+                tint = if (highlighted) MaterialTheme.colorScheme.onPrimary else colors.accent,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -1431,6 +1488,69 @@ private fun EvBottomNavigationBar(
                 modifier = Modifier.testTag("nav_settings_tab"),
             )
         }
+    }
+}
+
+@Composable
+private fun EvNavigationRail(
+    onOpenNearby: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val colors = CarBeamThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .background(colors.cardSurface),
+    ) {
+        NavigationRail(
+            containerColor = colors.cardSurface,
+            modifier = Modifier
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            val itemColors = NavigationRailItemDefaults.colors(
+                selectedIconColor = colors.accent,
+                selectedTextColor = colors.accent,
+                indicatorColor = colors.accentSoft,
+                unselectedIconColor = colors.textSecondary,
+                unselectedTextColor = colors.textSecondary,
+            )
+            Spacer(Modifier.height(8.dp))
+            NavigationRailItem(
+                selected = true,
+                onClick = {},
+                icon = { Icon(Icons.Rounded.Home, contentDescription = null) },
+                label = { Text(stringResource(R.string.nav_home), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = itemColors,
+                modifier = Modifier.testTag("nav_home_tab"),
+            )
+            NavigationRailItem(
+                selected = false,
+                onClick = onOpenNearby,
+                icon = { Icon(painterResource(R.drawable.ic_car), contentDescription = null, modifier = Modifier.size(22.dp)) },
+                label = { Text(stringResource(R.string.nav_nearby), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = itemColors,
+                modifier = Modifier.testTag("nav_nearby_tab"),
+            )
+            NavigationRailItem(
+                selected = false,
+                onClick = onOpenDiagnostics,
+                icon = { Icon(painterResource(R.drawable.ic_diagnostics), contentDescription = null, modifier = Modifier.size(22.dp)) },
+                label = { Text(stringResource(R.string.diagnostics_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = itemColors,
+                modifier = Modifier.testTag("nav_diagnostics_tab"),
+            )
+            NavigationRailItem(
+                selected = false,
+                onClick = onOpenSettings,
+                icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                label = { Text(stringResource(R.string.settings), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = itemColors,
+                modifier = Modifier.testTag("nav_settings_tab"),
+            )
+        }
+        VerticalDivider(thickness = 1.dp, color = colors.cardBorder)
     }
 }
 

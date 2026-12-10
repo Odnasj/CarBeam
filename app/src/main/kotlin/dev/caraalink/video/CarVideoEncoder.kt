@@ -35,9 +35,8 @@ class CarVideoEncoder(
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-            // CarbitLink's values: a keyframe every 3 s, and repeats only on a screen static for 100 ms.
-            // Repeating every frame interval can slip copies between AA's frames and overflow the pull queue.
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 3)
+            // Request keyframes every 2 s for fast visual recovery while avoiding bandwidth spikes.
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000L)
             setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
             // 1920-wide frames exceed Level 3.1. QDLink 1.9.8 switches to 4.0 there too.

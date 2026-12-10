@@ -34,29 +34,61 @@ class AdbTransport(
         fun onClose(stream: MirrorStream) {}
     }
 
+    /**
+     * Tracks whole writes separately from chunks of the currently-in-flight write so
+     * [clearBacklog] never drops the trailing chunks of a frame whose leading bytes
+     * (including its 4-byte MirrorDataChannel length prefix) were already transmitted.
+     */
+    internal class ChunkedWriteQueue {
+        private val pendingWrites = ArrayDeque<Queued>()
+        private val activeChunks = ArrayDeque<ByteArray>()
+
+        @Synchronized
+        fun enqueue(data: ByteArray) {
+            if (data.isEmpty()) return
+            pendingWrites.add(Queued(data))
+        }
+
+        @Synchronized
+        fun pollNextChunk(maxData: Int): ByteArray? {
+            if (activeChunks.isEmpty()) {
+                val next = pendingWrites.poll()?.bytes ?: return null
+                var off = 0
+                val chunkLimit = maxData.coerceAtLeast(1)
+                while (off < next.size) {
+                    val n = minOf(chunkLimit, next.size - off)
+                    activeChunks.add(next.copyOfRange(off, off + n))
+                    off += n
+                }
+            }
+            return activeChunks.poll()
+        }
+
+        @Synchronized
+        fun backlogAgeMs(): Long = pendingWrites.peek()?.ageMs() ?: 0L
+
+        @Synchronized
+        fun clearUnsentWrites() {
+            pendingWrites.clear()
+        }
+    }
+
     inner class Stream(override val localId: Int, val remoteId: Int, val service: String, val handler: StreamHandler) : MirrorStream {
-        private val queue = ArrayDeque<Queued>()
+        private val writeQueue = ChunkedWriteQueue()
         private var canSend = true
         @Volatile override var closed = false
             private set
 
-        /** Queues [data] (split to maxdata chunks); sent one WRTE per remote OKAY. */
+        /** Queues [data] as an atomic message; [pump] splits into [maxData] chunks one WRTE per OKAY. */
         override fun write(data: ByteArray) {
             if (closed || data.isEmpty()) return
-            synchronized(this) {
-                var off = 0
-                while (off < data.size) {
-                    val n = minOf(maxData, data.size - off)
-                    queue.add(Queued(data.copyOfRange(off, off + n)))
-                    off += n
-                }
-            }
+            writeQueue.enqueue(data)
             pump()
         }
 
-        override fun backlogAgeMs(): Long = synchronized(this) { queue.peek()?.ageMs() ?: 0L }
+        override fun backlogAgeMs(): Long = writeQueue.backlogAgeMs()
 
-        override fun clearBacklog() = synchronized(this) { queue.clear() }
+        override fun clearBacklog() = writeQueue.clearUnsentWrites()
 
         internal fun onRemoteOkay() {
             synchronized(this) { canSend = true }
@@ -66,9 +98,9 @@ class AdbTransport(
         private fun pump() {
             val chunk = synchronized(this) {
                 if (!canSend || closed) return
-                val c = queue.poll() ?: return
+                val c = writeQueue.pollNextChunk(maxData) ?: return
                 canSend = false
-                c.bytes
+                c
             }
             sendPacket(CMD_WRTE, localId, remoteId, chunk)
         }

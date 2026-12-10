@@ -13,6 +13,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -74,10 +76,17 @@ class MainActivity : AppCompatActivity() {
     private var carLaunchPending = false
     // Avoids firing a second ACTION_START_SESSION from onStart() right after maybeAutoStartOnAttach() already started the service.
     private var skipNextAutoUsbCheck = false
+    private var usbMonitorRegistered = false
+    private val usbMonitorReceiver = dev.caraalink.usb.UsbAttachReceiver()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         dev.caraalink.service.AppShutdownController.registerActivity(this)
+        if (savedInstanceState == null) {
+            dev.caraalink.usb.UsbAccessoryHelper.clearUserStopped()
+            dev.caraalink.usb.UsbAccessoryHelper.resetAutoPrompt()
+            UsbLinkForegroundService.clearUserStoppedWireless()
+        }
         val initialDark = when (AppSettings.dayNightMode(this)) {
             AppSettings.DayNightMode.NIGHT -> true
             AppSettings.DayNightMode.DAY -> false
@@ -229,68 +238,74 @@ class MainActivity : AppCompatActivity() {
 
                 CompositionLocalProvider(LocalVoiceUiBridge provides bridge) {
                     Box(Modifier.fillMaxSize()) {
-                        when (screen) {
-                            Screen.LANGUAGE -> LanguageScreen(
-                                isOnboarding = !fromSettings,
-                                onBack = if (fromSettings) back else null,
-                                onContinue = {
-                                    screen = when {
-                                        fromSettings -> Screen.SETTINGS
-                                        AppSettings.setupComplete(this@MainActivity) -> Screen.HOME
-                                        else -> Screen.SETUP
-                                    }
-                                    if (screen != Screen.SETTINGS) fromSettings = false
-                                },
-                            )
-                            Screen.TUTORIAL -> TutorialScreen(
-                                isOnboarding = tutorialReturnTo == null,
-                                onDone = {
-                                    screen = tutorialReturnTo ?: Screen.HOME
-                                },
-                                onOpenNearby = { openNearby(Screen.TUTORIAL) },
-                            )
-                            Screen.SETUP -> SetupScreen(
-                                onDone = { screen = Screen.HOME },
-                                onOpenNearby = { openNearby(Screen.SETUP) },
-                                isReviewMode = false,
-                            )
-                            Screen.HOME -> HomeScreen(
-                                onOpenSettings = { screen = Screen.SETTINGS },
-                                onOpenNearby = { openNearby(Screen.HOME) },
-                                showSupportBanner = supportBanner,
-                                onOpenSupport = { supportPopup = true },
-                                onOpenTutorial = { openTutorial(Screen.HOME) },
-                                onOpenDiagnostics = { openDiagnostics(Screen.HOME) },
-                                onOpenBugReport = { openBugReport(Screen.HOME) },
-                                onVoiceClick = triggerVoice,
-                                isVoiceListening = voiceState is VoiceUiState.Listening,
-                                voiceDimTrigger = voiceDimTrigger,
-                            )
-                            Screen.MULTIMEDIA -> MultimediaScreen(onBack = back)
-                            Screen.SETTINGS -> SettingsScreen(
-                                onBack = back,
-                                onLanguage = { fromSettings = true; screen = Screen.LANGUAGE },
-                                onHelp = { fromSettings = true; screen = Screen.HELP },
-                                onAbout = { fromSettings = true; screen = Screen.ABOUT },
-                                onSupport = { supportPopup = true },
-                                onOpenTutorial = { openTutorial(Screen.SETTINGS) },
-                                onOpenDiagnostics = { openDiagnostics(Screen.SETTINGS) },
-                                onOpenBugReport = { openBugReport(Screen.SETTINGS) },
-                                onOpenAdvanced = { screen = Screen.ADVANCED_SETTINGS },
-                            )
-                            Screen.ADVANCED_SETTINGS -> AdvancedSettingsScreen(onBack = back)
-                            Screen.HELP -> HelpScreen(
-                                onBack = back,
-                                onRunSetup = { fromSettings = false; screen = Screen.SETUP },
-                                onOpenTutorial = { openTutorial(Screen.HELP) },
-                            )
-                            Screen.ABOUT -> AboutScreen(onBack = back)
-                            Screen.NEARBY -> NearbyCarsScreen(onBack = back, onConnecting = { screen = Screen.HOME })
-                            Screen.DIAGNOSTICS -> QuickDiagnosticsScreen(
-                                onBack = back,
-                                onOpenBugReport = { openBugReport(Screen.DIAGNOSTICS) },
-                            )
-                            Screen.BUG_REPORT -> BugReportScreen(onBack = back)
+                        Crossfade(
+                            targetState = screen,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "app_screen_crossfade",
+                        ) { currentScreen ->
+                            when (currentScreen) {
+                                Screen.LANGUAGE -> LanguageScreen(
+                                    isOnboarding = !fromSettings,
+                                    onBack = if (fromSettings) back else null,
+                                    onContinue = {
+                                        screen = when {
+                                            fromSettings -> Screen.SETTINGS
+                                            AppSettings.setupComplete(this@MainActivity) -> Screen.HOME
+                                            else -> Screen.SETUP
+                                        }
+                                        if (screen != Screen.SETTINGS) fromSettings = false
+                                    },
+                                )
+                                Screen.TUTORIAL -> TutorialScreen(
+                                    isOnboarding = tutorialReturnTo == null,
+                                    onDone = {
+                                        screen = tutorialReturnTo ?: Screen.HOME
+                                    },
+                                    onOpenNearby = { openNearby(Screen.TUTORIAL) },
+                                )
+                                Screen.SETUP -> SetupScreen(
+                                    onDone = { screen = Screen.HOME },
+                                    onOpenNearby = { openNearby(Screen.SETUP) },
+                                    isReviewMode = false,
+                                )
+                                Screen.HOME -> HomeScreen(
+                                    onOpenSettings = { screen = Screen.SETTINGS },
+                                    onOpenNearby = { openNearby(Screen.HOME) },
+                                    showSupportBanner = supportBanner,
+                                    onOpenSupport = { supportPopup = true },
+                                    onOpenTutorial = { openTutorial(Screen.HOME) },
+                                    onOpenDiagnostics = { openDiagnostics(Screen.HOME) },
+                                    onOpenBugReport = { openBugReport(Screen.HOME) },
+                                    onVoiceClick = triggerVoice,
+                                    isVoiceListening = voiceState is VoiceUiState.Listening,
+                                    voiceDimTrigger = voiceDimTrigger,
+                                )
+                                Screen.MULTIMEDIA -> MultimediaScreen(onBack = back)
+                                Screen.SETTINGS -> SettingsScreen(
+                                    onBack = back,
+                                    onLanguage = { fromSettings = true; screen = Screen.LANGUAGE },
+                                    onHelp = { fromSettings = true; screen = Screen.HELP },
+                                    onAbout = { fromSettings = true; screen = Screen.ABOUT },
+                                    onSupport = { supportPopup = true },
+                                    onOpenTutorial = { openTutorial(Screen.SETTINGS) },
+                                    onOpenDiagnostics = { openDiagnostics(Screen.SETTINGS) },
+                                    onOpenBugReport = { openBugReport(Screen.SETTINGS) },
+                                    onOpenAdvanced = { screen = Screen.ADVANCED_SETTINGS },
+                                )
+                                Screen.ADVANCED_SETTINGS -> AdvancedSettingsScreen(onBack = back)
+                                Screen.HELP -> HelpScreen(
+                                    onBack = back,
+                                    onRunSetup = { fromSettings = false; screen = Screen.SETUP },
+                                    onOpenTutorial = { openTutorial(Screen.HELP) },
+                                )
+                                Screen.ABOUT -> AboutScreen(onBack = back)
+                                Screen.NEARBY -> NearbyCarsScreen(onBack = back, onConnecting = { screen = Screen.HOME })
+                                Screen.DIAGNOSTICS -> QuickDiagnosticsScreen(
+                                    onBack = back,
+                                    onOpenBugReport = { openBugReport(Screen.DIAGNOSTICS) },
+                                )
+                                Screen.BUG_REPORT -> BugReportScreen(onBack = back)
+                            }
                         }
 
                         if (!isOnboardingScreen) {
@@ -403,7 +418,7 @@ class MainActivity : AppCompatActivity() {
             intent,
             UsbManager.EXTRA_ACCESSORY,
             UsbAccessory::class.java,
-        ) ?: return
+        ) ?: getSystemService(UsbManager::class.java)?.accessoryList?.firstOrNull() ?: return
         if (recreated || fromRecents) {
             if (dev.caraalink.usb.UsbAccessoryHelper.isUserStoppedForAccessory(accessory)) {
                 Log.i(TAG, "maybeAutoStartOnAttach: ignoring attach on recreation after explicit user stop")
@@ -422,6 +437,8 @@ class MainActivity : AppCompatActivity() {
         }
         Log.i(TAG, "maybeAutoStartOnAttach: launched via attach intent, starting car session")
         dev.caraalink.usb.UsbAccessoryHelper.clearUserStopped()
+        dev.caraalink.usb.UsbAccessoryHelper.resetAutoPrompt()
+        dev.caraalink.usb.UsbAccessoryHelper.notifyPortChanged()
         if (dev.caraalink.usb.UsbAccessoryHelper.startUsbSession(this, accessory, forceRestart = false)) {
             skipNextAutoUsbCheck = true
         }
@@ -436,7 +453,13 @@ class MainActivity : AppCompatActivity() {
         val pendingRetry = dev.caraalink.usb.UsbAccessoryHelper.consumePendingRetryOnResume()
         val snap = dev.caraalink.connection.ConnectionStateHolder.snapshot
         if (pendingRetry || (!justSkipped && dev.caraalink.ui.shouldAutoStartUsb(snap))) {
-            dev.caraalink.usb.UsbAccessoryHelper.startIfPermittedAccessoryPresent(this)
+            val started = dev.caraalink.usb.UsbAccessoryHelper.startIfPermittedAccessoryPresent(this)
+            if (!started && !snap.phase.isCarConnected()) {
+                val usbPort = dev.caraalink.usb.UsbAccessoryHelper.inspectPort(this)
+                if (usbPort.hasAccessory && !usbPort.hasPermissionForFirst) {
+                    dev.caraalink.usb.UsbAccessoryHelper.autoRequestPermissionIfNeeded(this, usbPort.firstAccessory)
+                }
+            }
         }
         UsbLinkForegroundService.requestMicrophoneUpgradeIfRunning(this)
         UsbLinkForegroundService.requestLocationUpgradeIfRunning(this)
@@ -454,6 +477,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        registerUsbMonitor()
         val justHandledAttach = skipNextAutoUsbCheck
         val snap = dev.caraalink.connection.ConnectionStateHolder.snapshot
         if (justHandledAttach) return
@@ -461,6 +485,12 @@ class MainActivity : AppCompatActivity() {
             dev.caraalink.usb.UsbAccessoryHelper.startIfPermittedAccessoryPresent(this)
         ) {
             skipNextAutoUsbCheck = true
+            return
+        }
+        val usbPort = dev.caraalink.usb.UsbAccessoryHelper.inspectPort(this)
+        if (usbPort.hasAccessory && !dev.caraalink.usb.UsbAccessoryHelper.isUserStoppedForAccessory(usbPort.firstAccessory)) {
+            // A USB accessory is plugged in (likely waiting for permission); let onResume() prompt for USB
+            // instead of hijacking the connection with a wireless search.
             return
         }
         // Opening the app connects to the remembered car; the cable and a running attempt both win.
@@ -474,6 +504,34 @@ class MainActivity : AppCompatActivity() {
             )
         ) {
             dev.caraalink.ui.startWireless(this)
+        }
+    }
+
+    override fun onStop() {
+        if (usbMonitorRegistered) {
+            usbMonitorRegistered = false
+            runCatching { unregisterReceiver(usbMonitorReceiver) }
+        }
+        super.onStop()
+    }
+
+    private fun registerUsbMonitor() {
+        if (usbMonitorRegistered) return
+        val filter = android.content.IntentFilter().apply {
+            addAction(UsbManager.ACTION_USB_ACCESSORY_ATTACHED)
+            addAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+            addAction(dev.caraalink.usb.UsbAccessoryHelper.ACTION_USB_STATE)
+        }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                usbMonitorReceiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+            )
+            usbMonitorRegistered = true
         }
     }
 

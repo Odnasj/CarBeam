@@ -41,6 +41,7 @@ class CarSession(
         context,
         onOpenAa = { openAndroidAuto() },
         onOpenCockpit = { openCockpit() },
+        onScreenTransition = { scheduleTransitionKeyFrame() },
     )
 
     /** The driver left Android Auto on purpose; stay on Closed until they tap to reopen. */
@@ -67,6 +68,29 @@ class CarSession(
     private var frameRequests = 0L
     private var pendingRequests = 0
     private var waitingForKey = true
+    private var lastKeyFrameRequestAt = 0L
+    private val transitionRefreshRunnable = Runnable {
+        if (!released) {
+            encoder?.requestKeyFrame()
+            display.redraw()
+        }
+    }
+
+    private fun scheduleTransitionKeyFrame() {
+        if (released) return
+        encoder?.requestKeyFrame()
+        display.redraw()
+        main.removeCallbacks(transitionRefreshRunnable)
+        main.postDelayed(transitionRefreshRunnable, TRANSITION_SETTLE_KEYFRAME_MS)
+    }
+
+    private fun requestKeyFrameThrottled() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastKeyFrameRequestAt >= KEYFRAME_REQUEST_COOLDOWN_MS) {
+            lastKeyFrameRequestAt = now
+            encoder?.requestKeyFrame()
+        }
+    }
 
     fun start(): Boolean {
         val accessory = accessory ?: return false
@@ -135,6 +159,7 @@ class CarSession(
         cockpitAaWaiting = false
         aaWatchdog.removeCallbacksAndMessages(null)
         watchdog.removeCallbacksAndMessages(null)
+        main.removeCallbacks(transitionRefreshRunnable)
         runCatching { starvationExecutor.shutdownNow() }
         pollThread?.interrupt()
         pollThread = null
@@ -505,6 +530,7 @@ class CarSession(
     private fun buildAaBinding(myProbe: dev.caraalink.aa.AaSessionProbe?): CarDisplay.AaVideoBinding {
         val config = dev.caraalink.aa.AaServiceDiscovery.configFromSettings(context)
         var attachedDecoder: dev.caraalink.aa.AaVideoDecoder? = null
+        var attachedSink: ((Long, ByteArray) -> Unit)? = null
         return CarDisplay.AaVideoBinding(
             videoWidth = config.resolution.width,
             videoHeight = config.resolution.height,
@@ -513,6 +539,19 @@ class CarSession(
             hasReceivedFrames = myProbe?.hasReceivedVideo == true,
             onSurface = { surface ->
                 if (surface != null) {
+                    // Always tear down any prior decoder on this binding or session before
+                    // configuring a fresh MediaCodec onto the Surface so two decoders never
+                    // contend for the same BufferQueue.
+                    myProbe?.detachVideoSink(attachedSink)
+                    attachedSink = null
+                    val previousAa = aaDecoder
+                    if (previousAa !== attachedDecoder) {
+                        previousAa?.stop()
+                    }
+                    attachedDecoder?.stop()
+                    attachedDecoder = null
+                    aaDecoder = null
+
                     val dec = dev.caraalink.aa.AaVideoDecoder(config.resolution.width, config.resolution.height)
                     val started = runCatching { dec.start(surface) }
                     if (started.isFailure) {
@@ -522,8 +561,13 @@ class CarSession(
                     }
                     attachedDecoder = dec
                     aaDecoder = dec
-                    myProbe?.attachVideoSink { ts, nal -> dec.feed(ts, nal) }
+                    val sink: (Long, ByteArray) -> Unit = { ts, nal -> dec.feed(ts, nal) }
+                    attachedSink = sink
+                    myProbe?.attachVideoSink(sink)
+                    scheduleTransitionKeyFrame()
                 } else {
+                    myProbe?.detachVideoSink(attachedSink)
+                    attachedSink = null
                     if (aaDecoder === attachedDecoder) {
                         aaDecoder?.stop()
                         aaDecoder = null
@@ -591,6 +635,7 @@ class CarSession(
                 videoHeight = binding.videoHeight,
                 widthMargin = binding.widthMargin,
                 heightMargin = binding.heightMargin,
+                hasReceivedFrames = binding.hasReceivedFrames,
                 onSurface = binding.onSurface,
                 onTouch = binding.onTouch,
                 onReturnCockpit = { openCockpit(selectAaTab = true) },
@@ -609,8 +654,10 @@ class CarSession(
         this.config = config
         CarScreenInfo.update(config.width, config.height)
         val fps = if (config.wantFps > 0) config.wantFps else 30
-        // The car's own request, as CarbitLink sends it; the setting only covers a car that asks for none.
-        val bitRate = if (config.bitRate > 0) config.bitRate else dev.caraalink.settings.AppSettings.videoBitrateKbps(context) * 1000
+        val bitRate = normalizeMirrorBitRate(
+            configBitRate = config.bitRate,
+            fallbackKbps = dev.caraalink.settings.AppSettings.videoBitrateKbps(context),
+        )
         // The dongle re-sends this CONFIG_CAPTURE control message on its own
         // periodically -- not just on an actual resolution/orientation change
         // -- confirmed from a real log: it showed up twice (~9s apart) during
@@ -829,7 +876,7 @@ class CarSession(
             if (waitingForKey) {
                 if (!isKey) {
                     dev.caraalink.diagnostics.PerfStats.mirrorFramesDropped++
-                    encoder?.requestKeyFrame()
+                    requestKeyFrameThrottled()
                     return
                 }
                 waitingForKey = false
@@ -842,16 +889,27 @@ class CarSession(
                 }
                 if (pullQueue.size >= MAX_PULL_QUEUE) {
                     // Every later P-frame references this dropped one, so hold them all until a keyframe.
-                    if (!isKey) { waitingForKey = true; encoder?.requestKeyFrame(); return }
+                    if (!isKey) {
+                        waitingForKey = true
+                        requestKeyFrameThrottled()
+                        return
+                    }
                     dev.caraalink.diagnostics.PerfStats.mirrorFramesDropped += pullQueue.size
                     pullQueue.clear()
+                    // Re-attach SPS/PPS if queued frames (including initial config+frame) were flushed.
+                    configSent = false
                 }
                 pullQueue.add(data)
                 return
             }
             if (stream.backlogAgeMs() > MAX_PUSH_LAG_MS) {
-                if (!isKey) { waitingForKey = true; encoder?.requestKeyFrame(); return }
+                if (!isKey) {
+                    waitingForKey = true
+                    requestKeyFrameThrottled()
+                    return
+                }
                 stream.clearBacklog()
+                configSent = false
             }
             sendFrameLocked(stream, data)
         }
@@ -861,10 +919,13 @@ class CarSession(
         private const val TAG = "CarSession"
         private const val REASON_USER_STOP = "stopped by user"
         private const val APPSTATUS_BACKGROUND = 0x20030
-        private const val MAX_PULL_QUEUE = 2
+        private const val MAX_PULL_QUEUE = 4
         private const val ENCODER_STALL_MS = 200L
         /** A frame queued longer than this means the car fell behind: skip ahead to a fresh keyframe. */
-        private const val MAX_PUSH_LAG_MS = 150L
+        private const val MAX_PUSH_LAG_MS = 300L
+        private const val KEYFRAME_REQUEST_COOLDOWN_MS = 400L
+        private const val TRANSITION_SETTLE_KEYFRAME_MS = 240L
+        private const val MIN_MIRROR_BITRATE_BPS = 2_500_000
         private const val AA_WATCHDOG_CHECK_MS = 5_000L
         private const val AA_WATCHDOG_STALL_MS = 10_000L
         private const val AA_WATCHDOG_STARTUP_MS = 60_000L
@@ -874,6 +935,15 @@ class CarSession(
         private const val NOT_RESPONDING_RETRY_MS = 5_000L
 
         private const val LOST_SERVER_MS = 30_000L
+
+        internal fun normalizeMirrorBitRate(configBitRate: Int, fallbackKbps: Int): Int {
+            val raw = when {
+                configBitRate <= 0 -> fallbackKbps.coerceAtLeast(2_500) * 1000
+                configBitRate in 1..30_000 -> configBitRate * 1000
+                else -> configBitRate
+            }
+            return raw.coerceAtLeast(MIN_MIRROR_BITRATE_BPS)
+        }
 
         /** Automatic reopens (restarts, retries, polls) must not undo an unplug or a deliberate exit. */
         internal fun mayAutoOpenAa(released: Boolean, screen: CarScreen): Boolean =

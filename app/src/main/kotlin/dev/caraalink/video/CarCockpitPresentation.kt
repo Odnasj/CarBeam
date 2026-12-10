@@ -78,6 +78,7 @@ class CarCockpitPresentation(
     private val onExpandAaFullscreen: () -> Unit = {},
     private val initialAaBinding: CarDisplay.AaVideoBinding? = null,
     private val startOnAaTab: Boolean = false,
+    private val onScreenTransition: () -> Unit = {},
 ) : Presentation(context, display) {
 
     private enum class CockpitTab { INICIO, SPLIT, AA, WIDGETS, MOTOR, APPS }
@@ -1236,6 +1237,7 @@ class CarCockpitPresentation(
         }
         applyEditButtonStyle()
         applyTabChipStyles()
+        onScreenTransition()
     }
 
     private fun resetPaneToFullscreen(view: View) {

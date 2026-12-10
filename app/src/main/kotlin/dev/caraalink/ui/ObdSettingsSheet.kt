@@ -257,7 +257,7 @@ fun ObdSettingsSheet(
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1f).height(44.dp),
+                            modifier = Modifier.weight(1f).height(48.dp),
                         ) {
                             Text(
                                 stringResource(
@@ -275,7 +275,7 @@ fun ObdSettingsSheet(
                                 shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(1.dp, colors.cardBorder),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1f).height(44.dp),
+                                modifier = Modifier.weight(1f).height(48.dp),
                             ) {
                                 Text(
                                     stringResource(R.string.obd_disconnect),
@@ -293,7 +293,7 @@ fun ObdSettingsSheet(
                                 configuredName = null
                                 onSaved()
                             },
-                            modifier = Modifier.height(44.dp),
+                            modifier = Modifier.height(48.dp),
                         ) {
                             Text(
                                 stringResource(R.string.obd_forget),
@@ -332,7 +332,7 @@ fun ObdSettingsSheet(
                             contentColor = if (selected) colors.accent else colors.textPrimary,
                         ),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.weight(1f).height(44.dp),
+                        modifier = Modifier.weight(1f).height(48.dp),
                     ) {
                         Text(
                             stringResource(labelRes),

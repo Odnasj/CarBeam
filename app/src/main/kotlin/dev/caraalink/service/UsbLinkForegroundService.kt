@@ -129,11 +129,17 @@ class UsbLinkForegroundService : Service() {
             Log.i(TAG, "USB_ACCESSORY_DETACHED -- holding 30s grace window for reseat")
             usbPhysicallyDetached = true
             dev.caraalink.usb.UsbAccessoryHelper.clearUserStopped()
+            dev.caraalink.usb.UsbAccessoryHelper.resetAutoPrompt()
+            // Close the old session/fd immediately so Android can cleanly re-enumerate/reopen on reseat.
+            val staleSession = session
+            session = null
+            staleSession?.stop()
             transportReconnectRunnable?.let { handler.removeCallbacks(it) }
             transportReconnectRunnable = null
             reattachPollRunnable?.let { handler.removeCallbacks(it) }
             reattachPollRunnable = null
             dev.caraalink.usb.UsbAccessoryHelper.recordUsbDrop()
+            dev.caraalink.usb.UsbAccessoryHelper.notifyPortChanged()
             if (ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
                 ConnectionStateHolder.update {
                     it.copy(phase = ConnectionPhase.RECONNECTING, lastError = "USB cable disconnected")
@@ -166,11 +172,11 @@ class UsbLinkForegroundService : Service() {
                         beginSession(reattached, fresh = false)
                         return
                     }
-                    handler.postDelayed(this, 2_000L)
+                    handler.postDelayed(this, 1_000L)
                 }
             }
             reattachPollRunnable = poll
-            handler.postDelayed(poll, 2_000L)
+            handler.postDelayed(poll, 1_000L)
         }
     }
 
@@ -283,6 +289,7 @@ class UsbLinkForegroundService : Service() {
             true
         } catch (e: SecurityException) {
             clearUsbStartPending()
+            ConnectionStateHolder.removeListener(stateListener)
             Log.w(TAG, "startForeground(connectedDevice) refused -- accessory permission likely lapsed", e)
             session?.stop()
             session = null
@@ -297,10 +304,12 @@ class UsbLinkForegroundService : Service() {
                     lastError = "No USB accessory permission",
                 )
             }
+            dev.caraalink.usb.UsbAccessoryHelper.notifyPortChanged()
             stopSelf()
             false
         } catch (e: IllegalStateException) {
             clearUsbStartPending()
+            ConnectionStateHolder.removeListener(stateListener)
             dev.caraalink.usb.UsbAccessoryHelper.markPendingRetryOnResume()
             Log.w(TAG, "startForeground(connectedDevice) blocked from current app state", e)
             session?.stop()
@@ -308,14 +317,16 @@ class UsbLinkForegroundService : Service() {
             pendingAccessory = null
             stopping = true
             isServiceRunning = false
+            // Keep phase DISCONNECTED/NONE so resume and Home polling immediately retry when foregrounded.
             ConnectionStateHolder.update {
                 it.copy(
-                    link = CarLink.CABLE,
+                    link = CarLink.NONE,
                     wireless = WirelessPhase.IDLE,
-                    phase = ConnectionPhase.ERROR,
+                    phase = ConnectionPhase.DISCONNECTED,
                     lastError = e.message ?: "Foreground start blocked",
                 )
             }
+            dev.caraalink.usb.UsbAccessoryHelper.notifyPortChanged()
             stopSelf()
             false
         }
@@ -836,7 +847,7 @@ class UsbLinkForegroundService : Service() {
         }
         transportReconnectAttempts++
         val delayMs = if (qd) QD_RECONNECT_DELAYS_MS[minOf(transportReconnectAttempts, QD_RECONNECT_DELAYS_MS.size) - 1]
-            else TRANSPORT_RECONNECT_BASE_DELAY_MS * (1L shl (transportReconnectAttempts - 1))
+            else minOf(TRANSPORT_RECONNECT_BASE_DELAY_MS * (1L shl (transportReconnectAttempts - 1)), 15_000L)
         Log.i(TAG, "scheduleTransportReconnect: attempt $transportReconnectAttempts in ${delayMs}ms")
         ConnectionStateHolder.update {
             it.copy(
@@ -849,11 +860,27 @@ class UsbLinkForegroundService : Service() {
             transportReconnectRunnable = null
             if (!stopping && !usbPhysicallyDetached) {
                 val usbManager = getSystemService(Context.USB_SERVICE) as? UsbManager
-                val liveAccessory = runCatching {
-                    usbManager?.accessoryList?.firstOrNull {
-                        it == accessory || (it.manufacturer == accessory.manufacturer && it.model == accessory.model)
-                    } ?: usbManager?.accessoryList?.firstOrNull()
-                }.getOrNull() ?: accessory
+                val accessories = runCatching { usbManager?.accessoryList?.toList().orEmpty() }.getOrDefault(emptyList())
+                val liveAccessory = accessories.firstOrNull {
+                    dev.caraalink.usb.UsbAccessoryHelper.sameAccessory(it, accessory)
+                } ?: accessories.firstOrNull()
+                if (liveAccessory == null) {
+                    Log.i(TAG, "scheduleTransportReconnect: accessory no longer listed, stopping retry")
+                    ConnectionStateHolder.update {
+                        it.copy(phase = ConnectionPhase.ERROR, lastError = "USB accessory detached")
+                    }
+                    stopSelfCleanly()
+                    return@Runnable
+                }
+                if (runCatching { usbManager?.hasPermission(liveAccessory) == true }.getOrDefault(false).not()) {
+                    Log.i(TAG, "scheduleTransportReconnect: accessory lacks permission, stopping retry")
+                    ConnectionStateHolder.update {
+                        it.copy(phase = ConnectionPhase.ERROR, lastError = "No USB accessory permission")
+                    }
+                    dev.caraalink.usb.UsbAccessoryHelper.notifyPortChanged()
+                    stopSelfCleanly()
+                    return@Runnable
+                }
                 pendingAccessory = liveAccessory
                 beginSession(liveAccessory, fresh = false)
             }
@@ -1015,7 +1042,7 @@ class UsbLinkForegroundService : Service() {
         private const val TAG = "UsbLinkForegroundService"
         private const val CHANNEL_ID = "usb_link"
         private const val NOTIFICATION_ID = 1
-        private const val MAX_TRANSPORT_RECONNECT_ATTEMPTS = 4
+        private const val MAX_TRANSPORT_RECONNECT_ATTEMPTS = 6
         private const val TRANSPORT_RECONNECT_BASE_DELAY_MS = 2_000L
         /** QDLink ignores a cable session within 6 s of the last one (Shams-eldin's Emgrand Auto, from QDLink's code). */
         private val QD_RECONNECT_DELAYS_MS = longArrayOf(6_000, 6_000, 10_000, 30_000, 60_000)
@@ -1107,7 +1134,11 @@ class UsbLinkForegroundService : Service() {
             val ctx = context.applicationContext
             val snap = ConnectionStateHolder.snapshot
             if (snap.link == CarLink.CABLE) {
-                dev.caraalink.usb.UsbAccessoryHelper.markUserStopped(null)
+                val usbManager = ctx.getSystemService(Context.USB_SERVICE) as? UsbManager
+                val firstAcc = runCatching { usbManager?.accessoryList?.firstOrNull() }.getOrNull()
+                if (firstAcc != null) {
+                    dev.caraalink.usb.UsbAccessoryHelper.markUserStopped(firstAcc)
+                }
             }
             if (snap.link == CarLink.WIRELESS || dev.caraalink.ui.isWirelessSearchingOrConnecting(snap)) {
                 markUserStoppedWireless()
@@ -1126,6 +1157,7 @@ class UsbLinkForegroundService : Service() {
                         target = null,
                     )
                 }
+                dev.caraalink.usb.UsbAccessoryHelper.notifyPortChanged()
                 return
             }
             runCatching {
@@ -1139,7 +1171,11 @@ class UsbLinkForegroundService : Service() {
         fun forceStopNotificationsAndService(context: Context) {
             val ctx = context.applicationContext
             markUserStoppedWireless()
-            dev.caraalink.usb.UsbAccessoryHelper.markUserStopped(null)
+            val usbManager = ctx.getSystemService(Context.USB_SERVICE) as? UsbManager
+            val firstAcc = runCatching { usbManager?.accessoryList?.firstOrNull() }.getOrNull()
+            if (firstAcc != null) {
+                dev.caraalink.usb.UsbAccessoryHelper.markUserStopped(firstAcc)
+            }
             clearUsbStartPending()
             val intent = Intent(ctx, UsbLinkForegroundService::class.java)
             if (isServiceRunning) {
@@ -1147,6 +1183,7 @@ class UsbLinkForegroundService : Service() {
             }
             runCatching { ctx.stopService(intent) }
             cancelStaleServiceNotifications(ctx)
+            dev.caraalink.usb.UsbAccessoryHelper.notifyPortChanged()
         }
 
         private fun cancelStaleServiceNotifications(context: Context) {

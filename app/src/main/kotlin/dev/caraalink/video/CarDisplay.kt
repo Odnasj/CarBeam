@@ -23,6 +23,7 @@ class CarDisplay(
     private val context: Context,
     private val onOpenAa: () -> Unit,
     private val onOpenCockpit: () -> Unit = {},
+    private val onScreenTransition: () -> Unit = {},
 ) {
     enum class Mode { STATUS, AA, COCKPIT, MEDIA_WEB }
 
@@ -113,6 +114,7 @@ class CarDisplay(
         val cur = presentation
         if (mode == Mode.COCKPIT && cur is CarCockpitPresentation) {
             cur.bindAaStream(binding, selectTab = selectTab)
+            onScreenTransition()
         }
     }
 
@@ -120,6 +122,7 @@ class CarDisplay(
         val cur = presentation
         if (mode == Mode.COCKPIT && cur is CarCockpitPresentation) {
             cur.showAaStatus(title, body, buttonLabel, selectTab = selectTab)
+            onScreenTransition()
         }
     }
 
@@ -128,6 +131,7 @@ class CarDisplay(
         val cur = presentation
         if (mode == Mode.COCKPIT && cur is CarCockpitPresentation) {
             cur.clearAaStream()
+            onScreenTransition()
         }
     }
 
@@ -136,6 +140,7 @@ class CarDisplay(
         videoHeight: Int,
         widthMargin: Int = 0,
         heightMargin: Int = 0,
+        hasReceivedFrames: Boolean = false,
         onSurface: (Surface?) -> Unit,
         onTouch: (pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit,
         onReturnCockpit: (() -> Unit)? = null,
@@ -145,7 +150,7 @@ class CarDisplay(
             videoHeight = videoHeight,
             widthMargin = widthMargin,
             heightMargin = heightMargin,
-            hasReceivedFrames = false,
+            hasReceivedFrames = hasReceivedFrames,
             onSurface = onSurface,
             onTouch = onTouch,
         )
@@ -197,6 +202,7 @@ class CarDisplay(
                     onExpandAaFullscreen = { cockpitOnExpandAa?.invoke() },
                     initialAaBinding = binding,
                     startOnAaTab = cockpitSelectAaOnOpen,
+                    onScreenTransition = onScreenTransition,
                 ).also {
                     cockpitSelectAaOnOpen = false
                 }
@@ -211,7 +217,10 @@ class CarDisplay(
                     mode = Mode.STATUS
                     CarStatusPresentation(context, display, screen, onOpenAa, onOpenCockpit)
                 }
-            }.also { it.show() }
+            }.also {
+                it.show()
+                onScreenTransition()
+            }
         } catch (e: Exception) {
             logger.log("presentation failed: ${e.javaClass.simpleName}: ${e.message}")
             null

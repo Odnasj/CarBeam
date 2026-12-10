@@ -322,6 +322,7 @@ class CarWebPresentation(
             typeface = jakartaTypeface
             setTextColor(palette.textSecondary)
             gravity = Gravity.CENTER
+            maxWidth = dp(360)
         }
         val errButtons = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -352,7 +353,7 @@ class CarWebPresentation(
         errButtons.addView(retryBtn, spacedMargin(right = dp(10)))
         errButtons.addView(backAppsBtn)
         errorCard.addView(errTitle)
-        errorCard.addView(errHint, LinearLayout.LayoutParams(dp(360), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        errorCard.addView(errHint, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(6)
             bottomMargin = dp(16)
         })

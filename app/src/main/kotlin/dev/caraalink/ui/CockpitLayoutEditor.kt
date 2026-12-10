@@ -413,7 +413,7 @@ private fun LayoutTabButton(
         border = BorderStroke(1.dp, if (selected) colors.accent else colors.cardBorder),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = if (selected) colors.accent else colors.cardSurface,
-            contentColor = if (selected) Color.White else colors.textPrimary,
+            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else colors.textPrimary,
         ),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         modifier = modifier.height(48.dp),

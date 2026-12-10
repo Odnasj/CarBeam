@@ -93,11 +93,12 @@ fun SubScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScop
                             .size(48.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(colors.cardSurface)
-                            .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp)),
+                            .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                            .testTag("subscreen_back_button"),
                     ) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = title,
+                            contentDescription = stringResource(R.string.action_back),
                             tint = colors.textPrimary,
                         )
                     }
@@ -215,15 +216,29 @@ fun SettingsScreen(
                 onClick = onOpenBugReport,
             )
             DashDivider()
-            SettingsRow(rememberVectorPainter(Icons.Rounded.Refresh), stringResource(R.string.settings_updates)) {
+            SettingsRow(
+                icon = rememberVectorPainter(Icons.Rounded.Refresh),
+                label = stringResource(R.string.settings_updates),
+                modifier = Modifier.testTag("settings_updates_row"),
+            ) {
                 UpdateChecker.checkNow(context, manual = true)
             }
             DashDivider()
-            SettingsRow(painterResource(R.drawable.ic_tune), stringResource(R.string.settings_advanced), onClick = onOpenAdvanced)
+            SettingsRow(
+                icon = painterResource(R.drawable.ic_tune),
+                label = stringResource(R.string.settings_advanced),
+                modifier = Modifier.testTag("settings_advanced_row"),
+                onClick = onOpenAdvanced,
+            )
         }
 
         DashGroup {
-            SettingsRow(painterResource(R.drawable.ic_help), stringResource(R.string.help), onClick = onHelp)
+            SettingsRow(
+                icon = painterResource(R.drawable.ic_help),
+                label = stringResource(R.string.help),
+                modifier = Modifier.testTag("settings_help_row"),
+                onClick = onHelp,
+            )
             DashDivider()
             SettingsRow(
                 icon = painterResource(R.drawable.ic_coffee),
@@ -233,7 +248,12 @@ fun SettingsScreen(
                 onClick = onSupport,
             )
             DashDivider()
-            SettingsRow(rememberVectorPainter(Icons.Rounded.Info), stringResource(R.string.settings_about), onClick = onAbout)
+            SettingsRow(
+                icon = rememberVectorPainter(Icons.Rounded.Info),
+                label = stringResource(R.string.settings_about),
+                modifier = Modifier.testTag("settings_about_row"),
+                onClick = onAbout,
+            )
         }
         DashGroup {
             SettingsRow(

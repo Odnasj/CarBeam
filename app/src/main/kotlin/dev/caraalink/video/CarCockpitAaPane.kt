@@ -92,6 +92,7 @@ class CarCockpitAaPane(
             textSize = 13f
             typeface = jakartaTypeface
             gravity = Gravity.CENTER
+            maxWidth = dp(400)
         }
         startBtnIcon = ImageView(context).apply {
             setImageResource(R.drawable.ic_brand_aa)
@@ -120,7 +121,7 @@ class CarCockpitAaPane(
 
         statusCard.addView(statusIconHalo, LinearLayout.LayoutParams(dp(76), dp(76)).apply { bottomMargin = dp(14) })
         statusCard.addView(statusTitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        statusCard.addView(statusBody, LinearLayout.LayoutParams(dp(400), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        statusCard.addView(statusBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(6)
             bottomMargin = dp(18)
         })

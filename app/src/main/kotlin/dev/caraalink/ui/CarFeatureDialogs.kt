@@ -160,7 +160,10 @@ fun HomeWorkNavDialog(
         textContentColor = colors.textPrimary,
         title = { Text(stringResource(R.string.nav_dialog_title), fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OutlinedTextField(
                     value = home,
                     onValueChange = { home = it },

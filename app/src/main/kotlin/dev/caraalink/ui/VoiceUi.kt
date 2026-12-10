@@ -121,7 +121,7 @@ fun VoiceFab(
         onClick = onClick,
         shape = CircleShape,
         containerColor = if (isListening) colors.danger else colors.accent,
-        contentColor = Color.White,
+        contentColor = if (isListening) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
         elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
         modifier = modifier
             .size(56.dp)
@@ -151,7 +151,7 @@ fun VoiceHeaderButton(
     val colors = CarBeamThemeTokens.colors
     val bg = if (isListening) colors.danger else colors.cardSurface
     val border = if (isListening) colors.danger else colors.cardBorder
-    val tint = if (isListening) Color.White else colors.accent
+    val tint = if (isListening) MaterialTheme.colorScheme.onError else colors.accent
     IconButton(
         onClick = onClick,
         modifier = modifier

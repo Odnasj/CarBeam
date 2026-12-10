@@ -226,7 +226,7 @@ fun NearbyCarsScreen(onBack: () -> Unit, onConnecting: () -> Unit) {
                     Text(
                         stringResource(R.string.nearby_hint),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.textSecondary,
                     )
                 }
             }
@@ -247,7 +247,8 @@ private fun NearbyRow(device: NearbyDevice, note: String, glow: Boolean, enabled
                 borderColor = if (glow) colors.accent else colors.cardBorder,
             )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(14.dp),
+            .padding(14.dp)
+            .testTag("nearby_device_${device.address}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(

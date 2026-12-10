@@ -30,7 +30,7 @@ class AaVideoSurfaceView(context: Context) : FrameLayout(context) {
     private val area = FrameLayout(context).apply { clipChildren = true }
     private val texture = TextureView(context)
     private val startingOverlay = FrameLayout(context).apply {
-        setBackgroundColor(0xCC060911.toInt())
+        setBackgroundColor(0xFF060911.toInt())
         visibility = View.GONE
     }
     private val startingLabel = TextView(context).apply {

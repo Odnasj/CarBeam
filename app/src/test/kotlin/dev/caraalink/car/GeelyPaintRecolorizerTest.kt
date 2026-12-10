@@ -124,4 +124,67 @@ class GeelyPaintRecolorizerTest {
         assertFalse(CarPaintColor.LIGHT_GRAY in forLightGray)
         assertEquals(CarPaintColor.SILVER, forLightGray.first())
     }
+
+    @Test
+    fun recolorToWhiteProducesBrightCrispWhiteAcrossShadedDoorsAndFenders() {
+        assertTrue(GeelyPaintRecolorizer.ENGINE_VERSION >= 3)
+        // Realistic studio silver car gradient: upper fender, mid door, lower shaded rocker, tire
+        val w = 10
+        val h = 10
+        val pixels = IntArray(w * h) { idx ->
+            when {
+                idx < 5 -> 0xFF121315.toInt() // dark tire
+                idx < 30 -> 0xFFD4D8DC.toInt() // bright upper panel
+                idx < 75 -> 0xFF9EA4AA.toInt() // mid vertical door
+                else -> 0xFF787E84.toInt() // lower shaded curve
+            }
+        }
+
+        GeelyPaintRecolorizer.recolorArgbPixels(
+            pixels = pixels,
+            width = w,
+            height = h,
+            baseColorArgb = CarPaintColor.SILVER.argb,
+            targetColorArgb = CarPaintColor.WHITE.argb,
+            targetIsBlack = false,
+            targetIsWhite = true,
+            baseIsNeutral = CarPaintColor.SILVER.isNeutralPaint(),
+        )
+
+        val midDoor = pixels[50]
+        val mr = (midDoor ushr 16) and 0xFF
+        val mg = (midDoor ushr 8) and 0xFF
+        val mb = midDoor and 0xFF
+        assertTrue("White mid-door should stay bright crisp white ($mr,$mg,$mb)", mr >= 225 && mg >= 225 && mb >= 225)
+
+        val upperFender = pixels[15]
+        val ur = (upperFender ushr 16) and 0xFF
+        val ub = upperFender and 0xFF
+        assertTrue("White upper fender should approach pure white ($ur,$ub)", ur >= 242 && ub >= 242)
+
+        val tireR = (pixels[1] ushr 16) and 0xFF
+        assertTrue("Tire should stay dark ($tireR)", tireR < 35)
+    }
+
+    @Test
+    fun recolorToDarkBluePreservesRichBlueChroma() {
+        val w = 10
+        val h = 10
+        val pixels = IntArray(w * h) { 0xFFB8BEC4.toInt() }
+        GeelyPaintRecolorizer.recolorArgbPixels(
+            pixels = pixels,
+            width = w,
+            height = h,
+            baseColorArgb = CarPaintColor.LIGHT_GRAY.argb,
+            targetColorArgb = CarPaintColor.DARK_BLUE.argb,
+            targetIsBlack = false,
+            targetIsWhite = false,
+            baseIsNeutral = true,
+        )
+        val c = pixels[50]
+        val r = (c ushr 16) and 0xFF
+        val g = (c ushr 8) and 0xFF
+        val b = c and 0xFF
+        assertTrue("Dark blue should preserve clear blue chroma ($r,$g,$b)", b > r * 2 && b > g)
+    }
 }

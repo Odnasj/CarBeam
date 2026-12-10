@@ -70,13 +70,13 @@ class BluetoothAutoConnectReceiver : BroadcastReceiver() {
             return
         }
 
-        // Prefer permitted USB accessory if plugged in; otherwise start wireless to remembered car.
+        // Prefer USB accessory if plugged in; otherwise start wireless to remembered car.
         val usbPort = UsbAccessoryHelper.inspectPort(context)
-        if (usbPort.hasAccessory && usbPort.hasPermissionForFirst) {
-            if (UsbAccessoryHelper.startIfPermittedAccessoryPresent(context)) {
+        if (usbPort.hasAccessory) {
+            if (usbPort.hasPermissionForFirst && UsbAccessoryHelper.startIfPermittedAccessoryPresent(context)) {
                 maybeOpenAppUi(context, device.name ?: targetAddr)
             } else {
-                log.log("Background USB FGS blocked; posting tap-to-connect notification")
+                log.log("USB accessory present (perm=${usbPort.hasPermissionForFirst}); posting tap-to-connect notification")
                 postLaunchNotification(context, device.name ?: targetAddr)
             }
             return

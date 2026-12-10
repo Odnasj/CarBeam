@@ -89,4 +89,59 @@ class Car3DMeshTest {
         assertEquals(CarPaintColor.DARK_GRAY, CarPaintColor.fromKey("slate"))
         assertEquals(CarPaintColor.DARK_BLUE, CarPaintColor.fromKey(null))
     }
+
+    @Test
+    fun threeDShadingKeepsWhiteLuminousAndChromaticPaintsTrueToHue() {
+        val mesh = Car3DMeshFactory.getMesh(CarBodyStyle.SUV)
+        val buffers = Car3DRenderBuffers(mesh)
+
+        fun collectBodyChannelAverages(paint: CarPaintColor): Triple<Double, Double, Double> {
+            val count = Car3DProjector.projectAndShade(
+                mesh = mesh,
+                buffers = buffers,
+                width = 900f,
+                height = 520f,
+                yawDeg = 38f,
+                pitchDeg = 13f,
+                zoom = 1.0f,
+                paintArgb = paint.argb,
+                lightsOn = true,
+            )
+            var sumR = 0L; var sumG = 0L; var sumB = 0L; var n = 0
+            for (k in 0 until count) {
+                val t = buffers.visibleTris[k]
+                if (mesh.triMaterials[t] != Car3DMaterial.BODY) continue
+                val co = k * 3
+                for (v in 0..2) {
+                    val argb = buffers.outColors[co + v]
+                    sumR += (argb ushr 16) and 0xFF
+                    sumG += (argb ushr 8) and 0xFF
+                    sumB += argb and 0xFF
+                    n++
+                }
+            }
+            assertTrue("Expected visible BODY vertices", n > 30)
+            return Triple(sumR.toDouble() / n, sumG.toDouble() / n, sumB.toDouble() / n)
+        }
+
+        val (wr, wg, wb) = collectBodyChannelAverages(CarPaintColor.WHITE)
+        assertTrue("3D White body average must be crisp bright white, not gray ($wr,$wg,$wb)", wr >= 218.0 && wg >= 220.0 && wb >= 224.0)
+
+        val (br, bg, bb) = collectBodyChannelAverages(CarPaintColor.DARK_BLUE)
+        assertTrue("3D Dark Blue must stay distinctly blue ($br,$bg,$bb)", bb > br * 1.7 && bb > bg * 1.25)
+
+        val (rr, rg, rb) = collectBodyChannelAverages(CarPaintColor.RED)
+        assertTrue("3D Red must stay distinctly red ($rr,$rg,$rb)", rr > rg * 2.2 && rr > rb * 2.0)
+
+        fun luma(p: CarPaintColor): Int {
+            val r = (p.argb ushr 16) and 0xFF
+            val g = (p.argb ushr 8) and 0xFF
+            val b = p.argb and 0xFF
+            return (0.2126 * r + 0.7152 * g + 0.0722 * b).toInt()
+        }
+        assertTrue(luma(CarPaintColor.WHITE) > luma(CarPaintColor.SILVER))
+        assertTrue(luma(CarPaintColor.SILVER) > luma(CarPaintColor.LIGHT_GRAY))
+        assertTrue(luma(CarPaintColor.LIGHT_GRAY) > luma(CarPaintColor.DARK_GRAY))
+        assertTrue(luma(CarPaintColor.DARK_GRAY) > luma(CarPaintColor.BLACK))
+    }
 }

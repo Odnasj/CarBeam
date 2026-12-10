@@ -464,19 +464,27 @@ fun QuickDiagnosticsModuleCard(
                 }
                 Box(
                     Modifier
-                        .size(32.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(colors.canvas)
                         .clickable(onClick = onOpenBugReport)
                         .testTag("module_diagnostics_report_btn"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_bug_report),
-                        contentDescription = stringResource(R.string.diagnostics_report_bug),
-                        tint = colors.accent,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.canvas)
+                            .border(1.dp, colors.cardBorder, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_bug_report),
+                            contentDescription = stringResource(R.string.diagnostics_report_bug),
+                            tint = colors.accent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
             Column {

@@ -18,6 +18,9 @@ import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.ConnectionPhase
 import dev.caraalink.connection.ConnectionStateHolder
 import dev.caraalink.service.UsbLinkForegroundService
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -59,6 +62,7 @@ object UsbAccessoryHelper {
 
     private const val TAG = "UsbAccessoryHelper"
     private const val ACTION_USB_PERMISSION = "dev.caraalink.usb.ACTION_USB_PERMISSION"
+    const val ACTION_USB_STATE = "android.hardware.usb.action.USB_STATE"
 
     private val RIVAL_USB_PACKAGES = listOf(
         "com.carbit.carlink",
@@ -75,6 +79,13 @@ object UsbAccessoryHelper {
     private val usbDrops = AtomicInteger(0)
     private val pendingRetryOnResume = AtomicBoolean(false)
     private val userStoppedAccessoryKey = AtomicReference<String?>(null)
+    private val autoPromptedAccessoryKey = AtomicReference<String?>(null)
+    private val _portChangeVersion = MutableStateFlow(0)
+    val portChangeVersion: StateFlow<Int> = _portChangeVersion.asStateFlow()
+
+    fun notifyPortChanged() {
+        _portChangeVersion.value = _portChangeVersion.value + 1
+    }
 
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -85,6 +96,7 @@ object UsbAccessoryHelper {
             Log.i(TAG, "USB permission result granted=$granted accessory=${accessory?.manufacturer}/${accessory?.model}")
             if (granted && accessory != null) {
                 clearUserStopped()
+                autoPromptedAccessoryKey.set(null)
                 if (!startUsbSession(context, accessory, forceRestart = false)) {
                     // Android 12-14 can block FGS starts from a BroadcastReceiver while UsbPermissionActivity
                     // is dismissing; flag it so MainActivity.onResume() connects immediately upon return.
@@ -105,6 +117,7 @@ object UsbAccessoryHelper {
                     }
                 }
             }
+            notifyPortChanged()
         }
     }
 
@@ -123,32 +136,56 @@ object UsbAccessoryHelper {
     }
 
     fun markUserStopped(accessory: UsbAccessory?) {
-        userStoppedAccessoryKey.set(accessory?.let(::accessoryKey) ?: "__stopped__")
+        if (accessory != null) {
+            userStoppedAccessoryKey.set(accessoryKey(accessory))
+        } else {
+            // Do not globally block future USB accessories if no accessory is currently known;
+            // only keep any specific accessory already marked.
+            userStoppedAccessoryKey.compareAndSet(null, null)
+        }
     }
 
     fun clearUserStopped() {
         userStoppedAccessoryKey.set(null)
     }
 
+    fun resetAutoPrompt() {
+        autoPromptedAccessoryKey.set(null)
+    }
+
     fun isUserStoppedForAccessory(accessory: UsbAccessory?): Boolean {
         val stoppedKey = userStoppedAccessoryKey.get() ?: return false
-        if (stoppedKey == "__stopped__") return true
         return accessory != null && accessoryKey(accessory) == stoppedKey
     }
+
+    internal fun shouldAutoPromptPermission(
+        hasAccessory: Boolean,
+        hasPermission: Boolean,
+        accessoryKey: String?,
+        lastPromptedKey: String?,
+        userStopped: Boolean,
+        carConnected: Boolean,
+    ): Boolean =
+        hasAccessory &&
+            !hasPermission &&
+            !userStopped &&
+            !carConnected &&
+            !accessoryKey.isNullOrEmpty() &&
+            accessoryKey != lastPromptedKey
 
     fun sameAccessory(a: UsbAccessory?, b: UsbAccessory?): Boolean {
         if (a == null || b == null) return false
         if (a == b) return true
-        val mfgA = a.manufacturer?.trim().orEmpty()
-        val mfgB = b.manufacturer?.trim().orEmpty()
-        val modA = a.model?.trim().orEmpty()
-        val modB = b.model?.trim().orEmpty()
+        val mfgA = a.manufacturer.trim()
+        val mfgB = b.manufacturer.trim()
+        val modA = a.model.trim()
+        val modB = b.model.trim()
         return mfgA.isNotEmpty() && modA.isNotEmpty() && mfgA == mfgB && modA == modB
     }
 
     private fun accessoryKey(accessory: UsbAccessory): String {
         val serial = runCatching { accessory.serial }.getOrNull().orEmpty()
-        return "${accessory.manufacturer.orEmpty()}|${accessory.model.orEmpty()}|$serial"
+        return "${accessory.manufacturer}|${accessory.model}|$serial"
     }
 
     fun isUsbPowerConnected(context: Context): Boolean = runCatching {
@@ -183,6 +220,24 @@ object UsbAccessoryHelper {
         val accessories = runCatching { usbManager?.accessoryList?.toList().orEmpty() }.getOrDefault(emptyList())
         if (accessories.isEmpty()) {
             clearUserStopped()
+            autoPromptedAccessoryKey.set(null)
+            val snap = ConnectionStateHolder.snapshot
+            if (snap.link == CarLink.CABLE &&
+                snap.phase == ConnectionPhase.ERROR &&
+                !UsbLinkForegroundService.isUsbSessionActiveOrStarting()
+            ) {
+                ConnectionStateHolder.update { current ->
+                    if (current.link == CarLink.CABLE && current.phase == ConnectionPhase.ERROR) {
+                        current.copy(
+                            link = CarLink.NONE,
+                            phase = ConnectionPhase.DISCONNECTED,
+                            lastError = null,
+                        )
+                    } else {
+                        current
+                    }
+                }
+            }
         }
         val deviceList = runCatching { usbManager?.deviceList?.values?.toList().orEmpty() }.getOrDefault(emptyList())
         val hostSummary = deviceList
@@ -210,6 +265,86 @@ object UsbAccessoryHelper {
     }
 
     /**
+     * Automatically prompts for USB accessory permission once per physical attachment when the
+     * app is open in the foreground and an unpermitted accessory is discovered.
+     */
+    fun autoRequestPermissionIfNeeded(context: Context, accessory: UsbAccessory?): Boolean {
+        val target = accessory ?: return false
+        val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return false
+        val hasPerm = runCatching { usbManager.hasPermission(target) }.getOrDefault(false)
+        val key = accessoryKey(target)
+        val snap = ConnectionStateHolder.snapshot
+        val carConnected = snap.phase == ConnectionPhase.ATTACHED ||
+            snap.phase == ConnectionPhase.STREAMING ||
+            snap.phase == ConnectionPhase.RECONNECTING
+        val currentPrompted = autoPromptedAccessoryKey.get()
+        val shouldPrompt = shouldAutoPromptPermission(
+            hasAccessory = true,
+            hasPermission = hasPerm,
+            accessoryKey = key,
+            lastPromptedKey = currentPrompted,
+            userStopped = isUserStoppedForAccessory(target),
+            carConnected = carConnected,
+        )
+        if (!shouldPrompt) return false
+        if (!autoPromptedAccessoryKey.compareAndSet(currentPrompted, key)) return false
+        val requested = requestAccessoryPermission(context, usbManager, target)
+        if (!requested) {
+            autoPromptedAccessoryKey.compareAndSet(key, null)
+        }
+        return requested
+    }
+
+    /**
+     * Handles live USB attach/detach/USB_STATE broadcasts while the UI is active so CarBeam
+     * reacts immediately even when the OS did not deliver a new launch intent to MainActivity.
+     */
+    fun onLiveUsbBroadcast(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        Log.i(TAG, "Live USB broadcast: action=$action")
+        when (action) {
+            UsbManager.ACTION_USB_ACCESSORY_DETACHED -> {
+                clearUserStopped()
+                resetAutoPrompt()
+                notifyPortChanged()
+                return
+            }
+            UsbManager.ACTION_USB_ACCESSORY_ATTACHED -> {
+                clearUserStopped()
+                resetAutoPrompt()
+                val attached = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)
+                    ?: (context.getSystemService(Context.USB_SERVICE) as? UsbManager)?.accessoryList?.firstOrNull()
+                if (attached != null) {
+                    val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager
+                    if (runCatching { usbManager?.hasPermission(attached) == true }.getOrDefault(false)) {
+                        startUsbSession(context, attached, forceRestart = false)
+                    } else {
+                        autoRequestPermissionIfNeeded(context, attached)
+                    }
+                }
+                notifyPortChanged()
+                return
+            }
+            UsbManager.ACTION_USB_DEVICE_ATTACHED,
+            UsbManager.ACTION_USB_DEVICE_DETACHED,
+            ACTION_USB_STATE -> {
+                val status = inspectPort(context)
+                val first = status.firstAccessory
+                if (first != null && !isUserStoppedForAccessory(first)) {
+                    if (status.hasPermissionForFirst) {
+                        if (!UsbLinkForegroundService.isUsbSessionActiveOrStarting()) {
+                            startUsbSession(context, first, forceRestart = false)
+                        }
+                    } else {
+                        autoRequestPermissionIfNeeded(context, first)
+                    }
+                }
+                notifyPortChanged()
+            }
+        }
+    }
+
+    /**
      * Checks whether a USB accessory is already attached and starts the USB session if permission
      * is granted, or requests permission from the user when needed.
      */
@@ -233,20 +368,35 @@ object UsbAccessoryHelper {
             }
         }
 
-        ensurePermissionReceiver(context.applicationContext)
-        val permIntent = Intent(ACTION_USB_PERMISSION).setPackage(context.packageName)
+        autoPromptedAccessoryKey.set(accessoryKey(target))
+        return if (requestAccessoryPermission(context, usbManager, target)) {
+            UsbConnectResult.PermissionRequested(target)
+        } else {
+            UsbConnectResult.Failed(target, "requestPermission failed")
+        }
+    }
+
+    private fun requestAccessoryPermission(
+        context: Context,
+        usbManager: UsbManager,
+        target: UsbAccessory,
+    ): Boolean {
+        val appCtx = context.applicationContext
+        ensurePermissionReceiver(appCtx)
+        val permIntent = Intent(ACTION_USB_PERMISSION).setPackage(appCtx.packageName)
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         } else {
             PendingIntent.FLAG_UPDATE_CURRENT
         }
-        val pi = PendingIntent.getBroadcast(context.applicationContext, 0, permIntent, flags)
+        val pi = PendingIntent.getBroadcast(appCtx, 0, permIntent, flags)
         return runCatching {
             usbManager.requestPermission(target, pi)
-            UsbConnectResult.PermissionRequested(target)
+            notifyPortChanged()
+            true
         }.getOrElse { err ->
             Log.w(TAG, "requestPermission failed (${err.javaClass.simpleName}): ${err.message}")
-            UsbConnectResult.Failed(target, err.message ?: err.javaClass.simpleName)
+            false
         }
     }
 
@@ -279,14 +429,13 @@ object UsbAccessoryHelper {
             UsbLinkForegroundService.clearUsbStartPending()
             Log.w(TAG, "Unable to start USB foreground service (${err.javaClass.simpleName}): ${err.message}")
             pendingRetryOnResume.set(true)
-            ConnectionStateHolder.update { snap ->
-                if (snap.link == CarLink.WIRELESS && snap.phase != ConnectionPhase.DISCONNECTED) {
-                    snap
-                } else {
-                    snap.copy(
-                        link = CarLink.CABLE,
+            val snap = ConnectionStateHolder.snapshot
+            if (snap.link != CarLink.WIRELESS || snap.phase == ConnectionPhase.DISCONNECTED) {
+                ConnectionStateHolder.update {
+                    it.copy(
+                        link = CarLink.NONE,
                         wireless = dev.caraalink.connection.WirelessPhase.IDLE,
-                        phase = ConnectionPhase.ERROR,
+                        phase = ConnectionPhase.DISCONNECTED,
                         lastError = err.message ?: err.javaClass.simpleName,
                     )
                 }

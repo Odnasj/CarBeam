@@ -250,7 +250,7 @@ fun StreamingHubCard(
                     ),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = if (mediaState.mode == CarDisplay.Mode.COCKPIT) colors.accent else colors.cardSurface,
-                        contentColor = if (mediaState.mode == CarDisplay.Mode.COCKPIT) Color.White else colors.textPrimary,
+                        contentColor = if (mediaState.mode == CarDisplay.Mode.COCKPIT) MaterialTheme.colorScheme.onPrimary else colors.textPrimary,
                     ),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier
@@ -276,7 +276,7 @@ fun StreamingHubCard(
                     ),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = if (mediaState.mode == CarDisplay.Mode.AA) colors.accent else colors.cardSurface,
-                        contentColor = if (mediaState.mode == CarDisplay.Mode.AA) Color.White else colors.textPrimary,
+                        contentColor = if (mediaState.mode == CarDisplay.Mode.AA) MaterialTheme.colorScheme.onPrimary else colors.textPrimary,
                     ),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier

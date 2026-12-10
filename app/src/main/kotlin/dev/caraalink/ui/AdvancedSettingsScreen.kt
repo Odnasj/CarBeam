@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
@@ -398,122 +400,122 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
                         modifier = Modifier.testTag("adv_obd_row"),
                     )
                     DashDivider()
-            val themeTitle = stringResource(R.string.settings_day_night_title)
-            ChoiceRow(
-                title = themeTitle,
-                valueLabel = themeOpts.firstOrNull { it.value == appearancePrefs.dayNightOverride.key }?.label ?: appearancePrefs.dayNightOverride.key,
-                onClick = { picker = ActivePicker.Choice("day_night_mode", themeTitle, themeOpts, appearancePrefs.dayNightOverride.key, false) },
-                modifier = Modifier.testTag("adv_theme_row"),
-            )
-            DashDivider()
-            val cockpitThemeTitle = stringResource(R.string.cockpit_studio_title)
-            ChoiceRow(
-                title = cockpitThemeTitle,
-                valueLabel = "${stringResource(appearancePrefs.shellStyle.labelRes)} · ${stringResource(appearancePrefs.nightTheme.labelRes)}",
-                onClick = { showAppearanceStudio = true },
-                modifier = Modifier.testTag("adv_cockpit_theme_row"),
-            )
-            DashDivider()
-            val unitLabel = stringResource(if (speedUnit == AppSettings.SpeedUnit.MPH) R.string.cockpit_speed_unit_mph else R.string.cockpit_speed_unit_kmh)
-            val speedUnitTitle = stringResource(R.string.settings_speed_unit_title)
-            ChoiceRow(
-                title = speedUnitTitle,
-                valueLabel = unitLabel,
-                onClick = {
-                    val cur = if (speedUnit == AppSettings.SpeedUnit.MPH) "mph" else "kmh"
-                    picker = ActivePicker.Choice("speed_unit", speedUnitTitle, speedUnitOpts, cur, false)
-                },
-            )
-            DashDivider()
-            val speedAlertTitle = stringResource(R.string.settings_speed_alert_title)
-            ChoiceRow(
-                title = speedAlertTitle,
-                valueLabel = if (speedAlert <= 0) stringResource(R.string.settings_speed_alert_off) else stringResource(R.string.settings_speed_alert_val, speedAlert, unitLabel),
-                onClick = { picker = ActivePicker.Number("speed_alert_limit", speedAlertTitle, speedAlert.toString(), false) },
-            )
-            DashDivider()
-            ChoiceRow(
-                title = stringResource(R.string.cockpit_layout_title),
-                valueLabel = stringResource(R.string.cockpit_edit_layout),
-                onClick = { showLayoutEditor = true },
-                modifier = Modifier.testTag("adv_layout_editor_row"),
-            )
-            DashDivider()
-            ChoiceRow(
-                title = stringResource(R.string.overscan_open),
-                valueLabel = if (overscan.hasAny) "${overscan.top}/${overscan.right}/${overscan.bottom}/${overscan.left} px" else "0 px",
-                onClick = { showOverscanDialog = true },
-            )
-            DashDivider()
-            ChoiceRow(
-                title = stringResource(R.string.settings_home_work_title),
-                valueLabel = if (homeDest.isNotBlank() || workDest.isNotBlank()) {
-                    stringResource(
-                        R.string.settings_home_work_desc,
-                        homeDest.ifBlank { stringResource(R.string.common_unset) },
-                        workDest.ifBlank { stringResource(R.string.common_unset) },
+                    val themeTitle = stringResource(R.string.settings_day_night_title)
+                    ChoiceRow(
+                        title = themeTitle,
+                        valueLabel = themeOpts.firstOrNull { it.value == appearancePrefs.dayNightOverride.key }?.label ?: appearancePrefs.dayNightOverride.key,
+                        onClick = { picker = ActivePicker.Choice("day_night_mode", themeTitle, themeOpts, appearancePrefs.dayNightOverride.key, false) },
+                        modifier = Modifier.testTag("adv_theme_row"),
                     )
-                } else {
-                    stringResource(R.string.settings_home_work_unset)
-                },
-                onClick = { showHomeWorkDialog = true },
-            )
-            DashDivider()
-            ChoiceRow(
-                title = stringResource(R.string.bt_auto_title),
-                valueLabel = if (btAutoName != null) stringResource(R.string.bt_auto_desc_set, btAutoName) else stringResource(R.string.bt_auto_desc_none),
-                onClick = { showBtAutoDialog = true },
-            )
-            DashDivider()
-            ChoiceRow(
-                title = stringResource(R.string.profiles_title),
-                valueLabel = activeProfile.ifBlank { stringResource(R.string.profiles_default) },
-                onClick = { showProfilesSheet = true },
-            )
-            DashDivider()
-            SwitchRow(
-                title = stringResource(R.string.adv_downscale_720p),
-                subtitle = stringResource(R.string.adv_downscale_720p_desc),
-                checked = downscale720,
-                onCheckedChange = { putBool("video_downscale_720p", it, true) },
-            )
-            DashDivider()
-            val fillTitle = stringResource(R.string.adv_fill_mode)
-            ChoiceRow(
-                title = fillTitle,
-                valueLabel = fillOpts.firstOrNull { it.value == fillMode }?.label ?: fillMode,
-                onClick = { picker = ActivePicker.Choice("aa_fill_mode", fillTitle, fillOpts, fillMode, false) },
-            )
-            DashDivider()
-            val routeTitle = stringResource(R.string.adv_audio_route)
-            ChoiceRow(
-                title = routeTitle,
-                valueLabel = routeOpts.firstOrNull { it.value == audioRoute }?.label ?: audioRoute,
-                onClick = { picker = ActivePicker.Choice("aa_audio_route", routeTitle, routeOpts, audioRoute, false) },
-            )
-            DashDivider()
-            val distUnit = if (speedUnit == AppSettings.SpeedUnit.MPH) "mi" else "km"
-            val distVal = if (speedUnit == AppSettings.SpeedUnit.MPH) {
-                telemetryState.tripDistanceKm * 0.621371
-            } else {
-                telemetryState.tripDistanceKm
-            }
-            ChoiceRow(
-                title = resetTripTitle,
-                valueLabel = String.format(java.util.Locale.US, "%.1f %s", distVal, distUnit),
-                onClick = {
-                    CockpitTelemetryMonitor.resetTrip(context)
-                    Toast.makeText(context, R.string.adv_trip_reset_done, Toast.LENGTH_SHORT).show()
-                },
-            )
-            DashDivider()
-            SwitchRow(
-                title = stringResource(R.string.adv_auto_crop),
-                subtitle = stringResource(R.string.adv_auto_crop_desc),
-                checked = autoCrop,
-                onCheckedChange = { putBool("aa_auto_crop", it, true) },
-            )
-        }
+                    DashDivider()
+                    val cockpitThemeTitle = stringResource(R.string.cockpit_studio_title)
+                    ChoiceRow(
+                        title = cockpitThemeTitle,
+                        valueLabel = "${stringResource(appearancePrefs.shellStyle.labelRes)} · ${stringResource(appearancePrefs.nightTheme.labelRes)}",
+                        onClick = { showAppearanceStudio = true },
+                        modifier = Modifier.testTag("adv_cockpit_theme_row"),
+                    )
+                    DashDivider()
+                    val unitLabel = stringResource(if (speedUnit == AppSettings.SpeedUnit.MPH) R.string.cockpit_speed_unit_mph else R.string.cockpit_speed_unit_kmh)
+                    val speedUnitTitle = stringResource(R.string.settings_speed_unit_title)
+                    ChoiceRow(
+                        title = speedUnitTitle,
+                        valueLabel = unitLabel,
+                        onClick = {
+                            val cur = if (speedUnit == AppSettings.SpeedUnit.MPH) "mph" else "kmh"
+                            picker = ActivePicker.Choice("speed_unit", speedUnitTitle, speedUnitOpts, cur, false)
+                        },
+                    )
+                    DashDivider()
+                    val speedAlertTitle = stringResource(R.string.settings_speed_alert_title)
+                    ChoiceRow(
+                        title = speedAlertTitle,
+                        valueLabel = if (speedAlert <= 0) stringResource(R.string.settings_speed_alert_off) else stringResource(R.string.settings_speed_alert_val, speedAlert, unitLabel),
+                        onClick = { picker = ActivePicker.Number("speed_alert_limit", speedAlertTitle, speedAlert.toString(), false) },
+                    )
+                    DashDivider()
+                    ChoiceRow(
+                        title = stringResource(R.string.cockpit_layout_title),
+                        valueLabel = stringResource(R.string.cockpit_edit_layout),
+                        onClick = { showLayoutEditor = true },
+                        modifier = Modifier.testTag("adv_layout_editor_row"),
+                    )
+                    DashDivider()
+                    ChoiceRow(
+                        title = stringResource(R.string.overscan_open),
+                        valueLabel = if (overscan.hasAny) "${overscan.top}/${overscan.right}/${overscan.bottom}/${overscan.left} px" else "0 px",
+                        onClick = { showOverscanDialog = true },
+                    )
+                    DashDivider()
+                    ChoiceRow(
+                        title = stringResource(R.string.settings_home_work_title),
+                        valueLabel = if (homeDest.isNotBlank() || workDest.isNotBlank()) {
+                            stringResource(
+                                R.string.settings_home_work_desc,
+                                homeDest.ifBlank { stringResource(R.string.common_unset) },
+                                workDest.ifBlank { stringResource(R.string.common_unset) },
+                            )
+                        } else {
+                            stringResource(R.string.settings_home_work_unset)
+                        },
+                        onClick = { showHomeWorkDialog = true },
+                    )
+                    DashDivider()
+                    ChoiceRow(
+                        title = stringResource(R.string.bt_auto_title),
+                        valueLabel = if (btAutoName != null) stringResource(R.string.bt_auto_desc_set, btAutoName) else stringResource(R.string.bt_auto_desc_none),
+                        onClick = { showBtAutoDialog = true },
+                    )
+                    DashDivider()
+                    ChoiceRow(
+                        title = stringResource(R.string.profiles_title),
+                        valueLabel = activeProfile.ifBlank { stringResource(R.string.profiles_default) },
+                        onClick = { showProfilesSheet = true },
+                    )
+                    DashDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.adv_downscale_720p),
+                        subtitle = stringResource(R.string.adv_downscale_720p_desc),
+                        checked = downscale720,
+                        onCheckedChange = { putBool("video_downscale_720p", it, true) },
+                    )
+                    DashDivider()
+                    val fillTitle = stringResource(R.string.adv_fill_mode)
+                    ChoiceRow(
+                        title = fillTitle,
+                        valueLabel = fillOpts.firstOrNull { it.value == fillMode }?.label ?: fillMode,
+                        onClick = { picker = ActivePicker.Choice("aa_fill_mode", fillTitle, fillOpts, fillMode, false) },
+                    )
+                    DashDivider()
+                    val routeTitle = stringResource(R.string.adv_audio_route)
+                    ChoiceRow(
+                        title = routeTitle,
+                        valueLabel = routeOpts.firstOrNull { it.value == audioRoute }?.label ?: audioRoute,
+                        onClick = { picker = ActivePicker.Choice("aa_audio_route", routeTitle, routeOpts, audioRoute, false) },
+                    )
+                    DashDivider()
+                    val distUnit = if (speedUnit == AppSettings.SpeedUnit.MPH) "mi" else "km"
+                    val distVal = if (speedUnit == AppSettings.SpeedUnit.MPH) {
+                        telemetryState.tripDistanceKm * 0.621371
+                    } else {
+                        telemetryState.tripDistanceKm
+                    }
+                    ChoiceRow(
+                        title = resetTripTitle,
+                        valueLabel = String.format(java.util.Locale.US, "%.1f %s", distVal, distUnit),
+                        onClick = {
+                            CockpitTelemetryMonitor.resetTrip(context)
+                            Toast.makeText(context, R.string.adv_trip_reset_done, Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                    DashDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.adv_auto_crop),
+                        subtitle = stringResource(R.string.adv_auto_crop_desc),
+                        checked = autoCrop,
+                        onCheckedChange = { putBool("aa_auto_crop", it, true) },
+                    )
+                }
             }
         }
 
@@ -657,7 +659,7 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
                 textContentColor = colors.textPrimary,
                 title = { Text(current.title, fontWeight = FontWeight.Bold) },
                 text = {
-                    Column {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
                         for (opt in current.options) {
                             Row(
                                 Modifier

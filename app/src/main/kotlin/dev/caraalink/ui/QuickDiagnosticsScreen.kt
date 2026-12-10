@@ -12,7 +12,6 @@ import android.media.MediaRecorder
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
-import android.os.PowerManager
 import android.provider.Settings
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -43,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -123,7 +123,8 @@ fun QuickDiagnosticsScreen(
     val keepAlive = remember(checkNonce) { dev.caraalink.diagnostics.BackgroundKeepAliveHelper.inspect(context) }
     val batteryOk = keepAlive.batteryUnrestricted
     val aaInstalled = remember(checkNonce) { isAndroidAutoInstalled(context) }
-    val usbPort = remember(checkNonce) { dev.caraalink.usb.UsbAccessoryHelper.inspectPort(context) }
+    val usbPortVersion by dev.caraalink.usb.UsbAccessoryHelper.portChangeVersion.collectAsStateWithLifecycle()
+    val usbPort = remember(checkNonce, usbPortVersion) { dev.caraalink.usb.UsbAccessoryHelper.inspectPort(context) }
     val audioRoute = remember(checkNonce) {
         dev.caraalink.audio.CarAudioRouter.refresh(context)
         dev.caraalink.audio.CarAudioRouter.state.value
@@ -528,7 +529,12 @@ private fun DiagnosticCheckCard(
         if (actionLabel != null) {
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onAction) {
+                TextButton(
+                    onClick = onAction,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("diagnostic_action_$title"),
+                ) {
                     Text(actionLabel, color = colors.accent, fontWeight = FontWeight.Bold)
                 }
             }
@@ -547,11 +553,6 @@ private fun isWifiEnabled(context: Context): Boolean = runCatching {
     val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
     wifi?.isWifiEnabled == true
 }.getOrDefault(false)
-
-private fun isBatteryUnrestricted(context: Context): Boolean = runCatching {
-    val pm = context.getSystemService(PowerManager::class.java)
-    pm?.isIgnoringBatteryOptimizations(context.packageName) == true
-}.getOrDefault(true)
 
 private fun isAndroidAutoInstalled(context: Context): Boolean = runCatching {
     context.packageManager.getPackageInfo("com.google.android.projection.gearhead", 0) != null

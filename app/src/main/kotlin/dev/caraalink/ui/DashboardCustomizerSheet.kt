@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
@@ -95,6 +96,7 @@ fun DashboardCustomizerSheet(
                     Row(
                         Modifier
                             .weight(1f)
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (selected) colors.accent else colors.canvas)
                             .border(1.dp, if (selected) colors.accent else colors.cardBorder, RoundedCornerShape(14.dp))
@@ -106,7 +108,7 @@ fun DashboardCustomizerSheet(
                         Text(
                             label,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) Color.White else colors.textPrimary,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -123,6 +125,7 @@ fun DashboardCustomizerSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     config.moduleOrder.forEachIndexed { idx, module ->
                         val enabled = module in config.enabledModules
+                        val moduleTitle = moduleLabel(module)
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -133,7 +136,7 @@ fun DashboardCustomizerSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                moduleLabel(module),
+                                moduleTitle,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.textPrimary,
@@ -148,7 +151,7 @@ fun DashboardCustomizerSheet(
                             ) {
                                 Icon(
                                     Icons.Rounded.KeyboardArrowUp,
-                                    contentDescription = null,
+                                    contentDescription = "${stringResource(R.string.action_move_up)}: $moduleTitle",
                                     tint = if (idx > 0) colors.accent else colors.textSecondary.copy(alpha = 0.35f),
                                 )
                             }
@@ -159,7 +162,7 @@ fun DashboardCustomizerSheet(
                             ) {
                                 Icon(
                                     Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = null,
+                                    contentDescription = "${stringResource(R.string.action_move_down)}: $moduleTitle",
                                     tint = if (idx < config.moduleOrder.lastIndex) colors.accent else colors.textSecondary.copy(alpha = 0.35f),
                                 )
                             }
@@ -167,7 +170,7 @@ fun DashboardCustomizerSheet(
                                 checked = enabled,
                                 onCheckedChange = { onUpdateConfig(config.toggleModule(module, it)) },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
+                                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                                     checkedTrackColor = colors.accent,
                                 ),
                             )

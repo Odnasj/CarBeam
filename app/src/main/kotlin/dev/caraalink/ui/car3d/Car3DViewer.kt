@@ -95,8 +95,9 @@ internal object Car3DProjector {
     private const val CAR_CENTER_Y = 0.62f
     private const val CAMERA_DIST = 7.6f
 
-    // Key upper-front-left studio softbox + opposite cool rim light
-    private val KEY_L = Vec3(-0.52f, 0.74f, -0.43f).normalized()
+    // Key upper-front-left softbox + opposite studio fill + rear rim light
+    private val KEY_L = Vec3(-0.46f, 0.76f, -0.45f).normalized()
+    private val FILL_L = Vec3(0.58f, 0.36f, -0.73f).normalized()
     private val RIM_L = Vec3(0.62f, 0.44f, 0.65f).normalized()
     private val HALF_KEY = Vec3(KEY_L.x, KEY_L.y, KEY_L.z - 1f).normalized()
 
@@ -303,29 +304,36 @@ internal object Car3DProjector {
             return if (lightsOn) 0xFFFF3355.toInt() else 0xFF7F1D2E.toInt()
         }
 
+        val isWhiteBody = mat == Car3DMaterial.BODY &&
+            ((paintArgb ushr 16) and 0xFF) >= 235 &&
+            ((paintArgb ushr 8) and 0xFF) >= 235 &&
+            (paintArgb and 0xFF) >= 235
+
         val (baseR, baseG, baseB, specStrength, specPower, envStrength) = when (mat) {
             Car3DMaterial.BODY -> {
-                val r = ((paintArgb shr 16) and 0xFF) / 255f
-                val g = ((paintArgb shr 8) and 0xFF) / 255f
+                val r = ((paintArgb ushr 16) and 0xFF) / 255f
+                val g = ((paintArgb ushr 8) and 0xFF) / 255f
                 val b = (paintArgb and 0xFF) / 255f
                 val lum = 0.2126f * r + 0.7152f * g + 0.0722f * b
                 when {
-                    lum < 0.22f -> MaterialShading(r, g, b, 0.74f, 38f, 0.54f)
-                    lum > 0.72f -> MaterialShading(r * 0.88f, g * 0.88f, b * 0.88f, 0.48f, 34f, 0.34f)
-                    else -> MaterialShading(r, g, b, 0.60f, 34f, 0.44f)
+                    isWhiteBody -> MaterialShading(r, g, b, 0.34f, 32f, 0.14f)
+                    lum >= 0.55f -> MaterialShading(r, g, b, 0.60f, 38f, 0.24f)
+                    lum < 0.20f -> MaterialShading(r, g, b, 0.78f, 42f, 0.32f)
+                    else -> MaterialShading(r, g, b, 0.64f, 36f, 0.22f)
                 }
             }
-            Car3DMaterial.ROOF_GLASS -> MaterialShading(0.08f, 0.12f, 0.19f, 0.85f, 48f, 0.55f)
-            Car3DMaterial.SIDE_GLASS -> MaterialShading(0.10f, 0.15f, 0.23f, 0.80f, 44f, 0.50f)
-            Car3DMaterial.TRIM_DARK -> MaterialShading(0.11f, 0.14f, 0.19f, 0.18f, 16f, 0.12f)
-            Car3DMaterial.TIRE -> MaterialShading(0.10f, 0.11f, 0.14f, 0.10f, 10f, 0.06f)
-            Car3DMaterial.RIM -> MaterialShading(0.76f, 0.81f, 0.87f, 0.75f, 40f, 0.35f)
+            Car3DMaterial.ROOF_GLASS -> MaterialShading(0.08f, 0.12f, 0.19f, 0.85f, 48f, 0.52f)
+            Car3DMaterial.SIDE_GLASS -> MaterialShading(0.10f, 0.15f, 0.23f, 0.80f, 44f, 0.48f)
+            Car3DMaterial.TRIM_DARK -> MaterialShading(0.11f, 0.14f, 0.19f, 0.18f, 16f, 0.10f)
+            Car3DMaterial.TIRE -> MaterialShading(0.10f, 0.11f, 0.14f, 0.10f, 10f, 0.05f)
+            Car3DMaterial.RIM -> MaterialShading(0.80f, 0.84f, 0.89f, 0.75f, 40f, 0.30f)
             Car3DMaterial.CALIPER -> MaterialShading(0.16f, 0.48f, 0.96f, 0.45f, 24f, 0.15f)
             Car3DMaterial.BED_LINER -> MaterialShading(0.13f, 0.15f, 0.19f, 0.12f, 12f, 0.08f)
             else -> MaterialShading(0.8f, 0.85f, 0.9f, 0.3f, 16f, 0.2f)
         }
 
         val diffKey = max(0f, nx * KEY_L.x + ny * KEY_L.y + nz * KEY_L.z)
+        val diffFill = max(0f, nx * FILL_L.x + ny * FILL_L.y + nz * FILL_L.z)
         val diffRim = max(0f, nx * RIM_L.x + ny * RIM_L.y + nz * RIM_L.z)
         val hemi = 0.5f + 0.5f * ny // Sky vs ground ambient
 
@@ -335,25 +343,48 @@ internal object Car3DProjector {
         val refY = 2f * (-nz) * ny
         // Studio sky reflection band (classic automotive light-tunnel reflection)
         val envBand = when {
-            refY > 0.18f -> 0.92f
-            refY > -0.05f -> 0.52f
-            else -> 0.14f
+            refY > 0.18f -> 0.95f
+            refY > -0.05f -> if (isWhiteBody) 0.82f else 0.58f
+            else -> if (isWhiteBody) 0.66f else 0.24f
         }
 
         val ndoth = max(0f, nx * HALF_KEY.x + ny * HALF_KEY.y + nz * HALF_KEY.z)
         val spec = specStrength * ndoth.pow(specPower)
 
-        val ambient = 0.24f + 0.24f * hemi
-        val lit = ambient + 0.62f * diffKey + 0.22f * diffRim
+        val lit = if (isWhiteBody) {
+            val ambient = 0.56f + 0.26f * hemi
+            ambient + 0.34f * diffKey + 0.22f * diffFill + 0.14f * diffRim
+        } else {
+            val bodyLum = 0.2126f * baseR + 0.7152f * baseG + 0.0722f * baseB
+            val ambientFloor = if (mat == Car3DMaterial.BODY && bodyLum >= 0.45f) 0.35f else 0.28f
+            val ambient = ambientFloor + 0.26f * hemi
+            ambient + 0.52f * diffKey + 0.24f * diffFill + 0.16f * diffRim
+        }
 
-        val envMix = envStrength * (0.35f + 0.65f * fresnel)
-        val envR = 0.86f * envBand + 0.12f * (1f - envBand)
-        val envG = 0.92f * envBand + 0.16f * (1f - envBand)
-        val envB = 0.99f * envBand + 0.24f * (1f - envBand)
+        val envMix = envStrength * (0.30f + 0.70f * fresnel)
+        val envR = 0.92f * envBand + 0.14f * (1f - envBand)
+        val envG = 0.95f * envBand + 0.17f * (1f - envBand)
+        val envB = 1.00f * envBand + 0.22f * (1f - envBand)
 
-        val r = ((baseR * lit) * (1f - envMix) + envR * envMix + spec).coerceIn(0f, 1f)
-        val g = ((baseG * lit) * (1f - envMix) + envG * envMix + spec).coerceIn(0f, 1f)
-        val b = ((baseB * lit) * (1f - envMix) + envB * envMix + spec * 1.05f).coerceIn(0f, 1f)
+        val (diffuseR, diffuseG, diffuseB) = if (isWhiteBody) {
+            // Keep shaded creases subtly cool pearl-white so body sculpts without muddy gray cast
+            val coolShadow = (1f - lit.coerceIn(0f, 1f)) * 0.035f
+            Triple(
+                (baseR * lit * (1f - coolShadow)).coerceIn(0f, 1f),
+                (baseG * lit * (1f - coolShadow * 0.45f)).coerceIn(0f, 1f),
+                (baseB * lit).coerceIn(0f, 1f),
+            )
+        } else {
+            Triple(
+                (baseR * lit).coerceIn(0f, 1f),
+                (baseG * lit).coerceIn(0f, 1f),
+                (baseB * lit).coerceIn(0f, 1f),
+            )
+        }
+
+        val r = (diffuseR * (1f - envMix) + envR * envMix + spec).coerceIn(0f, 1f)
+        val g = (diffuseG * (1f - envMix) + envG * envMix + spec).coerceIn(0f, 1f)
+        val b = (diffuseB * (1f - envMix) + envB * envMix + spec * 1.04f).coerceIn(0f, 1f)
 
         val ri = (r * 255f).toInt()
         val gi = (g * 255f).toInt()

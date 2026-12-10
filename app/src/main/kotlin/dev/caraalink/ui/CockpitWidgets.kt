@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -44,8 +46,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -65,6 +73,7 @@ import dev.caraalink.audio.CarAudioRouter
 import dev.caraalink.cockpit.CarWeatherRepository
 import dev.caraalink.cockpit.CockpitTelemetryMonitor
 import dev.caraalink.cockpit.SpeedSource
+import dev.caraalink.cockpit.WeatherCondition
 import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.ConnectionSnapshot
 import dev.caraalink.diagnostics.PerfStats
@@ -130,7 +139,7 @@ fun CockpitTelemetryRibbon(
     )
 
     val trackBg = if (colors.isDark) colors.cardElevated else colors.canvas
-    val speedUnit = remember(perfTick) { AppSettings.speedUnit(context) }
+    val speedUnit = remember(context) { AppSettings.speedUnit(context) }
 
     Column(
         modifier
@@ -739,9 +748,9 @@ fun CockpitWeatherCard(modifier: Modifier = Modifier) {
                 .background(colors.accentSoft),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = weather.condition?.symbol ?: "⛅",
-                fontSize = 22.sp,
+            CockpitWeatherEmblem(
+                condition = weather.condition,
+                modifier = Modifier.size(30.dp),
             )
         }
         Column(Modifier.weight(1f)) {
@@ -763,6 +772,111 @@ fun CockpitWeatherCard(modifier: Modifier = Modifier) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+@Composable
+private fun CockpitWeatherEmblem(
+    condition: WeatherCondition?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CarBeamThemeTokens.colors
+    val cloudColor = if (colors.isDark) colors.textPrimary else colors.heroGradientMid
+    val sunColor = colors.warning
+    val rainColor = colors.accent
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val r = minOf(size.width, size.height) * 0.45f
+
+        fun drawSun(sx: Float, sy: Float, sr: Float) {
+            drawCircle(color = sunColor, radius = sr * 0.52f, center = Offset(sx, sy))
+            val strokeW = maxOf(2f, sr * 0.14f)
+            for (i in 0 until 8) {
+                val a = Math.toRadians(i * 45.0)
+                drawLine(
+                    color = sunColor,
+                    start = Offset(
+                        sx + (kotlin.math.cos(a) * sr * 0.72f).toFloat(),
+                        sy + (kotlin.math.sin(a) * sr * 0.72f).toFloat(),
+                    ),
+                    end = Offset(
+                        sx + (kotlin.math.cos(a) * sr * 0.96f).toFloat(),
+                        sy + (kotlin.math.sin(a) * sr * 0.96f).toFloat(),
+                    ),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+
+        fun DrawScope.drawCloud(clx: Float, cly: Float, cr: Float) {
+            drawCircle(color = cloudColor, radius = cr * 0.36f, center = Offset(clx - cr * 0.34f, cly + cr * 0.10f))
+            drawCircle(color = cloudColor, radius = cr * 0.32f, center = Offset(clx + cr * 0.30f, cly + cr * 0.14f))
+            drawCircle(color = cloudColor, radius = cr * 0.44f, center = Offset(clx - cr * 0.04f, cly - cr * 0.12f))
+            drawRoundRect(
+                color = cloudColor,
+                topLeft = Offset(clx - cr * 0.34f, cly + cr * 0.04f),
+                size = Size(cr * 0.66f, cr * 0.42f),
+                cornerRadius = CornerRadius(cr * 0.15f, cr * 0.15f),
+            )
+        }
+
+        when (condition ?: WeatherCondition.CLOUDY) {
+            WeatherCondition.CLEAR -> drawSun(cx, cy, r * 0.68f)
+            WeatherCondition.CLOUDY -> {
+                drawSun(cx + r * 0.22f, cy - r * 0.20f, r * 0.42f)
+                drawCloud(cx - r * 0.06f, cy + r * 0.12f, r * 0.56f)
+            }
+            WeatherCondition.FOG -> {
+                val strokeW = maxOf(2.5f, r * 0.14f)
+                listOf(-0.28f, 0f, 0.28f).forEach { dy ->
+                    drawLine(
+                        color = rainColor,
+                        start = Offset(cx - r * 0.48f, cy + r * dy),
+                        end = Offset(cx + r * 0.48f, cy + r * dy),
+                        strokeWidth = strokeW,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+            WeatherCondition.DRIZZLE, WeatherCondition.RAIN -> {
+                drawCloud(cx, cy - r * 0.14f, r * 0.54f)
+                val strokeW = maxOf(2f, r * 0.12f)
+                listOf(-0.24f, 0f, 0.24f).forEach { dx ->
+                    drawLine(
+                        color = rainColor,
+                        start = Offset(cx + r * dx, cy + r * 0.28f),
+                        end = Offset(cx + r * (dx - 0.10f), cy + r * 0.54f),
+                        strokeWidth = strokeW,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+            WeatherCondition.SNOW -> {
+                drawCloud(cx, cy - r * 0.14f, r * 0.52f)
+                listOf(-0.24f, 0f, 0.24f).forEach { dx ->
+                    drawCircle(
+                        color = cloudColor,
+                        radius = maxOf(2f, r * 0.09f),
+                        center = Offset(cx + r * dx, cy + r * 0.42f),
+                    )
+                }
+            }
+            WeatherCondition.STORM -> {
+                drawCloud(cx, cy - r * 0.16f, r * 0.52f)
+                val bolt = Path().apply {
+                    moveTo(cx + r * 0.06f, cy + r * 0.12f)
+                    lineTo(cx - r * 0.16f, cy + r * 0.38f)
+                    lineTo(cx + r * 0.02f, cy + r * 0.38f)
+                    lineTo(cx - r * 0.10f, cy + r * 0.64f)
+                    lineTo(cx + r * 0.22f, cy + r * 0.28f)
+                    lineTo(cx + r * 0.04f, cy + r * 0.28f)
+                    close()
+                }
+                drawPath(path = bolt, color = sunColor)
+            }
         }
     }
 }

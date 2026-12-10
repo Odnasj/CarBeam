@@ -261,6 +261,8 @@
     <string name="action_back">Zurück</string>
     <string name="action_mute">Stumm</string>
     <string name="action_unmute">Ton an</string>
+    <string name="action_move_up">Nach oben</string>
+    <string name="action_move_down">Nach unten</string>
 
     <string name="updates_up_to_date">CarBeam v%1$s ist aktuell</string>
     <string name="profiles_updated">Profil aktualisiert: %1$s</string>

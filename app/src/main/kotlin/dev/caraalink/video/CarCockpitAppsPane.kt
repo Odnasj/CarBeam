@@ -311,6 +311,7 @@ class CarCockpitAppsPane(
             textSize = 12f
             typeface = jakartaTypeface
             gravity = Gravity.CENTER
+            maxWidth = dp(360)
         }
         val errBtns = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -335,7 +336,7 @@ class CarCockpitAppsPane(
         errBtns.addView(backToAppsBtn)
 
         errorCard.addView(errorTitleView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        errorCard.addView(errorHintView, LinearLayout.LayoutParams(dp(360), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        errorCard.addView(errorHintView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(6)
             bottomMargin = dp(16)
         })

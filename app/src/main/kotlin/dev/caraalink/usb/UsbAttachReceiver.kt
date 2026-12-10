@@ -24,21 +24,19 @@ class UsbAttachReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         Log.i(TAG, "onReceive: action=${intent.action}")
-        if (intent.action != UsbManager.ACTION_USB_ACCESSORY_ATTACHED) return
-
-        val accessory = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)
-        if (accessory == null) {
-            Log.w(TAG, "onReceive: ACTION_USB_ACCESSORY_ATTACHED with no EXTRA_ACCESSORY")
-            return
+        val action = intent.action ?: return
+        if (action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED) {
+            val accessory = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)
+            if (accessory != null) {
+                Log.i(TAG, "onReceive: attached manufacturer=${accessory.manufacturer} model=${accessory.model} version=${accessory.version}")
+                ConnectionStateHolder.update {
+                    it.copy(
+                        accessoryManufacturer = accessory.manufacturer,
+                        accessoryModel = accessory.model,
+                    )
+                }
+            }
         }
-
-        Log.i(TAG, "onReceive: attached manufacturer=${accessory.manufacturer} model=${accessory.model} version=${accessory.version}")
-
-        ConnectionStateHolder.update {
-            it.copy(
-                accessoryManufacturer = accessory.manufacturer,
-                accessoryModel = accessory.model,
-            )
-        }
+        UsbAccessoryHelper.onLiveUsbBroadcast(context, intent)
     }
 }

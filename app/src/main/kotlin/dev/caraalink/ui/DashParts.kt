@@ -250,7 +250,8 @@ fun DashTopBar(onOpenSettings: () -> Unit) {
                 .size(48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(colors.cardSurface)
-                .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp)),
+                .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                .testTag("dash_settings_button"),
         ) {
             Icon(
                 Icons.Rounded.Settings,

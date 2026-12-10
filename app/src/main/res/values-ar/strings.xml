@@ -261,6 +261,8 @@
     <string name="action_back">رجوع</string>
     <string name="action_mute">كتم</string>
     <string name="action_unmute">تشغيل الصوت</string>
+    <string name="action_move_up">تحريك للأعلى</string>
+    <string name="action_move_down">تحريك للأسفل</string>
 
     <string name="updates_up_to_date">إصدار CarBeam v%1$s محدّث</string>
     <string name="profiles_updated">تم تحديث الملف: %1$s</string>

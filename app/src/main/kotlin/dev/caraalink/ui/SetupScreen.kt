@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -35,8 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -219,15 +218,12 @@ fun SetupScreen(
                         complete -> colors.success
                         else -> colors.accent
                     }
-                    val shape = RoundedCornerShape(22.dp)
-                    Card(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .bentoCard(cornerRadius = 22.dp),
-                        shape = shape,
-                        colors = CardDefaults.cardColors(containerColor = colors.cardSurface),
+                            .bentoCard(cornerRadius = 22.dp)
+                            .padding(20.dp),
                     ) {
-                        Column(Modifier.padding(20.dp)) {
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -392,7 +388,6 @@ fun SetupScreen(
                                     modifier = Modifier.testTag("setup_finish_button"),
                                 )
                             }
-                        }
                     }
                 }
 
@@ -462,8 +457,7 @@ private fun StepPillRow(
             Box(
                 Modifier
                     .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .height(44.dp)
+                    .heightIn(min = 48.dp)
                     .clip(shape)
                     .background(
                         when {

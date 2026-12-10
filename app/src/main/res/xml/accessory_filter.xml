@@ -16,11 +16,27 @@
     <usb-accessory
         manufacturer="Carbit" />
     <usb-accessory
+        model="Carbit" />
+    <usb-accessory
         manufacturer="CarbitLink" />
+    <usb-accessory
+        model="CarbitLink" />
+    <usb-accessory
+        manufacturer="CarbitDriver" />
+    <usb-accessory
+        model="CarbitDriver" />
+    <usb-accessory
+        manufacturer="CarbitDriverOversea" />
+    <usb-accessory
+        model="CarbitDriverOversea" />
     <usb-accessory
         manufacturer="EasyConnection" />
     <usb-accessory
+        model="EasyConnection" />
+    <usb-accessory
         manufacturer="EasyConn" />
+    <usb-accessory
+        model="EasyConn" />
     <usb-accessory
         manufacturer="Neusoft"
         model="QDriveLink" />
@@ -29,5 +45,17 @@
     <usb-accessory
         manufacturer="QDriveLink" />
     <usb-accessory
+        model="QDriveLink" />
+    <usb-accessory
         manufacturer="QDLink" />
+    <usb-accessory
+        model="QDLink" />
+    <usb-accessory
+        manufacturer="Carlink" />
+    <usb-accessory
+        model="Carlink" />
+    <usb-accessory
+        manufacturer="Geely" />
+    <usb-accessory
+        manufacturer="ECARX" />
 </resources>

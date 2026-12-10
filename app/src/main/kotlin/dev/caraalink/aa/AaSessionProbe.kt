@@ -84,37 +84,37 @@ class AaSessionProbe(
     private var socket: Socket? = null
     private var worker: Thread? = null
 
+    private val videoCacheLock = Any()
+
+    @Volatile
+    private var requestedVideoSink: ((timestampUs: Long, nal: ByteArray) -> Unit)? = null
+
+    /** Accessed strictly on [mediaExecutor] so cached replay and live frames never interleave. */
+    private var boundVideoSink: ((timestampUs: Long, nal: ByteArray) -> Unit)? = null
+
     /**
      * Called for each `MEDIA_MESSAGE_DATA` (id 0) frame on the video channel,
      * with the raw H.264 Annex-B NAL bytes (the 8-byte big-endian timestamp
      * aasdk's `Timestamp`/`handleMediaWithTimestampIndication()` prefixes
-     * each frame with is already stripped). Set before [start]; null means
-     * frames are just logged and discarded.
+     * each frame with is already stripped). Null clears the sink cleanly.
      */
-    @Volatile
-    var videoSink: ((timestampUs: Long, nal: ByteArray) -> Unit)? = null
+    var videoSink: ((timestampUs: Long, nal: ByteArray) -> Unit)?
+        get() = requestedVideoSink
+        set(value) {
+            if (value == null) {
+                requestedVideoSink = null
+                runOnExecutor(mediaExecutor) {
+                    if (requestedVideoSink == null) boundVideoSink = null
+                }
+            } else {
+                attachVideoSink(value)
+            }
+        }
 
     // The phone sends SPS/PPS exactly once per session (MEDIA_MESSAGE_CODEC_CONFIG,
-    // right after setup), not on every attach. A fresh MediaCodec decoder needs
-    // it to initialize -- without this, closing and reopening AaPreviewActivity
-    // while the same session is still running attaches a brand-new decoder that
-    // never gets parameter sets and just stays black. Cache it and replay it to
-    // every new sink.
-    @Volatile
+    // right after setup), not on every attach. Cache it and replay it on mediaExecutor
+    // ahead of the cached IDR before any live P-frames reach a newly attached decoder.
     private var cachedCodecConfig: ByteArray? = null
-
-    // SPS/PPS alone isn't enough to produce a picture: a brand-new decoder
-    // still needs an actual IDR (keyframe) frame to decode from, and the
-    // stream's own next keyframe can be many seconds away (H.264 GOP
-    // interval, not something we control). Confirmed live: codec config was
-    // being replayed correctly on reattach, a new MediaCodec did
-    // initialize, DATA frames kept arriving the whole time, and the
-    // preview still stayed black -- because every frame arriving in that
-    // window was a P-frame referencing a decoder state the new instance
-    // never had. Caching the last IDR and replaying it right after the
-    // codec config gives a fresh attach a self-contained starting point
-    // instead of waiting on the stream's own schedule.
-    @Volatile
     private var cachedKeyframe: ByteArray? = null
 
     /** Wall-clock time of the last video DATA frame actually received. */
@@ -140,29 +140,42 @@ class AaSessionProbe(
     /** Like [hasReceivedVideo] but for the current connection only; the watchdog keeps using the session-wide flag. */
     @Volatile private var videoThisConnection = false
 
-    /** Like setting [videoSink] directly, but also replays cached SPS/PPS + last keyframe if we have them. */
+    /**
+     * Attaches [sink] on [mediaExecutor] and replays cached SPS/PPS + latest IDR strictly
+     * before any subsequent live frames reach [sink], avoiding dual-thread contention or
+     * orphaned P-frames ahead of codec initialization.
+     */
     fun attachVideoSink(sink: (timestampUs: Long, nal: ByteArray) -> Unit) {
-        videoSink = sink
-        cachedCodecConfig?.let { sink(0L, it) }
-        cachedKeyframe?.let { sink(0L, it) }
+        requestedVideoSink = sink
+        runOnExecutor(mediaExecutor) {
+            if (requestedVideoSink !== sink) return@runOnExecutor
+            boundVideoSink = sink
+            val (cfg, kf) = synchronized(videoCacheLock) { cachedCodecConfig to cachedKeyframe }
+            if (cfg != null) sink(0L, cfg)
+            if (kf != null) sink(0L, kf)
+        }
+    }
+
+    /** Detaches [sink] only if it is still the active requested sink. */
+    fun detachVideoSink(sink: ((timestampUs: Long, nal: ByteArray) -> Unit)?) {
+        if (sink == null) return
+        if (requestedVideoSink === sink) {
+            requestedVideoSink = null
+            runOnExecutor(mediaExecutor) {
+                if (requestedVideoSink == null) boundVideoSink = null
+            }
+        }
+    }
+
+    private fun dispatchVideoToBoundSink(timestampUs: Long, nal: ByteArray) {
+        val sink = boundVideoSink ?: return
+        if (requestedVideoSink !== sink) return
+        sink(timestampUs, nal)
     }
 
     /** True if [nal] (one or more Annex-B NAL units) contains an IDR slice (type 5). */
-    private fun containsIdr(nal: ByteArray): Boolean {
-        var i = 0
-        while (i < nal.size - 4) {
-            if (nal[i] == 0.toByte() && nal[i + 1] == 0.toByte() &&
-                (nal[i + 2] == 1.toByte() || (nal[i + 2] == 0.toByte() && i + 3 < nal.size && nal[i + 3] == 1.toByte()))
-            ) {
-                val headerAt = if (nal[i + 2] == 1.toByte()) i + 3 else i + 4
-                if (headerAt < nal.size && (nal[headerAt].toInt() and 0x1F) == 5) return true
-                i = headerAt
-            } else {
-                i++
-            }
-        }
-        return false
-    }
+    private fun containsIdr(nal: ByteArray): Boolean =
+        AaVideoDecoder.inspectAnnexBNal(nal).hasIdr
 
     @Volatile
     private var activeChannel: AaTlsChannel? = null
@@ -639,27 +652,23 @@ class AaSessionProbe(
                             var ts = 0L
                             for (i in 0 until 8) ts = (ts shl 8) or (chBody[i].toLong() and 0xFF)
                             val frame = chBody.copyOfRange(8, chBody.size)
-                            if (containsIdr(frame)) cachedKeyframe = frame
+                            if (containsIdr(frame)) {
+                                synchronized(videoCacheLock) { cachedKeyframe = frame }
+                            }
                             lastVideoFrameAt = System.currentTimeMillis()
                             hasReceivedVideo = true
                             videoThisConnection = true
-                            runOnExecutor(mediaExecutor) { videoSink?.invoke(ts, frame) }
+                            runOnExecutor(mediaExecutor) { dispatchVideoToBoundSink(ts, frame) }
                         }
-                        // Flow control (AVMediaAckIndication, 0x8004): our own
-                        // MEDIA_SETUP response above grants max_unacked=1, so
-                        // without acking every single frame the phone stalls
-                        // after exactly one -- confirmed from a real exported
-                        // log. Ack immediately on receipt rather than waiting
-                        // for decode, so a slow/dropped decode doesn't also
-                        // stall the phone's own send side.
+                        // Flow control (AVMediaAckIndication, 0x8004)
                         sendAvAck(channel, message.channelId)
                     } else if (chId == AaFraming.MSG_MEDIA_CODEC_CONFIG && message.channelId == AaServiceDiscovery.CHANNEL_MEDIA_SINK_VIDEO) {
                         // SPS/PPS, no timestamp prefix (unlike MEDIA_MESSAGE_DATA) --
                         // feed as-is, timestamp 0, ahead of the IDR frame that follows it.
                         logger.log("RX MEDIA_CODEC_CONFIG on MEDIA_SINK_VIDEO (${chBody.size}B)")
                         if (chBody.isNotEmpty()) {
-                            cachedCodecConfig = chBody
-                            runOnExecutor(mediaExecutor) { videoSink?.invoke(0L, chBody) }
+                            synchronized(videoCacheLock) { cachedCodecConfig = chBody }
+                            runOnExecutor(mediaExecutor) { dispatchVideoToBoundSink(0L, chBody) }
                         }
                         sendAvAck(channel, message.channelId)
                     } else if (message.channelId == AaServiceDiscovery.CHANNEL_MEDIA_SINK_MEDIA_AUDIO &&
@@ -826,8 +835,10 @@ class AaSessionProbe(
         } finally {
             isConnectionActive = false
             activeChannel = null
-            cachedCodecConfig = null
-            cachedKeyframe = null
+            synchronized(videoCacheLock) {
+                cachedCodecConfig = null
+                cachedKeyframe = null
+            }
             micCapture?.stop()
             micCapture = null
             val player = audioPlayer

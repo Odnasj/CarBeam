@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +25,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +43,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.caraalink.R
 import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.ConnectionStateHolder
@@ -56,6 +60,7 @@ fun UsbConnectSheet(
 ) {
     val context = LocalContext.current
     val colors = CarBeamThemeTokens.colors
+    val usbPortVersion by UsbAccessoryHelper.portChangeVersion.collectAsStateWithLifecycle()
     var portStatus by remember { mutableStateOf(UsbAccessoryHelper.inspectPort(context)) }
     var connection by remember { mutableStateOf(ConnectionStateHolder.snapshot) }
     val wasInitiallyConnected = remember {
@@ -83,7 +88,7 @@ fun UsbConnectSheet(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(usbPortVersion) {
         while (true) {
             portStatus = UsbAccessoryHelper.inspectPort(context)
             delay(1_200L)
@@ -106,6 +111,7 @@ fun UsbConnectSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp)
                 .testTag("usb_connect_sheet"),
@@ -238,9 +244,14 @@ fun UsbConnectSheet(
                         color = colors.textPrimary,
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = {
-                            UsbAccessoryHelper.openAppDetails(context, portStatus.conflictingApps.first().packageName)
-                        }) {
+                        TextButton(
+                            onClick = {
+                                UsbAccessoryHelper.openAppDetails(context, portStatus.conflictingApps.first().packageName)
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("usb_conflict_open_settings"),
+                        ) {
                             Text(stringResource(R.string.usb_conflict_open_settings), color = colors.accent, fontWeight = FontWeight.Bold)
                         }
                     }

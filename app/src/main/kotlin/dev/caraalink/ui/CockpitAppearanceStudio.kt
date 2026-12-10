@@ -587,7 +587,7 @@ private fun StudioChoiceChip(
             label,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            color = if (selected) Color.White else colors.textPrimary,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

@@ -29,4 +29,12 @@ class CarSessionWatchdogTest {
         assertTrue(CarSession.lostServer(connectionActive = false, inactiveForMs = 30_000))
         assertFalse(CarSession.lostServer(connectionActive = true, inactiveForMs = 60_000))
     }
+
+    @Test
+    fun mirrorBitRateNormalizesFallbackKbpsUnitsAndMinimumFloor() {
+        org.junit.Assert.assertEquals(6_000_000, CarSession.normalizeMirrorBitRate(configBitRate = 0, fallbackKbps = 6_000))
+        org.junit.Assert.assertEquals(4_096_000, CarSession.normalizeMirrorBitRate(configBitRate = 4_096, fallbackKbps = 6_000))
+        org.junit.Assert.assertEquals(4_194_304, CarSession.normalizeMirrorBitRate(configBitRate = 4_194_304, fallbackKbps = 6_000))
+        org.junit.Assert.assertEquals(2_500_000, CarSession.normalizeMirrorBitRate(configBitRate = 800_000, fallbackKbps = 6_000))
+    }
 }

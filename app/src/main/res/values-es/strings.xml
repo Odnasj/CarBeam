@@ -264,6 +264,8 @@
     <string name="action_back">Atrás</string>
     <string name="action_mute">Silenciar</string>
     <string name="action_unmute">Activar audio</string>
+    <string name="action_move_up">Subir</string>
+    <string name="action_move_down">Bajar</string>
 
     <string name="updates_up_to_date">CarBeam v%1$s está actualizado</string>
     <string name="updates_available_message">Hay una nueva versión disponible en GitHub (actual: v%1$s). ¿Descargar el último APK ahora?</string>

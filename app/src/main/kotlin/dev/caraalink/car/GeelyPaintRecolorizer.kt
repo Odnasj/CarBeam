@@ -16,7 +16,7 @@ import kotlin.math.pow
  */
 object GeelyPaintRecolorizer {
 
-    const val ENGINE_VERSION = 2
+    const val ENGINE_VERSION = 3
 
     fun recolorBitmap(
         source: Bitmap,
@@ -47,8 +47,8 @@ object GeelyPaintRecolorizer {
         CarPaintColor.LIGHT_GRAY,
         CarPaintColor.WHITE,
         CarPaintColor.DARK_GRAY,
-        CarPaintColor.BLACK,
-        CarPaintColor.BLUE_GRAY -> true
+        CarPaintColor.BLACK -> true
+        CarPaintColor.BLUE_GRAY,
         CarPaintColor.DARK_BLUE,
         CarPaintColor.RED -> false
     }
@@ -70,21 +70,24 @@ object GeelyPaintRecolorizer {
         val baseB = (baseColorArgb and 0xFF) / 255f
         val baseHue = rgbToHue(baseR, baseG, baseB)
         val baseSat = rgbToSat(baseR, baseG, baseB)
+        val baseLum = 0.2126f * baseR + 0.7152f * baseG + 0.0722f * baseB
 
         val rawTargetR = ((targetColorArgb ushr 16) and 0xFF) / 255f
         val rawTargetG = ((targetColorArgb ushr 8) and 0xFF) / 255f
         val rawTargetB = (targetColorArgb and 0xFF) / 255f
 
-        // Lift obsidian black slightly so body lines & creases stay sculpted under studio lighting
-        val tr = if (targetIsBlack) 0.085f else rawTargetR
-        val tg = if (targetIsBlack) 0.092f else rawTargetG
-        val tb = if (targetIsBlack) 0.105f else rawTargetB
+        // Obsidian black lifts slightly off 0 so sculpted body lines stay legible under studio lights
+        val tr = if (targetIsBlack) 0.058f else rawTargetR
+        val tg = if (targetIsBlack) 0.063f else rawTargetG
+        val tb = if (targetIsBlack) 0.074f else rawTargetB
+        val targetLum = 0.2126f * tr + 0.7152f * tg + 0.0722f * tb
 
         // Estimate the upper-mid painted brightness in this frame to normalize shading
         val refBrightness = estimateBodyReferenceBrightness(
             pixels = pixels,
             baseHue = baseHue,
             baseSat = baseSat,
+            baseLum = baseLum,
             baseIsNeutral = baseIsNeutral,
         )
 
@@ -107,8 +110,8 @@ object GeelyPaintRecolorizer {
             val hue = if (delta > 1e-4f) rgbToHue(r, g, b) else 0f
 
             // Protect dark matte non-painted surfaces: tires, wheel wells, rubber trim, tinted glass
-            val minPaintVal = if (baseIsNeutral && baseR < 0.25f) 0.12f else 0.16f
-            val lumaWeight = smoothstep(minPaintVal, minPaintVal + 0.11f, paintBrightness)
+            val minPaintVal = if (baseLum < 0.28f) 0.10f else 0.15f
+            val lumaWeight = smoothstep(minPaintVal, minPaintVal + 0.10f, paintBrightness)
             if (lumaWeight <= 0.001f) continue
 
             // Protect colored non-body elements (taillights, amber indicators, blue hybrid accents)
@@ -118,21 +121,22 @@ object GeelyPaintRecolorizer {
             } else {
                 val hueDiff = circularHueDiff(hue, baseHue)
                 val isTaillightRed = hue < 24f || hue > 338f
-                val protectTaillight = if (isTaillightRed && sat > 0.68f && lum < 0.55f && baseHue in 150f..260f) {
+                val protectTaillight = if (isTaillightRed && sat > 0.60f && lum < 0.58f && baseHue in 150f..260f) {
                     0f
                 } else {
                     1f
                 }
-                val hueMatch = 1f - smoothstep(26f, 56f, hueDiff)
-                val neutralHighlightWeight = 1f - smoothstep(0.12f, 0.26f, sat)
-                max(hueMatch, neutralHighlightWeight * 0.75f) * protectTaillight
+                val hueMatch = 1f - smoothstep(30f, 62f, hueDiff)
+                val neutralHighlightWeight = 1f - smoothstep(0.14f, 0.30f, sat)
+                val highlightStrength = if (lum > 0.45f) neutralHighlightWeight else neutralHighlightWeight * 0.85f
+                max(hueMatch, highlightStrength) * protectTaillight
             }
 
             if (colorMask <= 0.001f) continue
 
-            // Keep crisp chrome badges/pure neutral mirror glints partially reflective
+            // Keep crisp chrome badges/pure neutral mirror glints partially reflective on dark/chromatic coats
             val chromeGlint = if (!targetIsWhite) {
-                smoothstep(0.91f, 0.99f, lum) * (1f - smoothstep(0.03f, 0.10f, sat)) * 0.45f
+                smoothstep(0.92f, 0.99f, lum) * (1f - smoothstep(0.03f, 0.10f, sat)) * 0.42f
             } else {
                 0f
             }
@@ -141,27 +145,56 @@ object GeelyPaintRecolorizer {
             val mask = (lumaWeight * colorMask * edgeAlphaWeight * (1f - chromeGlint)).coerceIn(0f, 1f)
             if (mask <= 0.001f) continue
 
-            val rawShade = (paintBrightness / refBrightness).coerceIn(0.16f, 1.95f)
-            val shade = if (targetIsWhite) {
-                0.38f + 0.62f * rawShade.coerceIn(0.20f, 1.30f)
+            val rawShade = (paintBrightness / refBrightness).coerceIn(0.12f, 2.0f)
+
+            var outR: Float
+            var outG: Float
+            var outB: Float
+
+            if (targetIsWhite) {
+                // High-key studio pearl white: bounce-lift midtones cleanly into bright white (228-255)
+                // while retaining subtle cool crease definition so the car looks bright white, never muddy gray
+                val norm = rawShade.coerceIn(0.12f, 1.0f)
+                val lifted = norm.pow(0.42f)
+                val highlightLift = if (rawShade > 1.0f) {
+                    ((rawShade - 1.0f) / 0.5f).coerceIn(0f, 1f) * 0.03f
+                } else {
+                    0f
+                }
+                val whiteTone = (0.56f + 0.425f * lifted + highlightLift).coerceIn(0f, 1f)
+                // Tiny cool tint in deeper recesses prevents warm/muddy gray appearance
+                val recess = (1f - lifted) * 0.025f
+                outR = (whiteTone * (1f - recess)).coerceIn(0f, 1f)
+                outG = (whiteTone * (1f - recess * 0.4f)).coerceIn(0f, 1f)
+                outB = whiteTone
             } else if (targetIsBlack) {
-                0.32f + 0.78f * rawShade.coerceIn(0.18f, 1.65f)
+                val shade = 0.24f + 0.88f * rawShade.coerceIn(0.14f, 1.55f)
+                outR = tr * shade
+                outG = tg * shade
+                outB = tb * shade
             } else {
-                0.14f + 0.86f * rawShade
+                // Midtone-preserving curve keeps Red, Dark Blue, Silver, Light Gray, and Blue-Gray accurate
+                // while soft highlight capping prevents single-channel clipping / hue shift
+                val shade = if (rawShade <= 1.0f) {
+                    val gamma = if (targetLum > 0.45f) 0.72f else 0.85f
+                    0.22f + 0.86f * rawShade.coerceIn(0.12f, 1.0f).pow(gamma)
+                } else {
+                    1.08f + 0.22f * ((rawShade - 1.0f) / 0.90f).coerceIn(0f, 1f)
+                }
+                outR = tr * shade
+                outG = tg * shade
+                outB = tb * shade
             }
 
-            var outR = tr * shade
-            var outG = tg * shade
-            var outB = tb * shade
-
-            // Add glossy automotive clearcoat specular reflection on bright curvature ridges
-            val specThreshold = refBrightness * 0.94f
+            // Glossy automotive clearcoat specular reflection on upper curvature ridges
+            val specThreshold = if (targetIsWhite) refBrightness * 0.92f else refBrightness * 0.88f
             if (paintBrightness > specThreshold) {
                 val normSpec = ((paintBrightness - specThreshold) / (1f - specThreshold).coerceAtLeast(0.08f)).coerceIn(0f, 1f)
-                val specStrength = normSpec.pow(1.45f) * when {
-                    targetIsBlack -> 0.58f
-                    targetIsWhite -> 0.28f
-                    else -> 0.42f
+                val specStrength = normSpec.pow(1.40f) * when {
+                    targetIsBlack -> 0.68f
+                    targetIsWhite -> 0.45f
+                    targetLum > 0.50f -> 0.40f
+                    else -> 0.48f
                 }
                 outR += specStrength * (1f - outR)
                 outG += specStrength * (1f - outG)
@@ -183,11 +216,13 @@ object GeelyPaintRecolorizer {
         pixels: IntArray,
         baseHue: Float,
         baseSat: Float,
+        baseLum: Float,
         baseIsNeutral: Boolean,
     ): Float {
-        // Sample evenly across the image to locate the 72nd percentile of body-paint brightness
+        // Sample evenly across the image to locate the 68th percentile of body-paint brightness
         val hist = IntArray(64)
         var total = 0
+        val minPb = if (baseLum < 0.35f) 0.12f else 0.18f
         val step = max(1, pixels.size / 6_000)
         var idx = 0
         while (idx < pixels.size) {
@@ -203,11 +238,11 @@ object GeelyPaintRecolorizer {
             val sat = if (maxC > 1e-4f) (maxC - minC) / maxC else 0f
             val lum = 0.2126f * r + 0.7152f * g + 0.0722f * b
             val pb = 0.48f * maxC + 0.52f * lum
-            if (pb < 0.20f || pb > 0.96f) continue
+            if (pb < minPb || pb > 0.96f) continue
             val candidate = if (baseIsNeutral) {
                 sat <= (if (baseSat > 0.08f) 0.22f else 0.16f)
             } else {
-                circularHueDiff(rgbToHue(r, g, b), baseHue) <= 40f
+                circularHueDiff(rgbToHue(r, g, b), baseHue) <= 44f
             }
             if (candidate) {
                 val bin = (pb * 63f).toInt().coerceIn(0, 63)
@@ -216,12 +251,12 @@ object GeelyPaintRecolorizer {
             }
         }
         if (total < 40) return 0.65f
-        val targetRank = (total * 0.72f).toInt()
+        val targetRank = (total * 0.68f).toInt()
         var accum = 0
         for (bin in 0..63) {
             accum += hist[bin]
             if (accum >= targetRank) {
-                return ((bin + 0.5f) / 63f).coerceIn(0.28f, 0.88f)
+                return ((bin + 0.5f) / 63f).coerceIn(0.24f, 0.88f)
             }
         }
         return 0.65f
