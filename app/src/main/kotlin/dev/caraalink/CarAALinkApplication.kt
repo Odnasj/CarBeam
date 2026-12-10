@@ -21,6 +21,20 @@ class CarAALinkApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         installCrashLogger()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityStarted(activity: android.app.Activity) {
+                dev.caraalink.usb.UsbAccessoryHelper.onActivityStarted()
+            }
+            override fun onActivityResumed(activity: android.app.Activity) = Unit
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivityStopped(activity: android.app.Activity) {
+                dev.caraalink.usb.UsbAccessoryHelper.onActivityStopped()
+            }
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        })
+        dev.caraalink.usb.UsbAccessoryHelper.ensureMonitorRegistered(this)
         dev.caraalink.settings.AppSettings.applyFastVideoDefaults(this)
         dev.caraalink.settings.AppSettings.applyAudioRoutingDefaults(this)
         dev.caraalink.audio.CarAudioRouter.startMonitoring(this)

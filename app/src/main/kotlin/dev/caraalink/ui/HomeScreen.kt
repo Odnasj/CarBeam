@@ -769,7 +769,9 @@ fun HomeScreen(
                         connection = connection,
                         usbHasAccessory = usbPort.hasAccessory,
                         usbHasPermission = usbPort.hasPermissionForFirst,
+                        usbIsChargeOnly = usbPort.isLikelyChargeOnlyOrBadCable,
                         usbHostDevicesCount = usbPort.usbDevicesCount,
+                        usbHostSummary = usbPort.usbHostDevicesSummary,
                         showSupportBanner = showSupportBanner,
                         carName = carName,
                         searchName = searchName,
@@ -1153,7 +1155,9 @@ private fun FloatingStatusPill(
     connection: ConnectionSnapshot,
     usbHasAccessory: Boolean,
     usbHasPermission: Boolean,
+    usbIsChargeOnly: Boolean,
     usbHostDevicesCount: Int,
+    usbHostSummary: String?,
     showSupportBanner: Boolean,
     carName: String,
     searchName: String?,
@@ -1175,19 +1179,26 @@ private fun FloatingStatusPill(
         val onClick: () -> Unit,
     )
 
+    val usbInError = connection.link == CarLink.CABLE &&
+        connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR
+    val usbInHandshake = connection.link == CarLink.CABLE &&
+        connection.phase == dev.caraalink.connection.ConnectionPhase.ATTACHED
+
     val pill = when {
-        state != HomeState.CONNECTED && usbHasAccessory -> PillData(
-            title = stringResource(R.string.usb_sheet_connect_now),
+        state != HomeState.CONNECTED && usbHasAccessory && (!usbHasPermission || usbInError || !usbInHandshake) -> PillData(
+            title = if (usbInError) {
+                stringResource(R.string.usb_sheet_title)
+            } else {
+                stringResource(R.string.usb_sheet_connect_now)
+            },
             subtitle = when {
-                connection.link == CarLink.CABLE &&
-                    connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR &&
-                    !connection.lastError.isNullOrBlank() -> connection.lastError
+                usbInError && !connection.lastError.isNullOrBlank() -> connection.lastError
                 usbHasPermission -> stringResource(R.string.usb_sheet_ready_hint)
                 else -> stringResource(R.string.usb_sheet_permission_hint)
             },
-            tint = if (connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR) colors.warning else colors.success,
-            containerTint = if (connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR) colors.warningContainer else colors.successContainer,
-            isWarning = connection.link == CarLink.CABLE && connection.phase == dev.caraalink.connection.ConnectionPhase.ERROR,
+            tint = if (usbInError) colors.warning else colors.success,
+            containerTint = if (usbInError) colors.warningContainer else colors.successContainer,
+            isWarning = usbInError,
             onClick = onOpenUsb,
         )
         state == HomeState.NEEDS_TAP -> PillData(
@@ -1198,14 +1209,25 @@ private fun FloatingStatusPill(
             isWarning = true,
             onClick = { AndroidAutoServer.openSettings(context) },
         )
-        state != HomeState.CONNECTED && usbHostDevicesCount > 0 -> PillData(
-            title = stringResource(R.string.usb_sheet_host_device_detected, usbHostDevicesCount),
-            subtitle = stringResource(R.string.usb_sheet_host_hint),
+        state != HomeState.CONNECTED && usbIsChargeOnly -> PillData(
+            title = stringResource(R.string.usb_charge_only_title),
+            subtitle = stringResource(R.string.usb_charge_only_body),
             tint = colors.warning,
             containerTint = colors.warningContainer,
             isWarning = true,
             onClick = onOpenUsb,
         )
+        state != HomeState.CONNECTED && usbHostDevicesCount > 0 -> {
+            val baseHint = stringResource(R.string.usb_sheet_host_hint)
+            PillData(
+                title = stringResource(R.string.usb_sheet_host_device_detected, usbHostDevicesCount),
+                subtitle = usbHostSummary?.let { "$baseHint ($it)" } ?: baseHint,
+                tint = colors.warning,
+                containerTint = colors.warningContainer,
+                isWarning = true,
+                onClick = onOpenUsb,
+            )
+        }
         state == HomeState.WIFI_OFF -> PillData(
             title = stringResource(R.string.home_wifi_off_title),
             subtitle = stringResource(R.string.home_wifi_off_body),

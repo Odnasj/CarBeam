@@ -294,11 +294,17 @@ fun QuickDiagnosticsScreen(
                 if (!linkActive && usbPort.hasAccessory) {
                     val acc = usbPort.firstAccessory
                     append(" · USB: ${acc?.manufacturer}/${acc?.model}")
+                    if (!usbPort.hasPermissionForFirst) {
+                        append(" · ")
+                        append(context.getString(R.string.usb_sheet_permission_hint))
+                    }
                 } else if (usbPort.isLikelyChargeOnlyOrBadCable) {
                     append(" · ")
                     append(context.getString(R.string.usb_charge_only_body))
                 } else if (!linkActive && usbPort.usbDevicesCount > 0) {
-                    append(" · USB host: ${usbPort.usbDevicesCount}")
+                    append(" · ")
+                    append(context.getString(R.string.usb_sheet_host_hint))
+                    usbPort.usbHostDevicesSummary?.let { append(" ($it)") }
                 }
                 if (usbPort.usbDropCount > 0) {
                     append(" · ")
@@ -311,15 +317,20 @@ fun QuickDiagnosticsScreen(
                 CarLink.NONE -> snapshot.phase.name
             }
             DiagnosticCheckCard(
-                ok = (linkActive || usbPort.hasAccessory) && usbPort.usbDropCount == 0,
+                ok = linkActive && snapshot.phase != ConnectionPhase.ERROR && usbPort.usbDropCount == 0,
                 title = when {
                     linkActive -> stringResource(R.string.diagnostics_usb_ok, linkTypeLabel)
                     usbPort.hasAccessory -> stringResource(R.string.usb_sheet_detected, listOfNotNull(usbPort.firstAccessory?.manufacturer, usbPort.firstAccessory?.model).joinToString(" / "))
                     usbPort.isLikelyChargeOnlyOrBadCable -> stringResource(R.string.usb_charge_only_title)
+                    usbPort.usbDevicesCount > 0 -> stringResource(R.string.usb_sheet_host_device_detected, usbPort.usbDevicesCount)
                     else -> stringResource(R.string.diagnostics_usb_idle)
                 },
                 detail = linkDetail,
-                actionLabel = if (!linkActive) stringResource(R.string.diagnostics_check_usb) else null,
+                actionLabel = if (!linkActive || snapshot.phase == ConnectionPhase.ERROR || usbPort.usbDropCount > 0) {
+                    stringResource(R.string.diagnostics_check_usb)
+                } else {
+                    null
+                },
                 onAction = {
                     when (dev.caraalink.usb.UsbAccessoryHelper.connectOrRequestPermission(context)) {
                         is dev.caraalink.usb.UsbConnectResult.Started -> checkNonce++

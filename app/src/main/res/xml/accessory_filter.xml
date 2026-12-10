@@ -57,5 +57,97 @@
     <usb-accessory
         manufacturer="Geely" />
     <usb-accessory
+        model="Geely" />
+    <usb-accessory
         manufacturer="ECARX" />
+    <usb-accessory
+        model="ECARX" />
+    <usb-accessory
+        manufacturer="Android" />
+    <usb-accessory
+        model="Android" />
+    <usb-accessory
+        manufacturer="carbit" />
+    <usb-accessory
+        model="carbit" />
+    <usb-accessory
+        manufacturer="carbitlink" />
+    <usb-accessory
+        model="carbitlink" />
+    <usb-accessory
+        manufacturer="CarLink" />
+    <usb-accessory
+        model="CarLink" />
+    <usb-accessory
+        manufacturer="carlink" />
+    <usb-accessory
+        model="carlink" />
+    <usb-accessory
+        manufacturer="easyconnection" />
+    <usb-accessory
+        model="easyconnection" />
+    <usb-accessory
+        manufacturer="easyconn" />
+    <usb-accessory
+        model="easyconn" />
+    <usb-accessory
+        manufacturer="qdlink" />
+    <usb-accessory
+        model="qdlink" />
+    <usb-accessory
+        manufacturer="qdrivelink" />
+    <usb-accessory
+        model="qdrivelink" />
+    <usb-accessory
+        manufacturer="CarAuto" />
+    <usb-accessory
+        model="CarAuto" />
+    <usb-accessory
+        manufacturer="PhoneLink" />
+    <usb-accessory
+        model="PhoneLink" />
+    <usb-accessory
+        manufacturer="AutoLink" />
+    <usb-accessory
+        model="AutoLink" />
+    <usb-accessory
+        manufacturer="CarLife" />
+    <usb-accessory
+        model="CarLife" />
+    <usb-accessory
+        manufacturer="TLink" />
+    <usb-accessory
+        model="TLink" />
+    <usb-accessory
+        manufacturer="ZLink" />
+    <usb-accessory
+        model="ZLink" />
+    <usb-accessory
+        manufacturer="SpeedPlay" />
+    <usb-accessory
+        model="SpeedPlay" />
+    <usb-accessory
+        manufacturer="AutoKit" />
+    <usb-accessory
+        model="AutoKit" />
+    <usb-accessory
+        manufacturer="BYD" />
+    <usb-accessory
+        manufacturer="Chery" />
+    <usb-accessory
+        manufacturer="MG" />
+    <usb-accessory
+        manufacturer="Changan" />
+    <usb-accessory
+        manufacturer="Haval" />
+    <usb-accessory
+        manufacturer="GWM" />
+    <usb-accessory
+        manufacturer="Jetour" />
+    <usb-accessory
+        manufacturer="Omoda" />
+    <usb-accessory
+        manufacturer="Jaecoo" />
+    <usb-accessory
+        manufacturer="Proton" />
 </resources>

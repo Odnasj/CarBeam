@@ -76,12 +76,52 @@ object UsbAccessoryHelper {
     )
 
     private val receiverRegistered = AtomicBoolean(false)
+    private val monitorRegistered = AtomicBoolean(false)
+    private val foregroundActivities = AtomicInteger(0)
     private val usbDrops = AtomicInteger(0)
     private val pendingRetryOnResume = AtomicBoolean(false)
     private val userStoppedAccessoryKey = AtomicReference<String?>(null)
     private val autoPromptedAccessoryKey = AtomicReference<String?>(null)
+    @Volatile private var lastAttachKey: String? = null
+    @Volatile private var lastAttachAtElapsedMs: Long = 0L
+    private const val ATTACH_DEDUP_MS = 1_500L
     private val _portChangeVersion = MutableStateFlow(0)
     val portChangeVersion: StateFlow<Int> = _portChangeVersion.asStateFlow()
+
+    private val liveMonitorReceiver by lazy { UsbAttachReceiver() }
+
+    fun onActivityStarted() {
+        foregroundActivities.incrementAndGet()
+    }
+
+    fun onActivityStopped() {
+        foregroundActivities.updateAndGet { current -> maxOf(0, current - 1) }
+    }
+
+    fun isAppInForeground(): Boolean = foregroundActivities.get() > 0
+
+    fun ensureMonitorRegistered(context: Context) {
+        if (!monitorRegistered.compareAndSet(false, true)) return
+        val appCtx = context.applicationContext
+        val filter = IntentFilter().apply {
+            addAction(UsbManager.ACTION_USB_ACCESSORY_ATTACHED)
+            addAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+            addAction(ACTION_USB_STATE)
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                appCtx,
+                liveMonitorReceiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+        }.onFailure { err ->
+            monitorRegistered.set(false)
+            Log.w(TAG, "Failed to register process-wide USB monitor: ${err.message}")
+        }
+    }
 
     fun notifyPortChanged() {
         _portChangeVersion.value = _portChangeVersion.value + 1
@@ -138,10 +178,6 @@ object UsbAccessoryHelper {
     fun markUserStopped(accessory: UsbAccessory?) {
         if (accessory != null) {
             userStoppedAccessoryKey.set(accessoryKey(accessory))
-        } else {
-            // Do not globally block future USB accessories if no accessory is currently known;
-            // only keep any specific accessory already marked.
-            userStoppedAccessoryKey.compareAndSet(null, null)
         }
     }
 
@@ -173,19 +209,75 @@ object UsbAccessoryHelper {
             !accessoryKey.isNullOrEmpty() &&
             accessoryKey != lastPromptedKey
 
+    internal fun sameAccessoryIdentity(
+        mfgA: String?,
+        modA: String?,
+        descA: String?,
+        uriA: String?,
+        mfgB: String?,
+        modB: String?,
+        descB: String?,
+        uriB: String?,
+    ): Boolean {
+        val cleanMfgA = mfgA?.trim().orEmpty()
+        val cleanMfgB = mfgB?.trim().orEmpty()
+        val cleanModA = modA?.trim().orEmpty()
+        val cleanModB = modB?.trim().orEmpty()
+        if (cleanMfgA.isNotEmpty() || cleanModA.isNotEmpty()) {
+            return cleanMfgA == cleanMfgB && cleanModA == cleanModB
+        }
+        val cleanDescA = descA?.trim().orEmpty()
+        val cleanDescB = descB?.trim().orEmpty()
+        val cleanUriA = uriA?.trim().orEmpty()
+        val cleanUriB = uriB?.trim().orEmpty()
+        if (cleanDescA.isNotEmpty() || cleanUriA.isNotEmpty()) {
+            return cleanDescA == cleanDescB && cleanUriA == cleanUriB
+        }
+        return false
+    }
+
     fun sameAccessory(a: UsbAccessory?, b: UsbAccessory?): Boolean {
         if (a == null || b == null) return false
         if (a == b) return true
-        val mfgA = a.manufacturer.trim()
-        val mfgB = b.manufacturer.trim()
-        val modA = a.model.trim()
-        val modB = b.model.trim()
-        return mfgA.isNotEmpty() && modA.isNotEmpty() && mfgA == mfgB && modA == modB
+        return sameAccessoryIdentity(
+            mfgA = a.manufacturer,
+            modA = a.model,
+            descA = a.description,
+            uriA = a.uri,
+            mfgB = b.manufacturer,
+            modB = b.model,
+            descB = b.description,
+            uriB = b.uri,
+        )
+    }
+
+    internal fun buildAccessoryKey(
+        manufacturer: String?,
+        model: String?,
+        serial: String?,
+        description: String? = null,
+        uri: String? = null,
+    ): String {
+        val mfg = manufacturer?.trim().orEmpty()
+        val mod = model?.trim().orEmpty()
+        val ser = serial?.trim().orEmpty()
+        if (mfg.isNotEmpty() || mod.isNotEmpty() || ser.isNotEmpty()) {
+            return "$mfg|$mod|$ser"
+        }
+        val desc = description?.trim().orEmpty()
+        val u = uri?.trim().orEmpty()
+        return if (desc.isNotEmpty() || u.isNotEmpty()) "meta|$desc|$u" else ""
     }
 
     private fun accessoryKey(accessory: UsbAccessory): String {
-        val serial = runCatching { accessory.serial }.getOrNull().orEmpty()
-        return "${accessory.manufacturer}|${accessory.model}|$serial"
+        val serial = runCatching { accessory.serial }.getOrNull()
+        return buildAccessoryKey(
+            manufacturer = accessory.manufacturer,
+            model = accessory.model,
+            serial = serial,
+            description = accessory.description,
+            uri = accessory.uri,
+        )
     }
 
     fun isUsbPowerConnected(context: Context): Boolean = runCatching {
@@ -296,46 +388,89 @@ object UsbAccessoryHelper {
     }
 
     /**
-     * Handles live USB attach/detach/USB_STATE broadcasts while the UI is active so CarBeam
-     * reacts immediately even when the OS did not deliver a new launch intent to MainActivity.
+     * Handles an OS hardware attach event (from Activity launch/onNewIntent or live broadcast),
+     * deduplicating immediate double-delivery while recovering stalled or reconnecting sessions.
+     */
+    fun handleHardwareAttachIntent(context: Context, accessory: UsbAccessory): Boolean {
+        clearUserStopped()
+        resetAutoPrompt()
+        val key = accessoryKey(accessory)
+        val now = android.os.SystemClock.elapsedRealtime()
+        val duplicateWindow = key.isNotEmpty() &&
+            key == lastAttachKey &&
+            now - lastAttachAtElapsedMs in 0L..ATTACH_DEDUP_MS &&
+            UsbLinkForegroundService.isUsbSessionActiveOrStarting()
+        if (duplicateWindow) {
+            Log.i(TAG, "handleHardwareAttachIntent: deduplicated rapid attach for $key")
+            notifyPortChanged()
+            return true
+        }
+        lastAttachKey = key
+        lastAttachAtElapsedMs = now
+
+        val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager
+        val hasPerm = runCatching { usbManager?.hasPermission(accessory) == true }.getOrDefault(false)
+        val started = if (hasPerm) {
+            val forceRestart = !UsbLinkForegroundService.isActivelyStreamingCable(accessory)
+            startUsbSession(context, accessory, forceRestart = forceRestart)
+        } else {
+            if (isAppInForeground()) {
+                autoRequestPermissionIfNeeded(context, accessory)
+            }
+            false
+        }
+        notifyPortChanged()
+        return started
+    }
+
+    /**
+     * Handles live USB attach/detach/USB_STATE broadcasts so CarBeam reacts immediately across
+     * any active screen or while backgrounded during service/permission transitions.
      */
     fun onLiveUsbBroadcast(context: Context, intent: Intent) {
         val action = intent.action ?: return
         Log.i(TAG, "Live USB broadcast: action=$action")
         when (action) {
             UsbManager.ACTION_USB_ACCESSORY_DETACHED -> {
+                lastAttachAtElapsedMs = 0L
                 clearUserStopped()
                 resetAutoPrompt()
+                inspectPort(context)
                 notifyPortChanged()
                 return
             }
             UsbManager.ACTION_USB_ACCESSORY_ATTACHED -> {
-                clearUserStopped()
-                resetAutoPrompt()
                 val attached = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)
                     ?: (context.getSystemService(Context.USB_SERVICE) as? UsbManager)?.accessoryList?.firstOrNull()
                 if (attached != null) {
-                    val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager
-                    if (runCatching { usbManager?.hasPermission(attached) == true }.getOrDefault(false)) {
-                        startUsbSession(context, attached, forceRestart = false)
-                    } else {
-                        autoRequestPermissionIfNeeded(context, attached)
-                    }
+                    handleHardwareAttachIntent(context, attached)
+                } else {
+                    clearUserStopped()
+                    resetAutoPrompt()
+                    notifyPortChanged()
                 }
-                notifyPortChanged()
                 return
             }
             UsbManager.ACTION_USB_DEVICE_ATTACHED,
             UsbManager.ACTION_USB_DEVICE_DETACHED,
             ACTION_USB_STATE -> {
+                val disconnectedSticky = action == ACTION_USB_STATE &&
+                    intent.hasExtra("connected") &&
+                    !intent.getBooleanExtra("connected", true)
                 val status = inspectPort(context)
+                if (disconnectedSticky && !status.hasAccessory) {
+                    lastAttachAtElapsedMs = 0L
+                    clearUserStopped()
+                    resetAutoPrompt()
+                }
                 val first = status.firstAccessory
-                if (first != null && !isUserStoppedForAccessory(first)) {
+                val canInteract = isAppInForeground() || UsbLinkForegroundService.isServiceActive()
+                if (first != null && !isUserStoppedForAccessory(first) && canInteract) {
                     if (status.hasPermissionForFirst) {
                         if (!UsbLinkForegroundService.isUsbSessionActiveOrStarting()) {
                             startUsbSession(context, first, forceRestart = false)
                         }
-                    } else {
+                    } else if (isAppInForeground()) {
                         autoRequestPermissionIfNeeded(context, first)
                     }
                 }

@@ -28,7 +28,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import dev.caraalink.aa.AaSessionProbe
 import dev.caraalink.aa.AaTlsReceiver
 import dev.caraalink.aa.AaVersionProbe
@@ -76,12 +81,20 @@ class MainActivity : AppCompatActivity() {
     private var carLaunchPending = false
     // Avoids firing a second ACTION_START_SESSION from onStart() right after maybeAutoStartOnAttach() already started the service.
     private var skipNextAutoUsbCheck = false
-    private var usbMonitorRegistered = false
-    private val usbMonitorReceiver = dev.caraalink.usb.UsbAttachReceiver()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         dev.caraalink.service.AppShutdownController.registerActivity(this)
+        dev.caraalink.usb.UsbAccessoryHelper.ensureMonitorRegistered(this)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                dev.caraalink.usb.UsbAccessoryHelper.portChangeVersion
+                    .drop(1)
+                    .collect {
+                        checkAndConnectOrPromptUsb()
+                    }
+            }
+        }
         if (savedInstanceState == null) {
             dev.caraalink.usb.UsbAccessoryHelper.clearUserStopped()
             dev.caraalink.usb.UsbAccessoryHelper.resetAutoPrompt()
@@ -436,11 +449,22 @@ class MainActivity : AppCompatActivity() {
             }
         }
         Log.i(TAG, "maybeAutoStartOnAttach: launched via attach intent, starting car session")
-        dev.caraalink.usb.UsbAccessoryHelper.clearUserStopped()
-        dev.caraalink.usb.UsbAccessoryHelper.resetAutoPrompt()
-        dev.caraalink.usb.UsbAccessoryHelper.notifyPortChanged()
-        if (dev.caraalink.usb.UsbAccessoryHelper.startUsbSession(this, accessory, forceRestart = false)) {
+        if (dev.caraalink.usb.UsbAccessoryHelper.handleHardwareAttachIntent(this, accessory)) {
             skipNextAutoUsbCheck = true
+        }
+    }
+
+    private fun checkAndConnectOrPromptUsb() {
+        val pendingRetry = dev.caraalink.usb.UsbAccessoryHelper.consumePendingRetryOnResume()
+        val snap = dev.caraalink.connection.ConnectionStateHolder.snapshot
+        if (pendingRetry || dev.caraalink.ui.shouldAutoStartUsb(snap)) {
+            val started = dev.caraalink.usb.UsbAccessoryHelper.startIfPermittedAccessoryPresent(this)
+            if (!started && !snap.phase.isCarConnected()) {
+                val usbPort = dev.caraalink.usb.UsbAccessoryHelper.inspectPort(this)
+                if (usbPort.hasAccessory && !usbPort.hasPermissionForFirst) {
+                    dev.caraalink.usb.UsbAccessoryHelper.autoRequestPermissionIfNeeded(this, usbPort.firstAccessory)
+                }
+            }
         }
     }
 
@@ -450,16 +474,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         val justSkipped = skipNextAutoUsbCheck
         skipNextAutoUsbCheck = false
-        val pendingRetry = dev.caraalink.usb.UsbAccessoryHelper.consumePendingRetryOnResume()
-        val snap = dev.caraalink.connection.ConnectionStateHolder.snapshot
-        if (pendingRetry || (!justSkipped && dev.caraalink.ui.shouldAutoStartUsb(snap))) {
-            val started = dev.caraalink.usb.UsbAccessoryHelper.startIfPermittedAccessoryPresent(this)
-            if (!started && !snap.phase.isCarConnected()) {
-                val usbPort = dev.caraalink.usb.UsbAccessoryHelper.inspectPort(this)
-                if (usbPort.hasAccessory && !usbPort.hasPermissionForFirst) {
-                    dev.caraalink.usb.UsbAccessoryHelper.autoRequestPermissionIfNeeded(this, usbPort.firstAccessory)
-                }
-            }
+        if (!justSkipped) {
+            checkAndConnectOrPromptUsb()
         }
         UsbLinkForegroundService.requestMicrophoneUpgradeIfRunning(this)
         UsbLinkForegroundService.requestLocationUpgradeIfRunning(this)
@@ -477,7 +493,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        registerUsbMonitor()
+        dev.caraalink.usb.UsbAccessoryHelper.ensureMonitorRegistered(this)
         val justHandledAttach = skipNextAutoUsbCheck
         val snap = dev.caraalink.connection.ConnectionStateHolder.snapshot
         if (justHandledAttach) return
@@ -504,34 +520,6 @@ class MainActivity : AppCompatActivity() {
             )
         ) {
             dev.caraalink.ui.startWireless(this)
-        }
-    }
-
-    override fun onStop() {
-        if (usbMonitorRegistered) {
-            usbMonitorRegistered = false
-            runCatching { unregisterReceiver(usbMonitorReceiver) }
-        }
-        super.onStop()
-    }
-
-    private fun registerUsbMonitor() {
-        if (usbMonitorRegistered) return
-        val filter = android.content.IntentFilter().apply {
-            addAction(UsbManager.ACTION_USB_ACCESSORY_ATTACHED)
-            addAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED)
-            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
-            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
-            addAction(dev.caraalink.usb.UsbAccessoryHelper.ACTION_USB_STATE)
-        }
-        runCatching {
-            androidx.core.content.ContextCompat.registerReceiver(
-                this,
-                usbMonitorReceiver,
-                filter,
-                androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
-            )
-            usbMonitorRegistered = true
         }
     }
 

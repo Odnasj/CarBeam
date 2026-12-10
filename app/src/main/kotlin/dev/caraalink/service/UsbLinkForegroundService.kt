@@ -128,6 +128,7 @@ class UsbLinkForegroundService : Service() {
             if (pendingAccessory != null && detached != null && !dev.caraalink.usb.UsbAccessoryHelper.sameAccessory(pendingAccessory, detached)) return
             Log.i(TAG, "USB_ACCESSORY_DETACHED -- holding 30s grace window for reseat")
             usbPhysicallyDetached = true
+            clearUsbStartPending()
             dev.caraalink.usb.UsbAccessoryHelper.clearUserStopped()
             dev.caraalink.usb.UsbAccessoryHelper.resetAutoPrompt()
             // Close the old session/fd immediately so Android can cleanly re-enumerate/reopen on reseat.
@@ -358,7 +359,14 @@ class UsbLinkForegroundService : Service() {
 
     private fun beginSession(accessory: UsbAccessory, fresh: Boolean = false) {
         clearUsbStartPending()
-        Log.i(TAG, "beginSession: ${accessory.manufacturer}/${accessory.model} fresh=$fresh")
+        val usbManager = getSystemService(Context.USB_SERVICE) as? UsbManager
+        val liveAccessory = runCatching {
+            val list = usbManager?.accessoryList
+            list?.firstOrNull { dev.caraalink.usb.UsbAccessoryHelper.sameAccessory(it, accessory) }
+                ?: list?.firstOrNull()
+        }.getOrNull() ?: accessory
+        pendingAccessory = liveAccessory
+        Log.i(TAG, "beginSession: ${liveAccessory.manufacturer}/${liveAccessory.model} fresh=$fresh")
         sniffer?.stop()
         adbProbe?.stop()
         // Detach the old session reference BEFORE calling stop() so its synchronous
@@ -378,13 +386,13 @@ class UsbLinkForegroundService : Service() {
                 reconnectAttempts = 0,
                 bytesRead = 0,
                 bytesWritten = 0,
-                accessoryManufacturer = accessory.manufacturer,
-                accessoryModel = accessory.model,
+                accessoryManufacturer = liveAccessory.manufacturer,
+                accessoryModel = liveAccessory.model,
             )
         }
 
         lateinit var s: CarSession
-        s = CarSession(this, accessory, showSupportPage = supportPageDue(fresh)) { reason ->
+        s = CarSession(this, liveAccessory, showSupportPage = supportPageDue(fresh)) { reason ->
             handler.post {
                 Log.i(TAG, "session ended: $reason")
                 // A replaced session's end must not stop the service under the new one.
@@ -401,16 +409,18 @@ class UsbLinkForegroundService : Service() {
         session = s
         if (!s.start()) {
             session = null
-            val usbManager = getSystemService(Context.USB_SERVICE) as? UsbManager
-            val stillPresentWithoutPerm = runCatching {
-                usbManager?.accessoryList?.any {
-                    it == accessory || (it.manufacturer == accessory.manufacturer && it.model == accessory.model)
-                } == true && usbManager.hasPermission(accessory).not()
-            }.getOrDefault(false)
+            val matchedAcc = runCatching {
+                usbManager?.accessoryList?.firstOrNull {
+                    dev.caraalink.usb.UsbAccessoryHelper.sameAccessory(it, liveAccessory)
+                }
+            }.getOrNull()
+            val stillPresentWithoutPerm = matchedAcc != null &&
+                runCatching { usbManager?.hasPermission(matchedAcc) == false }.getOrDefault(false)
             if (stillPresentWithoutPerm) {
                 ConnectionStateHolder.update {
                     it.copy(phase = ConnectionPhase.ERROR, lastError = "No USB accessory permission")
                 }
+                dev.caraalink.usb.UsbAccessoryHelper.notifyPortChanged()
                 stopSelfCleanly()
                 return
             }
@@ -422,6 +432,7 @@ class UsbLinkForegroundService : Service() {
                 scheduleTransportReconnect("openAccessory() returned null")
             } else if (!usbPhysicallyDetached) {
                 ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = "openAccessory() returned null") }
+                dev.caraalink.usb.UsbAccessoryHelper.notifyPortChanged()
                 stopSelfCleanly()
             }
             return
@@ -1122,6 +1133,24 @@ class UsbLinkForegroundService : Service() {
         }
 
         fun isUserStoppedWireless(): Boolean = userStoppedWireless
+
+        fun isServiceActive(): Boolean = isServiceRunning
+
+        fun isActivelyStreamingCable(accessory: UsbAccessory): Boolean {
+            if (!isServiceRunning) return false
+            val snap = ConnectionStateHolder.snapshot
+            if (snap.link != CarLink.CABLE || snap.phase != ConnectionPhase.STREAMING) return false
+            return dev.caraalink.usb.UsbAccessoryHelper.sameAccessoryIdentity(
+                mfgA = snap.accessoryManufacturer,
+                modA = snap.accessoryModel,
+                descA = null,
+                uriA = null,
+                mfgB = accessory.manufacturer,
+                modB = accessory.model,
+                descB = accessory.description,
+                uriB = accessory.uri,
+            )
+        }
 
         fun isUsbSessionActiveOrStarting(): Boolean {
             if (android.os.SystemClock.elapsedRealtime() < usbStartPendingUntilElapsedMs) return true
