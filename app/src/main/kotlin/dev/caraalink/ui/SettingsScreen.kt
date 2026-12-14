@@ -34,6 +34,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -141,6 +143,7 @@ fun SettingsScreen(
     val colors = CarBeamThemeTokens.colors
     val currentLanguage = remember { AppLanguage.activeLanguage(context) }
     var dayNightMode by remember { mutableStateOf(AppSettings.dayNightMode(context)) }
+    var pureAaMode by remember { mutableStateOf(AppSettings.pureAndroidAutoMode(context)) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showExitAppDialog by remember { mutableStateOf(false) }
     val configuredPaypal = dev.caraalink.support.SupportAsk.DEFAULT_PAYPAL_URL
@@ -149,8 +152,40 @@ fun SettingsScreen(
         AppSettings.DayNightMode.DAY -> stringResource(R.string.settings_theme_day)
         AppSettings.DayNightMode.NIGHT -> stringResource(R.string.settings_theme_night)
     }
+    fun togglePureAa(enabled: Boolean) {
+        pureAaMode = enabled
+        AppSettings.setPureAndroidAutoMode(context, enabled)
+        dev.caraalink.video.CarMediaBridge.setPureAaMode(enabled)
+        dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
+        if (enabled) {
+            dev.caraalink.obd.ObdConnectionManager.disconnect()
+        }
+    }
     SubScreen(stringResource(R.string.settings), onBack) {
         WirelessCarRow()
+        DashGroup {
+            SettingsRow(
+                icon = painterResource(R.drawable.ic_brand_aa),
+                label = stringResource(R.string.pure_aa_mode_title),
+                supporting = stringResource(R.string.pure_aa_mode_desc),
+                trailing = {
+                    Switch(
+                        checked = pureAaMode,
+                        onCheckedChange = ::togglePureAa,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = colors.accent,
+                            uncheckedThumbColor = colors.textSecondary,
+                            uncheckedTrackColor = colors.canvas,
+                            uncheckedBorderColor = colors.cardBorder,
+                        ),
+                        modifier = Modifier.testTag("settings_pure_aa_switch"),
+                    )
+                },
+                modifier = Modifier.testTag("settings_pure_aa_row"),
+                onClick = { togglePureAa(!pureAaMode) },
+            )
+        }
         DashGroup {
             SettingsRow(
                 icon = painterResource(R.drawable.ic_language),

@@ -53,6 +53,8 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -206,17 +208,32 @@ fun HomeScreen(
     val audioRoute by CarAudioRouter.state.collectAsStateWithLifecycle()
     val telemetryMonitor = remember(context) { CockpitTelemetryMonitor(context) }
     val telemetry by telemetryMonitor.state.collectAsStateWithLifecycle()
+    var pureAaMode by remember { mutableStateOf(AppSettings.pureAndroidAutoMode(context)) }
+    var dimModeActive by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(mediaState.pureAaMode) {
+        pureAaMode = AppSettings.pureAndroidAutoMode(context)
+    }
 
     DisposableEffect(telemetryMonitor) {
         CarAudioRouter.startMonitoring(context)
-        telemetryMonitor.start()
         onDispose { telemetryMonitor.stop() }
     }
 
+    LaunchedEffect(telemetryMonitor, pureAaMode, carConnected) {
+        if (AppSettings.shouldRunBackgroundTelemetry(pureAaMode, carConnected)) {
+            telemetryMonitor.start()
+        } else {
+            telemetryMonitor.stop()
+        }
+    }
+
     var perfTick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(pureAaMode, carConnected, dimModeActive) {
+        if (pureAaMode && carConnected && dimModeActive) return@LaunchedEffect
+        val intervalMs = if (pureAaMode && carConnected) 3_000L else 1_000L
         while (true) {
-            delay(1_000L)
+            delay(intervalMs)
             perfTick++
         }
     }
@@ -251,7 +268,6 @@ fun HomeScreen(
     var showCustomizerSheet by remember { mutableStateOf(false) }
     var showUsbSheet by remember { mutableStateOf(false) }
     var showExitAppDialog by remember { mutableStateOf(false) }
-    var dimModeActive by rememberSaveable { mutableStateOf(false) }
     var usbPort by remember { mutableStateOf(dev.caraalink.usb.UsbAccessoryHelper.inspectPort(context)) }
     val carPhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -304,6 +320,22 @@ fun HomeScreen(
                             context = context,
                             accessory = inspected.firstAccessory,
                         )
+                    }
+                } else if (currentSnap.wireless == WirelessPhase.HOTSPOT_CONFLICT || currentSnap.wireless == WirelessPhase.WIFI_OFF) {
+                    val wifiOn = runCatching {
+                        context.getSystemService(android.net.wifi.WifiManager::class.java)?.isWifiEnabled == true
+                    }.getOrDefault(false)
+                    val hotspotOn = dev.caraalink.wireless.HotspotNetworkHelper.isHotspotActive(context)
+                    val hotspotBlocking = !wifiOn && hotspotOn
+                    val canScan = context.checkSelfPermission(NEARBY_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (canScan && wifiOn && !hotspotBlocking && shouldAutoConnect(
+                            snapshot = currentSnap,
+                            hasRememberedCar = AppSettings.wirelessCar(context) != null,
+                            userStoppedWireless = UsbLinkForegroundService.isUserStoppedWireless(),
+                            hotspotBlocking = false,
+                        )
+                    ) {
+                        retryWireless(context, currentSnap)
                     }
                 }
                 delay(2_000L)
@@ -780,6 +812,7 @@ fun HomeScreen(
                         onOpenDiagnostics = onOpenDiagnostics,
                         onOpenSupport = onOpenSupport,
                         onStopSearch = { stopLink(context) },
+                        onRetryHotspot = { retryWireless(context, connection) },
                     )
 
                     Spacer(Modifier.height(14.dp))
@@ -878,6 +911,20 @@ fun HomeScreen(
                         Spacer(Modifier.height(12.dp))
                         MenuHint(stringResource(R.string.menu_start_server), Modifier.fillMaxWidth())
                     }
+
+                    Spacer(Modifier.height(12.dp))
+                    PureAndroidAutoModeCard(
+                        enabled = pureAaMode,
+                        onToggle = { next ->
+                            pureAaMode = next
+                            AppSettings.setPureAndroidAutoMode(context, next)
+                            dev.caraalink.video.CarMediaBridge.setPureAaMode(next)
+                            dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
+                            if (next) {
+                                dev.caraalink.obd.ObdConnectionManager.disconnect()
+                            }
+                        },
+                    )
 
                     Spacer(Modifier.height(12.dp))
                     CockpitNowPlayingBar(mediaState = mediaState)
@@ -1084,7 +1131,7 @@ private fun HeroConnectionStatusChip(
     val dotColor = when (state) {
         HomeState.CONNECTED -> colors.success
         HomeState.SEARCHING, HomeState.CONNECTING -> colors.info
-        HomeState.NEEDS_TAP, HomeState.NOT_FOUND, HomeState.WIFI_OFF -> colors.warning
+        HomeState.NEEDS_TAP, HomeState.NOT_FOUND, HomeState.WIFI_OFF, HomeState.HOTSPOT_CONFLICT -> colors.warning
         HomeState.READY -> colors.heroContent.copy(alpha = 0.85f)
     }
     val label = when (state) {
@@ -1094,6 +1141,7 @@ private fun HeroConnectionStatusChip(
         HomeState.NEEDS_TAP -> stringResource(R.string.ring_needs_tap)
         HomeState.NOT_FOUND -> stringResource(R.string.ring_not_found)
         HomeState.WIFI_OFF -> stringResource(R.string.ring_wifi_off)
+        HomeState.HOTSPOT_CONFLICT -> stringResource(R.string.ring_hotspot_active)
         HomeState.READY -> stringResource(R.string.ring_ready)
     }
     Row(
@@ -1166,6 +1214,7 @@ private fun FloatingStatusPill(
     onOpenDiagnostics: () -> Unit,
     onOpenSupport: () -> Unit,
     onStopSearch: () -> Unit,
+    onRetryHotspot: () -> Unit,
 ) {
     val context = LocalContext.current
     val colors = CarBeamThemeTokens.colors
@@ -1228,6 +1277,14 @@ private fun FloatingStatusPill(
                 onClick = onOpenUsb,
             )
         }
+        state == HomeState.HOTSPOT_CONFLICT -> PillData(
+            title = stringResource(R.string.hotspot_conflict_title),
+            subtitle = stringResource(R.string.hotspot_conflict_home_body),
+            tint = colors.warning,
+            containerTint = colors.warningContainer,
+            isWarning = true,
+            onClick = { dev.caraalink.wireless.HotspotNetworkHelper.openHotspotSettings(context) },
+        )
         state == HomeState.WIFI_OFF -> PillData(
             title = stringResource(R.string.home_wifi_off_title),
             subtitle = stringResource(R.string.home_wifi_off_body),
@@ -1261,9 +1318,13 @@ private fun FloatingStatusPill(
         )
         state == HomeState.SEARCHING || state == HomeState.CONNECTING -> PillData(
             title = stringResource(R.string.home_connecting_title),
-            subtitle = searchName ?: stringResource(R.string.home_searching_body),
-            tint = colors.accent,
-            containerTint = colors.accentSoft,
+            subtitle = when {
+                connection.hotspotBlockingWifiDirect -> stringResource(R.string.hotspot_conflict_title)
+                searchName != null -> searchName
+                else -> stringResource(R.string.home_searching_body)
+            },
+            tint = if (connection.hotspotBlockingWifiDirect) colors.warning else colors.accent,
+            containerTint = if (connection.hotspotBlockingWifiDirect) colors.warningContainer else colors.accentSoft,
             isWarning = false,
             onClick = onOpenNearby,
         )
@@ -1380,6 +1441,26 @@ private fun FloatingStatusPill(
                 Text(
                     text = stringResource(R.string.home_stop_search),
                     color = colors.warning,
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        } else if (state == HomeState.HOTSPOT_CONFLICT) {
+            Row(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.accentSoft)
+                    .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onRetryHotspot)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .testTag("home_hotspot_retry_btn"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.hotspot_retry_scan),
+                    color = colors.accent,
                     fontFamily = OutfitFontFamily,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -1573,6 +1654,77 @@ private fun EvNavigationRail(
             )
         }
         VerticalDivider(thickness = 1.dp, color = colors.cardBorder)
+    }
+}
+
+@Composable
+private fun PureAndroidAutoModeCard(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    val colors = CarBeamThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bentoCard(
+                cornerRadius = 22.dp,
+                borderColor = if (enabled) colors.accent.copy(alpha = 0.55f) else colors.cardBorder,
+            )
+            .minimumInteractiveComponentSize()
+            .clickable { onToggle(!enabled) }
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("home_pure_aa_card"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (enabled) colors.accent else colors.accentSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_brand_aa),
+                contentDescription = null,
+                tint = if (enabled) MaterialTheme.colorScheme.onPrimary else colors.accent,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.pure_aa_mode_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = if (enabled) {
+                    stringResource(R.string.pure_aa_mode_active_badge)
+                } else {
+                    stringResource(R.string.pure_aa_mode_desc)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (enabled) colors.accent else colors.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = enabled,
+            onCheckedChange = onToggle,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = colors.accent,
+                uncheckedThumbColor = colors.textSecondary,
+                uncheckedTrackColor = colors.canvas,
+                uncheckedBorderColor = colors.cardBorder,
+            ),
+            modifier = Modifier.testTag("home_pure_aa_switch"),
+        )
     }
 }
 

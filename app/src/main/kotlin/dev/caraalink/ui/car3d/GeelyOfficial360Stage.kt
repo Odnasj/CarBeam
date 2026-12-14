@@ -90,8 +90,15 @@ fun GeelyOfficial360Stage(
 
     val expectedKey = Geely360Repository.galleryKey(model, paintColor)
     val totalFrames = galleryState.totalFrames.coerceAtLeast(1)
+    var userInteracted by remember(expectedKey) { mutableStateOf(false) }
     var yawDeg by remember(expectedKey) {
         mutableFloatStateOf((galleryState.defaultHeroFrameIndex.toFloat() / totalFrames) * 360f)
+    }
+    LaunchedEffect(expectedKey, galleryState.key, galleryState.totalFrames, galleryState.defaultHeroFrameIndex) {
+        if (!userInteracted && galleryState.key == expectedKey) {
+            val resolvedTotal = galleryState.totalFrames.coerceAtLeast(1)
+            yawDeg = (galleryState.defaultHeroFrameIndex.toFloat() / resolvedTotal) * 360f
+        }
     }
     var angularVelocityDegPerSec by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
@@ -176,6 +183,7 @@ fun GeelyOfficial360Stage(
                         }
 
                         if (lockedHorizontal) {
+                            userInteracted = true
                             val deltaDeg = -delta.x * 0.48f
                             yawDeg = AngularInertiaPhysics.normalizeDeg(yawDeg + deltaDeg)
                             velocitySampler.addSample(releaseTimeNs, deltaDeg)

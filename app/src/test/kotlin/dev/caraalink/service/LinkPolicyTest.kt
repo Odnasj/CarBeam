@@ -80,6 +80,10 @@ class LinkPolicyTest {
     fun failedAttemptsKeepTryingInsideTheReconnectWindow() {
         assertEquals(null, UsbLinkForegroundService.afterFailedAttempt(reconnectUntil = 120_000, now = 60_000))
         assertEquals(dev.caraalink.connection.WirelessPhase.FAILED, UsbLinkForegroundService.afterFailedAttempt(reconnectUntil = 120_000, now = 120_001))
+        assertEquals(
+            dev.caraalink.connection.WirelessPhase.HOTSPOT_CONFLICT,
+            UsbLinkForegroundService.afterFailedAttempt(reconnectUntil = 120_000, now = 120_001, hotspotBlocking = true),
+        )
         assertEquals(dev.caraalink.connection.WirelessPhase.FAILED, UsbLinkForegroundService.afterFailedAttempt(reconnectUntil = 0, now = 5_000))
     }
 

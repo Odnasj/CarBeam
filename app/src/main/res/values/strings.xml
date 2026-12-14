@@ -878,4 +878,29 @@
     <string name="exit_app_confirm_title">Close CarBeam completely?</string>
     <string name="exit_app_confirm_body">This stops the connection service, cancels any wireless or USB search, closes OBD/audio monitors and clears notifications.</string>
     <string name="exit_app_confirm_button">Close &amp; stop all</string>
+
+    <string name="pure_aa_mode_title">100% Android Auto mode</string>
+    <string name="pure_aa_mode_desc">Skip the Cockpit launcher and background sensors to devote full performance directly to Android Auto.</string>
+    <string name="pure_aa_mode_active_badge">100% AA · Full speed</string>
+    <string name="pure_aa_bt_override_note">100% Android Auto mode is active: Android Auto always launches directly in fullscreen.</string>
+    <string name="voice_fb_pure_aa_locked">100% Android Auto mode is active; Cockpit launcher is disabled.</string>
+
+    <string name="ring_hotspot_active">Hotspot</string>
+    <string name="fgs_hotspot_searching">Searching via Hotspot for %1$s…</string>
+    <string name="hotspot_conflict_title">Hotspot limits Wi-Fi Direct</string>
+    <string name="hotspot_conflict_home_body">Android turns off Wi-Fi Direct when Hotspot is on. Join your car to Hotspot Wi-Fi, turn off Hotspot, or use USB.</string>
+    <string name="hotspot_conflict_nearby_body">Hotspot is on. Scanning the Hotspot network for cars—or turn Hotspot off for Wi-Fi Direct, or use USB.</string>
+    <string name="hotspot_open_settings">Hotspot settings</string>
+    <string name="hotspot_retry_scan">Retry</string>
+    <string name="nearby_hotspot_car">Hotspot · Tap to connect</string>
+    <string name="nearby_wifi_lan_car">Wi-Fi · Tap to connect</string>
+    <string name="nearby_connect_ip_btn">Connect via Wi-Fi IP</string>
+    <string name="nearby_connect_ip_title">Connect over traditional Wi-Fi</string>
+    <string name="nearby_connect_ip_body">Enter the car or head unit IP on the same Wi-Fi or Hotspot network.</string>
+    <string name="nearby_connect_ip_hint" translatable="false">192.168.43.1</string>
+    <string name="nearby_connect_ip_error">Enter a valid IPv4 address (e.g. 192.168.1.1).</string>
+    <string name="nearby_connect_ip_action">Connect</string>
+    <string name="diagnostics_wifi_hotspot">Hotspot active (Wi-Fi Direct limited)</string>
+    <string name="diagnostics_wifi_hotspot_concurrent">Wi-Fi + Hotspot active</string>
+    <string name="diagnostics_wifi_hotspot_concurrent_detail">Scanning traditional Wi-Fi and Hotspot networks directly (Wi-Fi gateway: %1$s).</string>
 </resources>

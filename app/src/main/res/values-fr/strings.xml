@@ -608,4 +608,28 @@
     <string name="exit_app_confirm_title">Fermer complètement CarBeam ?</string>
     <string name="exit_app_confirm_body">Cela arrêtera le service de connexion, annulera toute recherche sans fil ou USB, fermera les moniteurs OBD/audio et effacera les notifications.</string>
     <string name="exit_app_confirm_button">Tout arrêter et fermer</string>
+
+    <string name="pure_aa_mode_title">Mode 100% Android Auto</string>
+    <string name="pure_aa_mode_desc">Ignore le lanceur Cockpit et les capteurs en arrière-plan pour dédier toute la performance à Android Auto.</string>
+    <string name="pure_aa_mode_active_badge">100% AA · Performance max</string>
+    <string name="pure_aa_bt_override_note">Le mode 100% Android Auto est actif : Android Auto s\'ouvrira toujours directement en plein écran.</string>
+    <string name="voice_fb_pure_aa_locked">Le mode 100% Android Auto est actif ; le lanceur Cockpit est désactivé.</string>
+
+    <string name="ring_hotspot_active">Point d\'accès</string>
+    <string name="fgs_hotspot_searching">Recherche via point d\'accès pour %1$s…</string>
+    <string name="hotspot_conflict_title">Le point d\'accès limite Wi-Fi Direct</string>
+    <string name="hotspot_conflict_home_body">Android coupe Wi-Fi Direct quand le partage est actif. Connectez la voiture au point d\'accès, coupez-le ou utilisez l\'USB.</string>
+    <string name="hotspot_conflict_nearby_body">Point d\'accès actif. Recherche de la voiture sur ce réseau, ou désactivez le partage pour Wi-Fi Direct / USB.</string>
+    <string name="hotspot_open_settings">Réglages Hotspot</string>
+    <string name="hotspot_retry_scan">Réessayer</string>
+    <string name="nearby_hotspot_car">Point d\'accès · Appuyer pour connecter</string>
+    <string name="nearby_wifi_lan_car">Wi-Fi · Appuyer pour connecter</string>
+    <string name="nearby_connect_ip_btn">Connecter par IP Wi-Fi</string>
+    <string name="nearby_connect_ip_title">Connexion par Wi-Fi classique</string>
+    <string name="nearby_connect_ip_body">Saisissez l\'adresse IP de l\'écran auto sur le même réseau Wi-Fi ou point d\'accès.</string>
+    <string name="nearby_connect_ip_error">Saisissez une adresse IPv4 valide (ex. 192.168.1.1).</string>
+    <string name="nearby_connect_ip_action">Connecter</string>
+    <string name="diagnostics_wifi_hotspot">Point d\'accès actif (Wi-Fi Direct limité)</string>
+    <string name="diagnostics_wifi_hotspot_concurrent">Wi-Fi + Point d\'accès actifs</string>
+    <string name="diagnostics_wifi_hotspot_concurrent_detail">Analyse directe des réseaux Wi-Fi classique et point d\'accès (passerelle Wi-Fi : %1$s).</string>
 </resources>

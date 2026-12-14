@@ -39,7 +39,7 @@ class CarStatusPresentation(
     display: Display,
     private val screen: CarScreen,
     private val onOpenAa: () -> Unit,
-    private val onOpenCockpit: () -> Unit = {},
+    private val onOpenCockpit: (() -> Unit)? = null,
 ) : Presentation(context, display) {
 
     private val outfitTypeface: Typeface by lazy {
@@ -184,12 +184,14 @@ class CarStatusPresentation(
                     gravity = Gravity.CENTER
                 }
                 actions.addView(openButton())
-                actions.addView(
-                    cockpitButton(),
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        leftMargin = dp(14)
-                    },
-                )
+                if (onOpenCockpit != null) {
+                    actions.addView(
+                        cockpitButton(),
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            leftMargin = dp(14)
+                        },
+                    )
+                }
                 column.addView(actions, spaced(top = dp(22)))
             }
             CarScreen.SUPPORT -> Unit
@@ -222,14 +224,14 @@ class CarStatusPresentation(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         layoutParams = spaced(top = dp(20))
-        addView(chip("⋮", activePalette.textPrimary, activePalette.cardSurface, activePalette.hairlineColor()))
+        addView(chip("⋮", activePalette.textPrimary, activePalette.hairlineColor()))
         for (item in items) {
             addView(arrow())
-            addView(chip(context.getString(item), activePalette.accent, activePalette.accentSoft, activePalette.accent))
+            addView(chip(context.getString(item), activePalette.accent, activePalette.accent))
         }
     }
 
-    private fun chip(label: String, fg: Int, bg: Int, stroke: Int) = TextView(context).apply {
+    private fun chip(label: String, fg: Int, stroke: Int) = TextView(context).apply {
         text = label
         textSize = 17f
         setTextColor(fg)
@@ -365,7 +367,7 @@ class CarStatusPresentation(
         isClickable = true
         isFocusable = true
         contentDescription = context.getString(R.string.cockpit_open_on_car)
-        setOnClickListener { onOpenCockpit() }
+        setOnClickListener { onOpenCockpit?.invoke() }
         addView(
             ImageView(context).apply {
                 setImageResource(R.drawable.ic_widgets_bento)

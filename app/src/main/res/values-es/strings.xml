@@ -873,4 +873,28 @@
     <string name="exit_app_confirm_title">¿Cerrar CarBeam por completo?</string>
     <string name="exit_app_confirm_body">Se detendrá el servicio de conexión, se cancelará cualquier búsqueda inalámbrica o USB, se cerrarán los monitores de OBD/audio y se quitarán las notificaciones.</string>
     <string name="exit_app_confirm_button">Cerrar y detener todo</string>
+
+    <string name="pure_aa_mode_title">Modo 100% Android Auto</string>
+    <string name="pure_aa_mode_desc">Omite el launcher Cockpit y los sensores en segundo plano para dedicar todo el rendimiento directo a Android Auto.</string>
+    <string name="pure_aa_mode_active_badge">100% AA · Máxima fluidez</string>
+    <string name="pure_aa_bt_override_note">El modo 100% Android Auto está activo: siempre abrirá Android Auto directo en pantalla completa.</string>
+    <string name="voice_fb_pure_aa_locked">El modo 100% Android Auto está activo; el launcher Cockpit está desactivado.</string>
+
+    <string name="ring_hotspot_active">Hotspot</string>
+    <string name="fgs_hotspot_searching">Buscando en Hotspot a %1$s…</string>
+    <string name="hotspot_conflict_title">Hotspot limita Wi-Fi Direct</string>
+    <string name="hotspot_conflict_home_body">Android apaga Wi-Fi Direct cuando compartes internet. Conecta el coche a tu Hotspot, apaga el Hotspot o usa USB.</string>
+    <string name="hotspot_conflict_nearby_body">Hotspot activo. Buscando el coche en tu Hotspot; si tu coche solo usa Wi-Fi Direct, apaga el Hotspot o usa cable USB.</string>
+    <string name="hotspot_open_settings">Ajustes Hotspot</string>
+    <string name="hotspot_retry_scan">Reintentar</string>
+    <string name="nearby_hotspot_car">Hotspot · Toca para conectar</string>
+    <string name="nearby_wifi_lan_car">Wi-Fi · Toca para conectar</string>
+    <string name="nearby_connect_ip_btn">Conectar por IP (Wi-Fi)</string>
+    <string name="nearby_connect_ip_title">Conectar por Wi-Fi tradicional</string>
+    <string name="nearby_connect_ip_body">Escribe la IP de la pantalla del coche dentro de tu misma red Wi-Fi o Hotspot.</string>
+    <string name="nearby_connect_ip_error">Introduce una dirección IPv4 válida (ej. 192.168.1.1).</string>
+    <string name="nearby_connect_ip_action">Conectar</string>
+    <string name="diagnostics_wifi_hotspot">Hotspot activo (Wi-Fi Direct limitado)</string>
+    <string name="diagnostics_wifi_hotspot_concurrent">Wi-Fi + Hotspot activos</string>
+    <string name="diagnostics_wifi_hotspot_concurrent_detail">Escaneando Wi-Fi tradicional y red Hotspot directamente (puerta de enlace Wi-Fi: %1$s).</string>
 </resources>

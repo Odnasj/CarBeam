@@ -69,6 +69,12 @@ object AppSettings {
     fun setWirelessCar(context: Context, car: RememberedCar?) = prefs(context).edit()
         .putString("wireless_car_name", car?.name).putString("wireless_car_address", car?.address).apply()
 
+    fun lastHotspotCarIp(context: Context): String? =
+        prefs(context).getString("wireless_last_hotspot_ip", null)?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun setLastHotspotCarIp(context: Context, ip: String?) =
+        prefs(context).edit().putString("wireless_last_hotspot_ip", ip?.trim()?.takeIf { it.isNotEmpty() }).apply()
+
     fun resolutionMode(context: Context): ResolutionMode =
         when (prefs(context).getString("video_resolution_mode", "auto")) {
             "custom" -> ResolutionMode.CUSTOM
@@ -259,6 +265,28 @@ object AppSettings {
             .putString("auto_connect_bt_name", name?.trim()?.takeIf { it.isNotEmpty() })
             .apply()
     }
+
+    fun pureAndroidAutoMode(context: Context): Boolean =
+        prefs(context).getBoolean("pure_android_auto_mode", false)
+
+    fun setPureAndroidAutoMode(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("pure_android_auto_mode", enabled).apply()
+    }
+
+    internal fun resolveLaunchTarget(
+        pureAaMode: Boolean,
+        configuredTarget: AutoLaunchTarget,
+    ): AutoLaunchTarget = if (pureAaMode) AutoLaunchTarget.ANDROID_AUTO else configuredTarget
+
+    fun effectiveAutoLaunchTarget(context: Context): AutoLaunchTarget =
+        resolveLaunchTarget(pureAndroidAutoMode(context), autoLaunchTarget(context))
+
+    internal fun isCockpitLauncherAllowed(pureAaMode: Boolean): Boolean = !pureAaMode
+
+    internal fun shouldRunBackgroundTelemetry(pureAaMode: Boolean, carConnected: Boolean): Boolean =
+        !(pureAaMode && carConnected)
+
+    internal fun shouldStartObdAutoConnect(pureAaMode: Boolean): Boolean = !pureAaMode
 
     fun autoLaunchTarget(context: Context): AutoLaunchTarget =
         when (prefs(context).getString("auto_launch_target", "android_auto")) {

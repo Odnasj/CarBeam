@@ -16,7 +16,10 @@ import android.provider.Settings
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlin.math.abs
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -99,6 +102,12 @@ fun QuickDiagnosticsScreen(
             main.removeCallbacksAndMessages(null)
         }
     }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            checkNonce++
+        }
+    }
 
     val askNearby = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         checkNonce++
@@ -119,6 +128,8 @@ fun QuickDiagnosticsScreen(
     }
     val nearbyOk = remember(checkNonce) { context.checkSelfPermission(NEARBY_PERMISSION) == PackageManager.PERMISSION_GRANTED }
     val wifiOk = remember(checkNonce) { isWifiEnabled(context) }
+    val wifiGatewayIp = remember(checkNonce) { dev.caraalink.wireless.HotspotNetworkHelper.currentWifiGatewayIp(context) }
+    val hotspotActive = remember(checkNonce) { dev.caraalink.wireless.HotspotNetworkHelper.isHotspotActive(context) }
     val btState = remember(checkNonce) { readBluetoothStatus(context) }
     val keepAlive = remember(checkNonce) { dev.caraalink.diagnostics.BackgroundKeepAliveHelper.inspect(context) }
     val batteryOk = keepAlive.batteryUnrestricted
@@ -210,11 +221,34 @@ fun QuickDiagnosticsScreen(
 
             DiagnosticCheckCard(
                 ok = wifiOk,
-                title = stringResource(if (wifiOk) R.string.diagnostics_wifi_ok else R.string.diagnostics_wifi_off),
-                detail = stringResource(R.string.home_wifi_off_body),
-                actionLabel = if (!wifiOk) stringResource(R.string.diagnostics_fix_wifi) else null,
+                title = stringResource(
+                    when {
+                        wifiOk && hotspotActive -> R.string.diagnostics_wifi_hotspot_concurrent
+                        wifiOk -> R.string.diagnostics_wifi_ok
+                        hotspotActive -> R.string.diagnostics_wifi_hotspot
+                        else -> R.string.diagnostics_wifi_off
+                    },
+                ),
+                detail = when {
+                    wifiOk && hotspotActive -> stringResource(
+                        R.string.diagnostics_wifi_hotspot_concurrent_detail,
+                        wifiGatewayIp ?: "—",
+                    )
+                    wifiOk && wifiGatewayIp != null -> "${stringResource(R.string.home_wifi_off_body)} · IP: $wifiGatewayIp"
+                    !wifiOk && hotspotActive -> stringResource(R.string.hotspot_conflict_home_body)
+                    else -> stringResource(R.string.home_wifi_off_body)
+                },
+                actionLabel = when {
+                    !wifiOk && hotspotActive -> stringResource(R.string.hotspot_open_settings)
+                    !wifiOk -> stringResource(R.string.diagnostics_fix_wifi)
+                    else -> null
+                },
                 onAction = {
-                    context.startActivity(Intent(Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    if (!wifiOk && hotspotActive) {
+                        dev.caraalink.wireless.HotspotNetworkHelper.openHotspotSettings(context)
+                    } else {
+                        context.startActivity(Intent(Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
                 },
             )
 

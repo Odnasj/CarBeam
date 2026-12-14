@@ -39,7 +39,7 @@ class CarWebPresentation(
     display: Display,
     private val initialUrl: String,
     private val onReturnAa: () -> Unit,
-    private val onOpenCockpit: () -> Unit = {},
+    private val onOpenCockpit: (() -> Unit)? = null,
 ) : Presentation(context, display) {
 
     private val main = Handler(Looper.getMainLooper())
@@ -114,15 +114,17 @@ class CarWebPresentation(
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val (cockpitBtn, _, _) = iconLabelPill(
-            iconRes = R.drawable.ic_apps_grid,
-            label = context.getString(R.string.cockpit_tab_apps),
-            bg = palette.tonalIconButtonDrawable(context, pillRadius, active = true),
-            iconTint = palette.accent,
-            fg = palette.textPrimary,
-            bold = true,
-        ) {
-            onOpenCockpit()
+        val cockpitBtn = onOpenCockpit?.let { openCockpit ->
+            iconLabelPill(
+                iconRes = R.drawable.ic_apps_grid,
+                label = context.getString(R.string.cockpit_tab_apps),
+                bg = palette.tonalIconButtonDrawable(context, pillRadius, active = true),
+                iconTint = palette.accent,
+                fg = palette.textPrimary,
+                bold = true,
+            ) {
+                openCockpit()
+            }.first
         }
         val (backBtn, _) = compactIconBtn(
             iconRes = R.drawable.ic_arrow_back,
@@ -193,7 +195,9 @@ class CarWebPresentation(
         audioIcon = aIc
         audioLabel = aLbl
 
-        controlsRow.addView(cockpitBtn, spacedMargin(right = dp(6)))
+        if (cockpitBtn != null) {
+            controlsRow.addView(cockpitBtn, spacedMargin(right = dp(6)))
+        }
         controlsRow.addView(backBtn, spacedMargin(right = dp(6)))
         controlsRow.addView(playBtn, spacedMargin(right = dp(6)))
         controlsRow.addView(reloadBtn, spacedMargin(right = dp(6)))
@@ -340,15 +344,28 @@ class CarWebPresentation(
             errorOverlay.visibility = View.GONE
             webView?.reload()
         }
-        val (backAppsBtn, _, _) = iconLabelPill(
-            iconRes = R.drawable.ic_apps_grid,
-            label = context.getString(R.string.cockpit_web_back_apps),
-            bg = palette.tonalIconButtonDrawable(context, pillRadius),
-            iconTint = palette.accent,
-            fg = palette.textPrimary,
-            bold = true,
-        ) {
-            onOpenCockpit()
+        val (backAppsBtn, _, _) = if (onOpenCockpit != null) {
+            iconLabelPill(
+                iconRes = R.drawable.ic_apps_grid,
+                label = context.getString(R.string.cockpit_web_back_apps),
+                bg = palette.tonalIconButtonDrawable(context, pillRadius),
+                iconTint = palette.accent,
+                fg = palette.textPrimary,
+                bold = true,
+            ) {
+                onOpenCockpit.invoke()
+            }
+        } else {
+            iconLabelPill(
+                iconRes = R.drawable.ic_brand_aa,
+                label = context.getString(R.string.streaming_return_aa),
+                bg = palette.tonalIconButtonDrawable(context, pillRadius),
+                iconTint = palette.accent,
+                fg = palette.textPrimary,
+                bold = true,
+            ) {
+                onReturnAa()
+            }
         }
         errButtons.addView(retryBtn, spacedMargin(right = dp(10)))
         errButtons.addView(backAppsBtn)
@@ -388,7 +405,7 @@ class CarWebPresentation(
         CarMediaBridge.bindWebRemoteController { cmd ->
             main.post {
                 CarWebHelper.dispatchRemoteCommand(webView, cmd) {
-                    onOpenCockpit()
+                    (onOpenCockpit ?: onReturnAa).invoke()
                 }
             }
         }
@@ -401,7 +418,7 @@ class CarWebPresentation(
 
     private fun goBackOrCockpit() {
         val wv = webView ?: return
-        if (wv.canGoBack()) wv.goBack() else onOpenCockpit()
+        if (wv.canGoBack()) wv.goBack() else (onOpenCockpit ?: onReturnAa).invoke()
     }
 
     private fun loadSafeUrl(raw: String) {

@@ -311,6 +311,13 @@ fun BtAutoConnectDialog(
                         )
                     }
                 }
+                if (AppSettings.pureAndroidAutoMode(context)) {
+                    Text(
+                        text = stringResource(R.string.pure_aa_bt_override_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.accent,
+                    )
+                }
             }
         },
         dismissButton = {

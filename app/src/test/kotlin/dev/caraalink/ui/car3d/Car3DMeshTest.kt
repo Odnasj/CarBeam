@@ -144,4 +144,48 @@ class Car3DMeshTest {
         assertTrue(luma(CarPaintColor.LIGHT_GRAY) > luma(CarPaintColor.DARK_GRAY))
         assertTrue(luma(CarPaintColor.DARK_GRAY) > luma(CarPaintColor.BLACK))
     }
+
+    @Test
+    fun vertexPaintColorIsOpaqueWhiteAndHeroOrRearChasePaintsStayVibrant() {
+        // Canvas.drawVertices multiplies vertex outColors by Paint.color when no Shader is set.
+        // Paint() defaults to BLACK (0xFF000000), which collapses the entire 3D mesh to black.
+        assertEquals(0xFFFFFFFF.toInt(), Car3DProjector.VERTEX_PAINT_COLOR)
+
+        for (style in listOf(CarBodyStyle.SEDAN, CarBodyStyle.SUV)) {
+            val mesh = Car3DMeshFactory.getMesh(style)
+            val buffers = Car3DRenderBuffers(mesh)
+            for ((yaw, pitch) in listOf(38f to 13f, 180f to 18f)) {
+                val count = Car3DProjector.projectAndShade(
+                    mesh = mesh,
+                    buffers = buffers,
+                    width = 960f,
+                    height = 540f,
+                    yawDeg = yaw,
+                    pitchDeg = pitch,
+                    zoom = 1.0f,
+                    paintArgb = CarPaintColor.BLUE_GRAY.argb,
+                    lightsOn = true,
+                )
+                var bodyVerts = 0
+                var sumLuma = 0.0
+                for (k in 0 until count) {
+                    val t = buffers.visibleTris[k]
+                    if (mesh.triMaterials[t] != Car3DMaterial.BODY) continue
+                    val co = k * 3
+                    for (v in 0..2) {
+                        val argb = buffers.outColors[co + v]
+                        assertEquals("Body vertex alpha must be opaque", 0xFF, (argb ushr 24) and 0xFF)
+                        val r = (argb ushr 16) and 0xFF
+                        val g = (argb ushr 8) and 0xFF
+                        val b = argb and 0xFF
+                        sumLuma += 0.2126 * r + 0.7152 * g + 0.0722 * b
+                        bodyVerts++
+                    }
+                }
+                assertTrue("Expected BODY vertices for $style at yaw=$yaw", bodyVerts > 20)
+                val avgLuma = sumLuma / bodyVerts
+                assertTrue("Expected bright non-black body shading for $style yaw=$yaw (got $avgLuma)", avgLuma > 75.0)
+            }
+        }
+    }
 }

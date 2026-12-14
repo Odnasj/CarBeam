@@ -241,30 +241,32 @@ fun StreamingHubCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
-                    onClick = { CarMediaBridge.openCockpit() },
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (mediaState.mode == CarDisplay.Mode.COCKPIT) colors.accent else colors.cardBorder,
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (mediaState.mode == CarDisplay.Mode.COCKPIT) colors.accent else colors.cardSurface,
-                        contentColor = if (mediaState.mode == CarDisplay.Mode.COCKPIT) MaterialTheme.colorScheme.onPrimary else colors.textPrimary,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("streaming_open_cockpit_button"),
-                ) {
-                    Text(
-                        stringResource(R.string.cockpit_open_on_car),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                if (!mediaState.pureAaMode) {
+                    OutlinedButton(
+                        onClick = { CarMediaBridge.openCockpit() },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (mediaState.mode == CarDisplay.Mode.COCKPIT) colors.accent else colors.cardBorder,
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (mediaState.mode == CarDisplay.Mode.COCKPIT) colors.accent else colors.cardSurface,
+                            contentColor = if (mediaState.mode == CarDisplay.Mode.COCKPIT) MaterialTheme.colorScheme.onPrimary else colors.textPrimary,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("streaming_open_cockpit_button"),
+                    ) {
+                        Text(
+                            stringResource(R.string.cockpit_open_on_car),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 OutlinedButton(

@@ -20,7 +20,7 @@ enum class ConnectionPhase {
 enum class CarLink { NONE, CABLE, WIRELESS }
 
 /** Wireless progress for Home; IDLE once connected or when nothing is happening. */
-enum class WirelessPhase { IDLE, SEARCHING, CONNECTING, NOT_FOUND, FAILED, RECONNECTING, WIFI_OFF }
+enum class WirelessPhase { IDLE, SEARCHING, CONNECTING, NOT_FOUND, FAILED, RECONNECTING, WIFI_OFF, HOTSPOT_CONFLICT }
 
 data class ConnectionSnapshot(
     val phase: ConnectionPhase = ConnectionPhase.DISCONNECTED,
@@ -36,6 +36,7 @@ data class ConnectionSnapshot(
     val btName: String? = null,
     val link: CarLink = CarLink.NONE,
     val wireless: WirelessPhase = WirelessPhase.IDLE,
+    val hotspotBlockingWifiDirect: Boolean = false,
     /** A device with the remembered car's name but another address, offered as a one-tap choice. */
     val suggestion: NearbyDevice? = null,
     /** The car the wireless search is for; kept after NOT_FOUND or FAILED so Try again retries it. */

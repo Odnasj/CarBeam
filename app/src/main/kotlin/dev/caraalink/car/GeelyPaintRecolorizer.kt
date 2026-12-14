@@ -16,17 +16,25 @@ import kotlin.math.pow
  */
 object GeelyPaintRecolorizer {
 
-    const val ENGINE_VERSION = 3
+    const val ENGINE_VERSION = 4
 
     fun recolorBitmap(
         source: Bitmap,
         basePaint: CarPaintColor,
         targetPaint: CarPaintColor,
     ): Bitmap {
-        val w = source.width
-        val h = source.height
+        val readableSource = if (source.config == Bitmap.Config.ARGB_8888) {
+            source
+        } else {
+            source.copy(Bitmap.Config.ARGB_8888, false) ?: source
+        }
+        val w = readableSource.width
+        val h = readableSource.height
         val pixels = IntArray(w * h)
-        source.getPixels(pixels, 0, w, 0, 0, w, h)
+        readableSource.getPixels(pixels, 0, w, 0, 0, w, h)
+        if (readableSource !== source) {
+            readableSource.recycle()
+        }
         recolorArgbPixels(
             pixels = pixels,
             width = w,
@@ -110,14 +118,21 @@ object GeelyPaintRecolorizer {
             val hue = if (delta > 1e-4f) rgbToHue(r, g, b) else 0f
 
             // Protect dark matte non-painted surfaces: tires, wheel wells, rubber trim, tinted glass
-            val minPaintVal = if (baseLum < 0.28f) 0.10f else 0.15f
-            val lumaWeight = smoothstep(minPaintVal, minPaintVal + 0.10f, paintBrightness)
+            val minPaintVal = if (baseLum < 0.28f) 0.09f else 0.12f
+            val lumaWeight = smoothstep(minPaintVal, minPaintVal + 0.09f, paintBrightness)
             if (lumaWeight <= 0.001f) continue
 
-            // Protect colored non-body elements (taillights, amber indicators, blue hybrid accents)
+            // Protect colored non-body elements (taillights, amber indicators, vivid badges)
+            // while allowing cool/warm studio skybox reflections on silver/white/gray metallic panels to tint cleanly
             val colorMask = if (baseIsNeutral) {
-                val satLimit = if (baseSat > 0.08f) 0.28f else 0.23f
-                1f - smoothstep(0.11f, satLimit, sat)
+                val isTaillightRed = (hue < 26f || hue > 334f) && sat > 0.40f && lum < 0.65f
+                val isAmberIndicator = (hue in 20f..56f) && sat > 0.42f && lum < 0.78f
+                if (isTaillightRed || isAmberIndicator) {
+                    0f
+                } else {
+                    val satLimit = if (baseSat > 0.08f) 0.44f else 0.40f
+                    1f - smoothstep(0.22f, satLimit, sat)
+                }
             } else {
                 val hueDiff = circularHueDiff(hue, baseHue)
                 val isTaillightRed = hue < 24f || hue > 338f
@@ -134,9 +149,9 @@ object GeelyPaintRecolorizer {
 
             if (colorMask <= 0.001f) continue
 
-            // Keep crisp chrome badges/pure neutral mirror glints partially reflective on dark/chromatic coats
+            // Keep only extreme mirror-clipped chrome highlights slightly desaturated on chromatic/dark coats
             val chromeGlint = if (!targetIsWhite) {
-                smoothstep(0.92f, 0.99f, lum) * (1f - smoothstep(0.03f, 0.10f, sat)) * 0.42f
+                smoothstep(0.955f, 0.995f, lum) * (1f - smoothstep(0.03f, 0.10f, sat)) * 0.22f
             } else {
                 0f
             }
@@ -240,7 +255,7 @@ object GeelyPaintRecolorizer {
             val pb = 0.48f * maxC + 0.52f * lum
             if (pb < minPb || pb > 0.96f) continue
             val candidate = if (baseIsNeutral) {
-                sat <= (if (baseSat > 0.08f) 0.22f else 0.16f)
+                sat <= (if (baseSat > 0.08f) 0.28f else 0.24f)
             } else {
                 circularHueDiff(rgbToHue(r, g, b), baseHue) <= 44f
             }

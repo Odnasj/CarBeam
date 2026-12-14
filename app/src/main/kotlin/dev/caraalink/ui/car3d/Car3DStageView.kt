@@ -99,10 +99,7 @@ class Car3DStageView(context: Context) : View(context) {
     private val velocitySampler = SwipeVelocitySampler()
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
-    private val vertexPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        isDither = true
-        this.style = Paint.Style.FILL
-    }
+    private val vertexPaint = Car3DProjector.createVertexPaint()
     private val effectPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xAA0F172A.toInt()

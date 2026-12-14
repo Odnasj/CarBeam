@@ -644,8 +644,8 @@ fun CockpitNowPlayingBar(
                 CarAudioRouter.dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
             }
 
-            if (mediaState.hasCarDisplay) {
-                val showReturnAa = mediaState.mode != CarDisplay.Mode.AA
+            if (mediaState.hasCarDisplay && (!mediaState.pureAaMode || mediaState.mode != CarDisplay.Mode.AA)) {
+                val showReturnAa = mediaState.mode != CarDisplay.Mode.AA || mediaState.pureAaMode
                 OutlinedButton(
                     onClick = {
                         if (showReturnAa) {

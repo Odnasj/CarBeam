@@ -148,8 +148,9 @@ class SocketTransport(
     }
 
     companion object {
-        /** The car only reaches us over Wi-Fi Direct; anyone on the phone's other networks is refused. */
-        internal fun acceptsInterface(name: String?): Boolean = name?.startsWith("p2p") == true
+        /** Accept Wi-Fi Direct, Hotspot AP, and local Wi-Fi interfaces; cellular, VPN, and loopback stay blocked. */
+        internal fun acceptsInterface(name: String?): Boolean =
+            dev.caraalink.wireless.HotspotNetworkHelper.isWirelessCarInterface(name)
 
         const val PXC_PORT = 10922
         val PORTS = listOf(PXC_PORT, 10921, 10920)

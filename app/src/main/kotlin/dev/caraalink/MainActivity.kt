@@ -512,11 +512,16 @@ class MainActivity : AppCompatActivity() {
         // Opening the app connects to the remembered car; the cable and a running attempt both win.
         // Without Nearby devices the scan can only fail; Home's Connect without a cable asks for it instead.
         val canScan = checkSelfPermission(dev.caraalink.ui.NEARBY_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val wifiEnabled = runCatching {
+            getSystemService(android.net.wifi.WifiManager::class.java)?.isWifiEnabled == true
+        }.getOrDefault(false)
+        val hotspotBlocking = !wifiEnabled && dev.caraalink.wireless.HotspotNetworkHelper.isHotspotActive(this)
         if (canScan &&
             dev.caraalink.ui.shouldAutoConnect(
                 snapshot = snap,
                 hasRememberedCar = AppSettings.wirelessCar(this) != null,
                 userStoppedWireless = UsbLinkForegroundService.isUserStoppedWireless(),
+                hotspotBlocking = hotspotBlocking,
             )
         ) {
             dev.caraalink.ui.startWireless(this)
@@ -554,7 +559,8 @@ class MainActivity : AppCompatActivity() {
             ?: return
         val target = runCatching { AppSettings.AutoLaunchTarget.valueOf(raw) }.getOrNull() ?: return
         if (!dev.caraalink.video.CarMediaBridge.hasActiveCarDisplay()) return
-        when (target) {
+        val effectiveTarget = AppSettings.resolveLaunchTarget(AppSettings.pureAndroidAutoMode(this), target)
+        when (effectiveTarget) {
             AppSettings.AutoLaunchTarget.COCKPIT -> dev.caraalink.video.CarMediaBridge.openCockpit()
             AppSettings.AutoLaunchTarget.ANDROID_AUTO -> dev.caraalink.video.CarMediaBridge.returnToAndroidAuto()
             AppSettings.AutoLaunchTarget.PHONE_STAY -> Unit

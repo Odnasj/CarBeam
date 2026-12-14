@@ -168,6 +168,7 @@ class GeelyPaintRecolorizerTest {
 
     @Test
     fun recolorToDarkBluePreservesRichBlueChroma() {
+        assertTrue(GeelyPaintRecolorizer.ENGINE_VERSION >= 4)
         val w = 10
         val h = 10
         val pixels = IntArray(w * h) { 0xFFB8BEC4.toInt() }
@@ -186,5 +187,67 @@ class GeelyPaintRecolorizerTest {
         val g = (c ushr 8) and 0xFF
         val b = c and 0xFF
         assertTrue("Dark blue should preserve clear blue chroma ($r,$g,$b)", b > r * 2 && b > g)
+    }
+
+    @Test
+    fun recolorTintsCoolStudioReflectionsAndLowerCreasesWithoutGrayOrBlackPatches() {
+        val w = 10
+        val h = 10
+        // Simulate studio silver car with:
+        // - cool skybox reflection (sat ~0.27, blue-gray tint: 0xFFA2B6DC)
+        // - very bright sunlit hood panel (0xFFEDF0F4)
+        // - lower shaded rocker/crease (0xFF42464C)
+        // - tire (0xFF121315), red taillight (0xFFE21818), amber blinker (0xFFE88A10)
+        val pixels = IntArray(w * h) { idx ->
+            when (idx) {
+                0 -> 0xFF121315.toInt()
+                1 -> 0xFFE21818.toInt()
+                2 -> 0xFFE88A10.toInt()
+                in 3..25 -> 0xFFA2B6DC.toInt() // cool skybox studio reflection on hood
+                in 26..50 -> 0xFFEDF0F4.toInt() // bright painted upper panel
+                else -> 0xFF42464C.toInt() // lower shaded crease
+            }
+        }
+
+        GeelyPaintRecolorizer.recolorArgbPixels(
+            pixels = pixels,
+            width = w,
+            height = h,
+            baseColorArgb = CarPaintColor.SILVER.argb,
+            targetColorArgb = CarPaintColor.RED.argb,
+            targetIsBlack = false,
+            targetIsWhite = false,
+            baseIsNeutral = true,
+        )
+
+        // Cool studio reflection should paint cleanly red instead of staying bluish-gray
+        val coolC = pixels[10]
+        val coolR = (coolC ushr 16) and 0xFF
+        val coolG = (coolC ushr 8) and 0xFF
+        val coolB = coolC and 0xFF
+        assertTrue("Cool reflection must tint red ($coolR,$coolG,$coolB)", coolR > coolG * 1.8 && coolR > coolB * 1.8)
+
+        // Bright upper panel should not keep a heavy white veil
+        val brightC = pixels[35]
+        val brightR = (brightC ushr 16) and 0xFF
+        val brightG = (brightC ushr 8) and 0xFF
+        assertTrue("Bright upper panel must tint red ($brightR,$brightG)", brightR > brightG * 1.6)
+
+        // Lower shaded crease should tint red rather than staying gray/black
+        val creaseC = pixels[75]
+        val creaseR = (creaseC ushr 16) and 0xFF
+        val creaseB = creaseC and 0xFF
+        assertTrue("Lower shaded crease should show red tint ($creaseR,$creaseB)", creaseR > creaseB * 1.7)
+
+        // Tire, taillight, and amber blinker stay preserved
+        val tireR = (pixels[0] ushr 16) and 0xFF
+        assertTrue("Tire stays dark ($tireR)", tireR < 35)
+        val tlR = (pixels[1] ushr 16) and 0xFF
+        val tlG = (pixels[1] ushr 8) and 0xFF
+        assertTrue("Taillight stays red ($tlR,$tlG)", tlR > 200 && tlG < 45)
+        val amberR = (pixels[2] ushr 16) and 0xFF
+        val amberG = (pixels[2] ushr 8) and 0xFF
+        val amberB = pixels[2] and 0xFF
+        assertTrue("Amber blinker stays amber ($amberR,$amberG,$amberB)", amberR > 190 && amberG in 100..170 && amberB < 50)
     }
 }

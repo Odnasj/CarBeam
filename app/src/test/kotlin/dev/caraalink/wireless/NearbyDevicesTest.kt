@@ -24,4 +24,27 @@ class NearbyDevicesTest {
         assertFalse(isCarType("10-0050F204-5"))
         assertFalse(isCarType(null))
     }
+
+    @Test
+    fun mergeRememberedCarPreservesP2pMacAndUpgradesGenericIpLabels() {
+        val previous = RememberedCar("EC-KY-4350", "02:08:22:db:98:fb")
+        val manualIpTarget = RememberedCar("Wi-Fi (192.168.43.1)", "192.168.43.1")
+        val merged = mergeRememberedCar(
+            previous = previous,
+            connected = manualIpTarget,
+            isDirectIp = true,
+            resolvedCarName = null,
+        )
+        assertEquals("EC-KY-4350", merged.name)
+        assertEquals("02:08:22:db:98:fb", merged.address)
+
+        val resolved = mergeRememberedCar(
+            previous = null,
+            connected = manualIpTarget,
+            isDirectIp = true,
+            resolvedCarName = "Geely GKUI",
+        )
+        assertEquals("Geely GKUI", resolved.name)
+        assertEquals("192.168.43.1", resolved.address)
+    }
 }

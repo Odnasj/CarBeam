@@ -245,6 +245,14 @@ class CarSession(
 
     private fun openCockpit(selectAaTab: Boolean = false) {
         if (released) return
+        if (!dev.caraalink.settings.AppSettings.isCockpitLauncherAllowed(
+                dev.caraalink.settings.AppSettings.pureAndroidAutoMode(context),
+            )
+        ) {
+            logger.log("openCockpit blocked: 100% Android Auto mode active -- opening fullscreen AA")
+            openAndroidAuto(preferEmbedded = false)
+            return
+        }
         logger.log("openCockpit: showing car cockpit presentation (selectAaTab=$selectAaTab)")
         aaWatchdog.removeCallbacks(aaWatchdogTick)
         pollThread?.interrupt()
@@ -277,7 +285,8 @@ class CarSession(
 
     private fun openAndroidAuto(preferEmbedded: Boolean = false, selectEmbeddedTab: Boolean = true) {
         if (released) return
-        val embed = preferEmbedded || display.mode == CarDisplay.Mode.COCKPIT
+        val pureAa = dev.caraalink.settings.AppSettings.pureAndroidAutoMode(context)
+        val embed = !pureAa && (preferEmbedded || display.mode == CarDisplay.Mode.COCKPIT)
         val existing = dev.caraalink.aa.AaSessionProbe.active
         if (existing != null) {
             cockpitAaWaiting = false
@@ -623,7 +632,8 @@ class CarSession(
         )
         val myProbe = dev.caraalink.aa.AaSessionProbe.active
         val binding = buildAaBinding(myProbe)
-        if (embedded) {
+        val pureAa = dev.caraalink.settings.AppSettings.pureAndroidAutoMode(context)
+        if (embedded && !pureAa) {
             if (display.mode == CarDisplay.Mode.COCKPIT) {
                 display.bindCockpitAaStream(binding, selectTab = selectEmbeddedTab)
             } else {
@@ -638,7 +648,7 @@ class CarSession(
                 hasReceivedFrames = binding.hasReceivedFrames,
                 onSurface = binding.onSurface,
                 onTouch = binding.onTouch,
-                onReturnCockpit = { openCockpit(selectAaTab = true) },
+                onReturnCockpit = if (pureAa) null else { { openCockpit(selectAaTab = true) } },
             )
         }
     }
@@ -694,9 +704,18 @@ class CarSession(
             onOpenWeb = { url -> openWebMedia(url) },
             onReturnAa = { returnFromWebMedia() },
             onOpenCockpit = { openCockpit() },
-            onDisplayPrefsChanged = { display.refreshDisplayPrefs() },
+            onDisplayPrefsChanged = {
+                val pureNow = dev.caraalink.settings.AppSettings.pureAndroidAutoMode(context)
+                dev.caraalink.video.CarMediaBridge.setPureAaMode(pureNow)
+                if (pureNow && (display.mode == CarDisplay.Mode.COCKPIT || display.mode == CarDisplay.Mode.MEDIA_WEB)) {
+                    openAndroidAuto(preferEmbedded = false)
+                } else {
+                    display.refreshDisplayPrefs()
+                }
+            },
             mode = display.mode,
             webUrl = null,
+            pureAaMode = dev.caraalink.settings.AppSettings.pureAndroidAutoMode(context),
         )
         // First point the car display exists; once per session, since every CONFIG_CAPTURE lands here.
         if (!autoLaunchedAa) {
@@ -707,8 +726,8 @@ class CarSession(
                 dev.caraalink.settings.AppSettings.setSupportCarPageShownAt(context, System.currentTimeMillis())
                 display.showStatus(CarScreen.SUPPORT)
             } else {
-                when (dev.caraalink.settings.AppSettings.autoLaunchTarget(context)) {
-                    dev.caraalink.settings.AppSettings.AutoLaunchTarget.ANDROID_AUTO -> openAndroidAuto()
+                when (dev.caraalink.settings.AppSettings.effectiveAutoLaunchTarget(context)) {
+                    dev.caraalink.settings.AppSettings.AutoLaunchTarget.ANDROID_AUTO -> openAndroidAuto(preferEmbedded = false)
                     dev.caraalink.settings.AppSettings.AutoLaunchTarget.COCKPIT -> openCockpit()
                     dev.caraalink.settings.AppSettings.AutoLaunchTarget.PHONE_STAY -> {
                         logger.log("autoLaunchTarget=PHONE_STAY: leaving car display in standby")

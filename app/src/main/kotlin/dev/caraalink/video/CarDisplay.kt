@@ -80,6 +80,9 @@ class CarDisplay(
         showCurrent()
     }
 
+    private val allowCockpit: Boolean
+        get() = AppSettings.isCockpitLauncherAllowed(AppSettings.pureAndroidAutoMode(context))
+
     fun showCockpit(
         onOpenAa: () -> Unit,
         onOpenWeb: (String) -> Unit,
@@ -87,6 +90,11 @@ class CarDisplay(
         selectAaTab: Boolean = false,
         embeddedAa: AaVideoBinding? = null,
     ) = main.post {
+        if (!allowCockpit) {
+            logger.log("showCockpit blocked: 100% Android Auto mode active")
+            onOpenAa()
+            return@post
+        }
         cockpitOnOpenAa = onOpenAa
         cockpitOnOpenWeb = onOpenWeb
         cockpitOnExpandAa = onExpandAaFullscreen
@@ -187,14 +195,16 @@ class CarDisplay(
 
     private fun showCurrent() {
         val display = carDisplay?.display ?: return
+        val cockpitAllowed = allowCockpit
         appliedOverscan = AppSettings.carOverscan(context)
+        appliedPureAaMode = !cockpitAllowed
         runCatching { presentation?.dismiss() }
         val binding = aaBinding
         val url = webUrl
         presentation = try {
             when {
-                mode == Mode.AA && binding != null -> aaPresentation(display, binding)
-                mode == Mode.COCKPIT -> CarCockpitPresentation(
+                mode == Mode.AA && binding != null -> aaPresentation(display, binding, cockpitAllowed)
+                mode == Mode.COCKPIT && cockpitAllowed -> CarCockpitPresentation(
                     context = context,
                     display = display,
                     onOpenAa = { (cockpitOnOpenAa ?: onOpenAa).invoke() },
@@ -211,11 +221,21 @@ class CarDisplay(
                     display = display,
                     initialUrl = url,
                     onReturnAa = { webOnReturnAa?.invoke() },
-                    onOpenCockpit = { (webOnOpenCockpit ?: onOpenCockpit).invoke() },
+                    onOpenCockpit = if (cockpitAllowed) {
+                        { (webOnOpenCockpit ?: onOpenCockpit).invoke() }
+                    } else {
+                        null
+                    },
                 )
                 else -> {
                     mode = Mode.STATUS
-                    CarStatusPresentation(context, display, screen, onOpenAa, onOpenCockpit)
+                    CarStatusPresentation(
+                        context = context,
+                        display = display,
+                        screen = screen,
+                        onOpenAa = onOpenAa,
+                        onOpenCockpit = if (cockpitAllowed) onOpenCockpit else null,
+                    )
                 }
             }.also {
                 it.show()
@@ -227,7 +247,7 @@ class CarDisplay(
         }
     }
 
-    private fun aaPresentation(display: Display, b: AaVideoBinding): Presentation =
+    private fun aaPresentation(display: Display, b: AaVideoBinding, cockpitAllowed: Boolean): Presentation =
         AaCarPresentation(
             context = context,
             display = display,
@@ -237,7 +257,7 @@ class CarDisplay(
             heightMargin = b.heightMargin,
             onSurface = b.onSurface,
             onTouch = b.onTouch,
-            onReturnCockpit = aaReturnCockpit ?: onOpenCockpit,
+            onReturnCockpit = if (cockpitAllowed) (aaReturnCockpit ?: onOpenCockpit) else null,
         )
 
     /** Car touch in car-display pixels, delivered to whatever is on screen. */
@@ -251,6 +271,7 @@ class CarDisplay(
     }
 
     private var appliedOverscan: AppSettings.OverscanInsets? = null
+    private var appliedPureAaMode: Boolean? = null
 
     /** Draws the current screen again, so a still picture still gives the encoder a fresh frame. */
     fun redraw() = main.post { presentation?.window?.decorView?.invalidate() }
@@ -258,13 +279,17 @@ class CarDisplay(
     /** Refreshes cockpit visual theme, layout sizes, and overscan margins live without tearing down the encoder. */
     fun refreshDisplayPrefs() = main.post {
         val currentOverscan = AppSettings.carOverscan(context)
+        val currentPureAa = !allowCockpit
         val cur = presentation
-        if (mode == Mode.COCKPIT && cur is CarCockpitPresentation && appliedOverscan == currentOverscan) {
+        if (mode == Mode.COCKPIT && currentPureAa) {
+            onOpenAa()
+        } else if (mode == Mode.COCKPIT && cur is CarCockpitPresentation && appliedOverscan == currentOverscan) {
             cur.applyThemePalette()
             cur.applyLayoutPrefs()
             cur.refreshDynamicValues()
-        } else {
+        } else if (appliedOverscan != currentOverscan || appliedPureAaMode != currentPureAa) {
             appliedOverscan = currentOverscan
+            appliedPureAaMode = currentPureAa
             showCurrent()
         }
     }

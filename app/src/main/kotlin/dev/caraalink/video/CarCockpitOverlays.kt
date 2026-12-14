@@ -640,9 +640,9 @@ class CarThemeStudioOverlay(
     private val glassButtons = LinkedHashMap<CockpitGlassLevel, TextView>()
     private val cornerButtons = LinkedHashMap<CockpitCornerStyle, TextView>()
 
-    private lateinit var brightnessLabel: TextView
-    private lateinit var brightnessPct: TextView
-    private lateinit var brightnessSeek: SeekBar
+    private val brightnessLabel: TextView
+    private val brightnessPct: TextView
+    private val brightnessSeek: SeekBar
 
     private var palette: CockpitPalette = CockpitThemes.resolvePalette(context)
     private var prefs: CockpitAppearancePrefs = CockpitAppearancePrefs.load(context)

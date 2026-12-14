@@ -103,7 +103,7 @@ class BluetoothAutoConnectReceiver : BroadcastReceiver() {
     }
 
     private fun maybeOpenAppUi(context: Context, carLabel: String) {
-        val target = AppSettings.autoLaunchTarget(context)
+        val target = AppSettings.effectiveAutoLaunchTarget(context)
         if (target == AppSettings.AutoLaunchTarget.PHONE_STAY) return
         if (Settings.canDrawOverlays(context)) {
             runCatching {

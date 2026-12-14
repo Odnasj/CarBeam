@@ -92,8 +92,16 @@ internal class Car3DRenderBuffers(mesh: Car3DMesh) {
 }
 
 internal object Car3DProjector {
+    const val VERTEX_PAINT_COLOR: Int = android.graphics.Color.WHITE
     private const val CAR_CENTER_Y = 0.62f
     private const val CAMERA_DIST = 7.6f
+
+    fun createVertexPaint(): Paint = Paint().apply {
+        isAntiAlias = true
+        isDither = true
+        style = Paint.Style.FILL
+        color = VERTEX_PAINT_COLOR
+    }
 
     // Key upper-front-left softbox + opposite studio fill + rear rim light
     private val KEY_L = Vec3(-0.46f, 0.76f, -0.45f).normalized()
@@ -386,9 +394,9 @@ internal object Car3DProjector {
         val g = (diffuseG * (1f - envMix) + envG * envMix + spec).coerceIn(0f, 1f)
         val b = (diffuseB * (1f - envMix) + envB * envMix + spec * 1.04f).coerceIn(0f, 1f)
 
-        val ri = (r * 255f).toInt()
-        val gi = (g * 255f).toInt()
-        val bi = (b * 255f).toInt()
+        val ri = (r * 255f).toInt().coerceIn(0, 255)
+        val gi = (g * 255f).toInt().coerceIn(0, 255)
+        val bi = (b * 255f).toInt().coerceIn(0, 255)
         return (0xFF shl 24) or (ri shl 16) or (gi shl 8) or bi
     }
 
@@ -429,13 +437,7 @@ fun InteractiveCar3DStage(
 ) {
     val mesh = remember(style) { Car3DMeshFactory.getMesh(style) }
     val buffers = remember(mesh) { Car3DRenderBuffers(mesh) }
-    val vertexPaint = remember {
-        Paint().apply {
-            isAntiAlias = true
-            isDither = true
-            this.style = Paint.Style.FILL
-        }
-    }
+    val vertexPaint = remember { Car3DProjector.createVertexPaint() }
 
     var yawDeg by remember { mutableFloatStateOf(initialYawDeg) }
     var pitchDeg by remember { mutableFloatStateOf(initialPitchDeg) }

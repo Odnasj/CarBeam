@@ -153,13 +153,21 @@ object VoiceCommandExecutor {
             }
 
             VoiceActionType.OPEN_COCKPIT -> {
-                val switched = CarMediaBridge.openCockpit()
-                val msg = if (switched) {
-                    appCtx.getString(R.string.voice_fb_open_cockpit)
+                if (AppSettings.pureAndroidAutoMode(appCtx)) {
+                    VoiceExecutionResult(
+                        command.actionType,
+                        appCtx.getString(R.string.voice_fb_pure_aa_locked),
+                        succeeded = false,
+                    )
                 } else {
-                    appCtx.getString(R.string.streaming_no_session)
+                    val switched = CarMediaBridge.openCockpit()
+                    val msg = if (switched) {
+                        appCtx.getString(R.string.voice_fb_open_cockpit)
+                    } else {
+                        appCtx.getString(R.string.streaming_no_session)
+                    }
+                    VoiceExecutionResult(command.actionType, msg, succeeded = switched)
                 }
-                VoiceExecutionResult(command.actionType, msg, succeeded = switched)
             }
 
             VoiceActionType.OPEN_WEB_URL -> {

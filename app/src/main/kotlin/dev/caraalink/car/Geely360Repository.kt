@@ -123,8 +123,17 @@ object Geely360Repository {
     private const val CDN_BASE = "https://geely.sfo2.digitaloceanspaces.com/storage/360/exterior"
     private const val PREFS_SPECS = "geely_360_specs"
     private const val MAX_BITMAP_DIM_PX = 840
-    private const val CONNECT_TIMEOUT_MS = 6_000
-    private const val READ_TIMEOUT_MS = 8_000
+    private const val CONNECT_TIMEOUT_MS = 5_000
+    private const val READ_TIMEOUT_MS = 7_000
+    private const val PROBE_CONNECT_TIMEOUT_MS = 2_800
+    private const val PROBE_READ_TIMEOUT_MS = 3_500
+
+    private enum class ProbeOutcome { FOUND, NOT_FOUND, NETWORK_ERROR }
+
+    private data class SequenceProbeResult(
+        val spec: Geely360Spec? = null,
+        val networkError: Boolean = false,
+    )
 
     private val BASE_FALLBACK_ORDER = listOf(
         CarPaintColor.LIGHT_GRAY,
@@ -248,9 +257,10 @@ object Geely360Repository {
 
             // 2. Discover or verify exact Geely CDN sequence spec, or fall back to generating from
             //    an available official color of this model when this color does not exist on the CDN.
+            val directProbe = if (cachedSpec == null) probeSequenceSpec(model, paint.cdnSlug) else SequenceProbeResult(cachedSpec)
             val spec = cachedSpec ?: (
-                probeSequenceSpec(model, paint.cdnSlug)
-                    ?: findOrProbeFallbackBaseSpec(appCtx, model, paint)
+                directProbe.spec
+                    ?: if (!directProbe.networkError) findOrProbeFallbackBaseSpec(appCtx, model, paint) else null
                 )?.also {
                     saveSpec(appCtx, key, it)
                 }
@@ -524,7 +534,11 @@ object Geely360Repository {
 
         // 2. Otherwise probe the official CDN for an available color of the same model
         for (candidate in candidates) {
-            val baseSpec = probeSequenceSpec(model, candidate.cdnSlug)
+            val probe = probeSequenceSpec(model, candidate.cdnSlug)
+            if (probe.networkError) {
+                return null
+            }
+            val baseSpec = probe.spec
             if (baseSpec != null) {
                 saveSpec(appCtx, galleryKey(model, candidate), baseSpec)
                 return baseSpec.copy(
@@ -582,7 +596,7 @@ object Geely360Repository {
         }
     }
 
-    private fun probeSequenceSpec(model: GeelyOfficialModel, colorSlug: String): Geely360Spec? {
+    private fun probeSequenceSpec(model: GeelyOfficialModel, colorSlug: String): SequenceProbeResult {
         val slugCandidates = listOf(model.slug) + model.alternateSlugs
         val formatCandidates = listOf(
             false to true,   // 01, 02 .. 36
@@ -590,24 +604,31 @@ object Geely360Repository {
             true to true,    // 00, 01 .. 35
             true to false,   // 0, 1 .. 35
         )
-        for (slug in slugCandidates) {
-            for ((zeroBased, zeroPadTwo) in formatCandidates) {
+        // Check format candidates with the primary format first across slugs so common galleries resolve in 1 request
+        for ((zeroBased, zeroPadTwo) in formatCandidates) {
+            for (slug in slugCandidates) {
                 val probeUrl = buildFrameUrl(slug, colorSlug, 0, zeroBased, zeroPadTwo)
-                if (headExists(probeUrl)) {
-                    val count = discoverFrameCount(slug, colorSlug, zeroBased, zeroPadTwo)
-                    if (count >= 8) {
-                        return Geely360Spec(
-                            effectiveSlug = slug,
-                            colorSlug = colorSlug,
-                            totalFrames = count,
-                            zeroBased = zeroBased,
-                            zeroPadTwo = zeroPadTwo,
-                        )
+                when (probeUrl(probeUrl)) {
+                    ProbeOutcome.FOUND -> {
+                        val count = discoverFrameCount(slug, colorSlug, zeroBased, zeroPadTwo)
+                        if (count >= 8) {
+                            return SequenceProbeResult(
+                                spec = Geely360Spec(
+                                    effectiveSlug = slug,
+                                    colorSlug = colorSlug,
+                                    totalFrames = count,
+                                    zeroBased = zeroBased,
+                                    zeroPadTwo = zeroPadTwo,
+                                ),
+                            )
+                        }
                     }
+                    ProbeOutcome.NETWORK_ERROR -> return SequenceProbeResult(networkError = true)
+                    ProbeOutcome.NOT_FOUND -> Unit
                 }
             }
         }
-        return null
+        return SequenceProbeResult()
     }
 
     private fun discoverFrameCount(
@@ -617,12 +638,12 @@ object Geely360Repository {
         zeroPadTwo: Boolean,
     ): Int {
         // Common 360° gallery sizes: 36, 24, 30, 72
-        if (headExists(buildFrameUrl(slug, colorSlug, 35, zeroBased, zeroPadTwo))) {
-            if (!headExists(buildFrameUrl(slug, colorSlug, 36, zeroBased, zeroPadTwo))) {
+        if (probeUrl(buildFrameUrl(slug, colorSlug, 35, zeroBased, zeroPadTwo)) == ProbeOutcome.FOUND) {
+            if (probeUrl(buildFrameUrl(slug, colorSlug, 36, zeroBased, zeroPadTwo)) != ProbeOutcome.FOUND) {
                 return 36
             }
-            if (headExists(buildFrameUrl(slug, colorSlug, 71, zeroBased, zeroPadTwo)) &&
-                !headExists(buildFrameUrl(slug, colorSlug, 72, zeroBased, zeroPadTwo))
+            if (probeUrl(buildFrameUrl(slug, colorSlug, 71, zeroBased, zeroPadTwo)) == ProbeOutcome.FOUND &&
+                probeUrl(buildFrameUrl(slug, colorSlug, 72, zeroBased, zeroPadTwo)) != ProbeOutcome.FOUND
             ) {
                 return 72
             }
@@ -644,7 +665,7 @@ object Geely360Repository {
         var best = low
         while (lo <= hi) {
             val mid = (lo + hi) ushr 1
-            if (headExists(buildFrameUrl(slug, colorSlug, mid, zeroBased, zeroPadTwo))) {
+            if (probeUrl(buildFrameUrl(slug, colorSlug, mid, zeroBased, zeroPadTwo)) == ProbeOutcome.FOUND) {
                 best = mid
                 lo = mid + 1
             } else {
@@ -654,18 +675,23 @@ object Geely360Repository {
         return best + 1
     }
 
-    private fun headExists(url: String): Boolean {
+    private fun probeUrl(url: String): ProbeOutcome {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
+                connectTimeout = PROBE_CONNECT_TIMEOUT_MS
+                readTimeout = PROBE_READ_TIMEOUT_MS
                 requestMethod = "HEAD"
                 setRequestProperty("User-Agent", "CarBeam/1.3 Android")
             }
-            conn.responseCode == HttpURLConnection.HTTP_OK
+            val code = conn.responseCode
+            when {
+                code == HttpURLConnection.HTTP_OK -> ProbeOutcome.FOUND
+                code in 400..499 -> ProbeOutcome.NOT_FOUND
+                else -> ProbeOutcome.NETWORK_ERROR
+            }
         } catch (_: Throwable) {
-            false
+            ProbeOutcome.NETWORK_ERROR
         } finally {
             runCatching { conn?.disconnect() }
         }

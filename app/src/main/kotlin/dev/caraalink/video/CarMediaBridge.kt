@@ -22,6 +22,7 @@ sealed interface WebRemoteCommand {
 data class CarMediaState(
     val hasCarDisplay: Boolean = false,
     val mode: CarDisplay.Mode = CarDisplay.Mode.STATUS,
+    val pureAaMode: Boolean = false,
     val activeWebUrl: String? = null,
     val activeWebTitle: String? = null,
     val webPlaying: Boolean = false,
@@ -62,6 +63,7 @@ object CarMediaBridge {
         onDisplayPrefsChanged: (() -> Unit)? = null,
         mode: CarDisplay.Mode,
         webUrl: String?,
+        pureAaMode: Boolean = false,
     ) {
         openWebHandler = onOpenWeb
         returnAaHandler = onReturnAa
@@ -70,8 +72,13 @@ object CarMediaBridge {
         _state.value = CarMediaState(
             hasCarDisplay = true,
             mode = mode,
+            pureAaMode = pureAaMode,
             activeWebUrl = if (mode == CarDisplay.Mode.MEDIA_WEB) webUrl else null,
         )
+    }
+
+    fun setPureAaMode(enabled: Boolean) {
+        _state.value = _state.value.copy(pureAaMode = enabled)
     }
 
     fun updateMode(mode: CarDisplay.Mode, webUrl: String? = null) {

@@ -150,6 +150,13 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
 
     fun putBool(key: String, value: Boolean, triggersReconnect: Boolean) {
         prefs.edit().putBoolean(key, value).apply()
+        if (key == "pure_android_auto_mode") {
+            dev.caraalink.video.CarMediaBridge.setPureAaMode(value)
+            dev.caraalink.video.CarMediaBridge.notifyDisplayPrefsChanged()
+            if (value) {
+                ObdConnectionManager.disconnect()
+            }
+        }
         version++
         if (triggersReconnect) notifyVideoChanged()
     }
@@ -182,6 +189,7 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
     val workDest = remember(version) { AppSettings.workDestination(context) }
     val btAutoName = remember(version) { AppSettings.autoConnectBtName(context) }
 
+    val pureAaMode = remember(version) { prefs.getBoolean("pure_android_auto_mode", false) }
     val autoReconnect = remember(version) { prefs.getBoolean("auto_reconnect_usb", true) }
     val drivingDimAuto = remember(version) { prefs.getBoolean("driving_dim_auto", false) }
     val usbRole = remember(version) { prefs.getString("usb_role_override", "auto") ?: "auto" }
@@ -563,14 +571,23 @@ fun AdvancedSettingsScreen(onBack: () -> Unit) {
         }
 
         val connCatTitle = stringResource(R.string.adv_cat_connection)
-        if (matches(connCatTitle, stringResource(R.string.adv_auto_reconnect), stringResource(R.string.driving_dim_auto_title), stringResource(R.string.adv_usb_role))) {
+        val pureAaTitle = stringResource(R.string.pure_aa_mode_title)
+        if (matches(connCatTitle, pureAaTitle, stringResource(R.string.adv_auto_reconnect), stringResource(R.string.driving_dim_auto_title), stringResource(R.string.adv_usb_role))) {
             CollapsibleSectionLabel(
                 text = connCatTitle,
-                expanded = sectionVisible("connection", stringResource(R.string.adv_auto_reconnect), stringResource(R.string.driving_dim_auto_title), stringResource(R.string.adv_usb_role)),
+                expanded = sectionVisible("connection", pureAaTitle, stringResource(R.string.adv_auto_reconnect), stringResource(R.string.driving_dim_auto_title), stringResource(R.string.adv_usb_role)),
                 onToggle = { expandedSections["connection"] = !(expandedSections["connection"] ?: true) },
             )
-            AnimatedVisibility(visible = sectionVisible("connection", stringResource(R.string.adv_auto_reconnect), stringResource(R.string.driving_dim_auto_title), stringResource(R.string.adv_usb_role))) {
+            AnimatedVisibility(visible = sectionVisible("connection", pureAaTitle, stringResource(R.string.adv_auto_reconnect), stringResource(R.string.driving_dim_auto_title), stringResource(R.string.adv_usb_role))) {
                 DashGroup {
+                    SwitchRow(
+                        title = pureAaTitle,
+                        subtitle = stringResource(R.string.pure_aa_mode_desc),
+                        checked = pureAaMode,
+                        onCheckedChange = { putBool("pure_android_auto_mode", it, false) },
+                        modifier = Modifier.testTag("adv_pure_aa_row"),
+                    )
+                    DashDivider()
                     SwitchRow(
                         title = stringResource(R.string.adv_auto_reconnect),
                         subtitle = stringResource(R.string.adv_auto_reconnect_desc),
@@ -852,10 +869,11 @@ private fun SwitchRow(
     subtitle: String?,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = CarBeamThemeTokens.colors
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .clickable { onCheckedChange(!checked) }

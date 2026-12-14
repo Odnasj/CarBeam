@@ -608,4 +608,28 @@
     <string name="exit_app_confirm_title">إغلاق CarBeam بالكامل؟</string>
     <string name="exit_app_confirm_body">سيؤدي هذا إلى إيقاف خدمة الاتصال وإلغاء أي بحث لاسلكي أو عبر USB وإغلاق مراقبة OBD/الصوت ومسح الإشعارات.</string>
     <string name="exit_app_confirm_button">إغلاق وإيقاف الكل</string>
+
+    <string name="pure_aa_mode_title">وضع Android Auto 100%</string>
+    <string name="pure_aa_mode_desc">تخطي مشغّل Cockpit والمستشعرات الخلفية لتكريس كامل الأداء لـ Android Auto مباشرة.</string>
+    <string name="pure_aa_mode_active_badge">100% AA · أقصى أداء</string>
+    <string name="pure_aa_bt_override_note">وضع Android Auto 100% نشط: سيتم تشغيل Android Auto دائمًا بملء الشاشة مباشرة.</string>
+    <string name="voice_fb_pure_aa_locked">وضع Android Auto 100% نشط؛ تم تعطيل مشغّل Cockpit.</string>
+
+    <string name="ring_hotspot_active">نقطة الاتصال</string>
+    <string name="fgs_hotspot_searching">جارٍ البحث عبر نقطة الاتصال عن %1$s…</string>
+    <string name="hotspot_conflict_title">نقطة الاتصال تحدّ من Wi-Fi Direct</string>
+    <string name="hotspot_conflict_home_body">يوقف Android ميزة Wi-Fi Direct عند تشغيل نقطة الاتصال. وصّل السيارة بنقطة الاتصال أو أوقفها أو استخدم USB.</string>
+    <string name="hotspot_conflict_nearby_body">نقطة الاتصال نشطة. جارٍ فحص شبكة نقطة الاتصال عن السيارة، أو أوقف نقطة الاتصال لاستخدام Wi-Fi Direct أو USB.</string>
+    <string name="hotspot_open_settings">إعدادات نقطة الاتصال</string>
+    <string name="hotspot_retry_scan">إعادة المحاولة</string>
+    <string name="nearby_hotspot_car">نقطة الاتصال · اضغط للاتصال</string>
+    <string name="nearby_wifi_lan_car">واي فاي · اضغط للاتصال</string>
+    <string name="nearby_connect_ip_btn">الاتصال عبر IP الواي فاي</string>
+    <string name="nearby_connect_ip_title">الاتصال عبر الواي فاي التقليدي</string>
+    <string name="nearby_connect_ip_body">أدخل عنوان IP لشاشة السيارة على نفس شبكة الواي فاي أو نقطة الاتصال.</string>
+    <string name="nearby_connect_ip_error">أدخل عنوان IPv4 صالحًا (مثل 192.168.1.1).</string>
+    <string name="nearby_connect_ip_action">اتصال</string>
+    <string name="diagnostics_wifi_hotspot">نقطة الاتصال نشطة (Wi-Fi Direct محدود)</string>
+    <string name="diagnostics_wifi_hotspot_concurrent">الواي فاي + نقطة الاتصال نشطان</string>
+    <string name="diagnostics_wifi_hotspot_concurrent_detail">جارٍ فحص شبكات الواي فاي التقليدية ونقطة الاتصال مباشرة (بوابة الواي فاي: %1$s).</string>
 </resources>
