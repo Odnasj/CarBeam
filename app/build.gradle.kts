@@ -23,8 +23,8 @@ android {
         applicationId = "com.aistudio.carbeam.osv2qx"
         minSdk = 29
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.6.2"
+        versionCode = 13
+        versionName = "1.6.3"
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
     }
 

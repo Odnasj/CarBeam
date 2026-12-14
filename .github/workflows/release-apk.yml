@@ -47,7 +47,7 @@ jobs:
             TAG_NAME="${GITHUB_REF_NAME}"
           else
             VER="$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')"
-            TAG_NAME="v${VER:-1.6.0}"
+            TAG_NAME="v${VER:-1.6.3}"
           fi
           echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
 
@@ -67,6 +67,7 @@ jobs:
                 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
+          rm -f keystore.properties
           CLEAN_B64="$(printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]')"
           if [ -n "$CLEAN_B64" ]; then
             if [ -z "$RELEASE_KEYSTORE_PASSWORD" ] || [ -z "$RELEASE_KEY_ALIAS" ] || [ -z "$RELEASE_KEY_PASSWORD" ]; then
@@ -74,18 +75,17 @@ jobs:
               exit 1
             fi
             printf '%s' "$CLEAN_B64" | base64 -d > "${GITHUB_WORKSPACE}/release.keystore"
+            if [ ! -s "${GITHUB_WORKSPACE}/release.keystore" ]; then
+              echo "::error::Decoded RELEASE_KEYSTORE_BASE64 produced an empty keystore file."
+              exit 1
+            fi
             if ! keytool -list -keystore "${GITHUB_WORKSPACE}/release.keystore" \
               -storepass "$RELEASE_KEYSTORE_PASSWORD" \
               -alias "$RELEASE_KEY_ALIAS" >/dev/null 2>&1; then
               echo "::error::Decoded RELEASE_KEYSTORE_BASE64 could not be opened with RELEASE_KEYSTORE_PASSWORD / RELEASE_KEY_ALIAS. Check your repository secrets."
               exit 1
             fi
-            echo "Using persistent RELEASE_KEYSTORE_BASE64 repository secret."
-            printf '%s\n' \
-              "storeFile=${GITHUB_WORKSPACE}/release.keystore" \
-              "storePassword=${RELEASE_KEYSTORE_PASSWORD}" \
-              "keyAlias=${RELEASE_KEY_ALIAS}" \
-              "keyPassword=${RELEASE_KEY_PASSWORD}" > keystore.properties
+            echo "Using persistent RELEASE_KEYSTORE_BASE64 repository secret (single-pass apksigner)."
           else
             echo "::warning::RELEASE_KEYSTORE_BASE64 is not set; using ephemeral CI keystore (signature will change on each build)."
             keytool -genkeypair -v \
@@ -95,27 +95,22 @@ jobs:
               -keypass "CarBeamRelease2026" \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=CarBeam Project,OU=Mobile,O=CarBeam,C=US"
-            printf '%s\n' \
-              "storeFile=${GITHUB_WORKSPACE}/release-ci.keystore" \
-              "storePassword=CarBeamRelease2026" \
-              "keyAlias=carbeam" \
-              "keyPassword=CarBeamRelease2026" > keystore.properties
           fi
 
       - name: Build Release APK and run unit tests
         run: ./gradlew assembleRelease testDebugUnitTest --no-daemon
 
-      - name: Verify alignment, ensure v2+v3 signature & prepare named APKs
+      - name: Align, sign in single pass & verify Release APK
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          if [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
-            APK_PATH="app/build/outputs/apk/release/app-release.apk"
-          elif [ -f "app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
+          if [ -f "app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
             APK_PATH="app/build/outputs/apk/release/app-release-unsigned.apk"
+          elif [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
+            APK_PATH="app/build/outputs/apk/release/app-release.apk"
           else
             echo "::error::Release APK not found in app/build/outputs/apk/release/"
             exit 1
@@ -127,18 +122,19 @@ jobs:
             KS_PASS="$RELEASE_KEYSTORE_PASSWORD"
             KEY_ALIAS="$RELEASE_KEY_ALIAS"
             KEY_PASS="$RELEASE_KEY_PASSWORD"
+            SIGNING_MODE="persistent-secret"
           else
             KS_FILE="${GITHUB_WORKSPACE}/release-ci.keystore"
             KS_PASS="CarBeamRelease2026"
             KEY_ALIAS="carbeam"
             KEY_PASS="CarBeamRelease2026"
+            SIGNING_MODE="ephemeral-ci"
           fi
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign \
             --ks "$KS_FILE" \
             --ks-pass "pass:${KS_PASS}" \
             --ks-key-alias "$KEY_ALIAS" \
             --key-pass "pass:${KEY_PASS}" \
-            --min-sdk-version 29 \
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
@@ -146,14 +142,26 @@ jobs:
             "app-release-aligned.apk"
           rm -f "app-release-aligned.apk"
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c -v 4 "CarBeam.apk" >/dev/null
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "CarBeam.apk"
+          VERIFY_OUT="$("$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --min-sdk-version 24 --print-certs "CarBeam.apk")"
+          echo "$VERIFY_OUT"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "CarBeam.apk"
           cp "CarBeam.apk" "CarBeam-${TAG_NAME}.apk"
+          sha256sum "CarBeam.apk" "CarBeam-${TAG_NAME}.apk" > "CarBeam-${TAG_NAME}.sha256"
+          APK_SHA256="$(sha256sum CarBeam.apk | awk '{print $1}')"
+          CERT_SHA256="$(printf '%s\n' "$VERIFY_OUT" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n1)"
+          {
+            echo "APK_SHA256=$APK_SHA256"
+            echo "CERT_SHA256=${CERT_SHA256:-unknown}"
+            echo "SIGNING_MODE=$SIGNING_MODE"
+          } >> "$GITHUB_ENV"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: CarBeam-apk
-          path: CarBeam*.apk
+          path: |
+            CarBeam*.apk
+            CarBeam*.sha256
           retention-days: 30
 
       - name: Publish GitHub Release
@@ -161,11 +169,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APK_VERSIONED="CarBeam-${TAG_NAME}.apk"
+          CHECKSUMS_FILE="CarBeam-${TAG_NAME}.sha256"
+          RELEASE_NOTES="$(printf '%s\n' \
+            "Signed CarBeam APK built automatically from commit \`${GITHUB_SHA}\`." \
+            "" \
+            "- **Signing mode:** \`${SIGNING_MODE}\`" \
+            "- **APK SHA-256:** \`${APK_SHA256}\`" \
+            "- **Signing cert SHA-256:** \`${CERT_SHA256}\`" \
+            "" \
+            "> **Note:** If you previously installed a debug build or an earlier release signed with a different key, uninstall the previous app before installing this APK to avoid Android signature conflicts (\"package appears to be invalid\").")"
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" "$APK_VERSIONED" "CarBeam.apk" --clobber
+            gh release upload "$TAG_NAME" "$APK_VERSIONED" "CarBeam.apk" "$CHECKSUMS_FILE" --clobber
+            gh release edit "$TAG_NAME" --notes "$RELEASE_NOTES"
           else
-            gh release create "$TAG_NAME" "$APK_VERSIONED" "CarBeam.apk" \
+            gh release create "$TAG_NAME" "$APK_VERSIONED" "CarBeam.apk" "$CHECKSUMS_FILE" \
               --target "$GITHUB_SHA" \
               --title "CarBeam $TAG_NAME" \
-              --notes "Signed CarBeam APK built automatically from commit $GITHUB_SHA."
+              --notes "$RELEASE_NOTES"
           fi
